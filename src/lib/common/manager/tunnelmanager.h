@@ -81,7 +81,14 @@ private:
         int dialAttempts { 0 };
         bool ready { false };
         bool dialer { false };
+        // Half-close bookkeeping: a stream must not be torn down with bytes
+        // still buffered in the local socket or the peer's send window.
+        bool localEof { false };      // local socket delivered FIN
+        bool closeSent { false };     // TUNNEL_CLOSE sent to the peer
+        bool closeReceived { false }; // peer sent TUNNEL_CLOSE
+        bool closing { false };       // graceful local shutdown started
         QTimer *timeout { nullptr };
+        QTimer *closeTimeout { nullptr };
     };
     struct Service {
         QString host;
@@ -106,6 +113,13 @@ private:
     void acceptLocalConnection(const QString &serviceId);
     void setupSocket(Stream *stream);
     void startConnectTimeout(Stream *stream);
+    // Half-close handling: drain the local socket before announcing FIN, and
+    // flush queued bytes before closing when the peer announced FIN.
+    void onSocketDisconnected(quint32 id);
+    void maybeSendClose(quint32 id);
+    void maybeFinishPeerClose(quint32 id);
+    void finishStream(quint32 id, const QString &reason);
+    void startCloseTimeout(quint32 id);
     void pump(quint32 id);
     void flushPending(quint32 id);
     void sendData(quint32 id, const QByteArray &data);
@@ -129,6 +143,7 @@ private:
     // window while still letting TCP backpressure throttle the writer.
     static constexpr int kReadBufferSize = 2 * kWindowSize;
     static constexpr int kConnectTimeoutMs = 5000;
+    static constexpr int kCloseTimeoutMs = 10000;
     static constexpr int kDialAttempts = 4;
     static constexpr int kDialRetryMs = 300;
     static constexpr int kMaxForwards = 16;

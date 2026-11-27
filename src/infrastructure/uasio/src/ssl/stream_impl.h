@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -399,7 +399,8 @@ private:
             // 没有特定错误
             switch (ssl_error) {
                 case SSL_ERROR_ZERO_RETURN:
-                    return uasio::make_error_code(uasio::error::stream_truncated);
+                    // Clean close_notify: asio reports EOF, not an error.
+                    return uasio::make_error_code(uasio::error::eof);
                     
                 case SSL_ERROR_WANT_READ:
                     return uasio::make_error_code(uasio::error::operation_in_progress);
@@ -412,7 +413,10 @@ private:
                     return uasio::make_error_code(uasio::error::operation_in_progress);
                     
                 case SSL_ERROR_SYSCALL:
-                    return uasio::make_error_code(uasio::error::certificate_not_found);
+                    // OpenSSL leaves ERR empty when the transport was closed
+                    // without close_notify; that is an orderly EOF for the
+                    // stream consumer, not a certificate problem.
+                    return uasio::make_error_code(uasio::error::eof);
                     
                 case SSL_ERROR_SSL:
                     return uasio::make_error_code(uasio::error::protocol_error);

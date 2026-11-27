@@ -27,9 +27,11 @@
 #include <QTest>
 
 #include <atomic>
+#include <cstring>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <random>
 
 namespace {
 // QTest's QTRY_* macros abort the test function without registering a failure
@@ -548,4 +550,118 @@ TEST(TunnelManagerTest, RejectUnknownService)
 
     b.stopAll();
     a.stopAll();
+}
+
+namespace {
+class TunnelTransferCallback : public ProgressCallInterface
+{
+public:
+    bool onProgress(uint64_t) override { return false; }
+
+    void onWebChanged(int state, std::string, uint64_t) override
+    {
+        state_.store(state);
+    }
+
+    int state() const { return state_.load(); }
+
+private:
+    std::atomic<int> state_ { 0 };
+};
+}
+
+// A DTP2 archive carries its END frame in-band as the last bytes of the body.
+// The tunnel used to abort() a closing stream, so once the credit window was
+// full the trailing bytes stayed unread and the receiver failed with
+// "stream ended before the END frame" after reading every file.
+TEST(TunnelManagerTest, LargeFileDownloadKeepsStreamTail)
+{
+    QTemporaryDir sourceDir;
+    QTemporaryDir destDir;
+    ASSERT_TRUE(sourceDir.isValid());
+    ASSERT_TRUE(destDir.isValid());
+
+    // Larger than the tunnel window and its read-ahead buffer, and
+    // incompressible so the wire stream stays that large.
+    const qint64 size = 8ll * 1024 * 1024;
+    const QString sourcePath = sourceDir.filePath(QStringLiteral("big.bin"));
+    {
+        QFile file(sourcePath);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        std::mt19937_64 rng(20261127);
+        QByteArray block(256 * 1024, Qt::Uninitialized);
+        qint64 left = size;
+        while (left > 0) {
+            const qint64 chunk = qMin<qint64>(block.size(), left);
+            for (qint64 i = 0; i < chunk; i += 8) {
+                const quint64 value = rng();
+                std::memcpy(block.data() + i, &value, 8);
+            }
+            ASSERT_EQ(file.write(block.constData(), chunk), chunk);
+            left -= chunk;
+        }
+    }
+
+    quint16 filePort = 0;
+    {
+        QTcpServer probe;
+        ASSERT_TRUE(probe.listen(QHostAddress::LocalHost, 0));
+        filePort = probe.serverPort();
+    }
+    ASSERT_NE(filePort, 0);
+
+    auto service = std::make_shared<AsioService>();
+    service->Start();
+
+    auto fileServer = std::make_shared<FileServer>(service, SecureConfig::serverContext(),
+                                                   std::string("127.0.0.1"), filePort);
+    fileServer->clearBind();
+    fileServer->webBind("big.bin", sourcePath.toStdString());
+    const std::string token = fileServer->genToken(R"(["big.bin"])");
+    ASSERT_TRUE(fileServer->start());
+
+    TunnelManager a;
+    TunnelManager b;
+    a.setPeer(QStringLiteral("B"));
+    b.setPeer(QStringLiteral("A"));
+    ASSERT_TRUE(a.registerService(QStringLiteral("file"),
+                                  QStringLiteral("127.0.0.1"), filePort));
+    a.setSendHandler([&b](const QString &, int mask, const QByteArray &frame) {
+        b.onTunnelMessage(mask, frame, QStringLiteral("A"));
+    });
+    b.setSendHandler([&a](const QString &, int mask, const QByteArray &frame) {
+        a.onTunnelMessage(mask, frame, QStringLiteral("B"));
+    });
+
+    const quint16 localPort = b.startLocalForward(QStringLiteral("file"));
+    ASSERT_NE(localPort, 0);
+
+    auto callback = std::make_shared<TunnelTransferCallback>();
+    FileClient client(service, SecureConfig::clientContext(), "127.0.0.1", localPort);
+    client.setCallback(callback);
+    client.setConfig(token, destDir.path().toStdString());
+    client.startFileDownload({ "big.bin" });
+
+    ASSERT_TRUE(waitFor([&callback] {
+        const int state = callback->state();
+        return state == WEB_TRANS_FINISH || state < 0;
+    }, 60000));
+    EXPECT_EQ(callback->state(), WEB_TRANS_FINISH);
+
+    const QString destPath = destDir.filePath(QStringLiteral("big.bin"));
+    ASSERT_TRUE(QFile::exists(destPath));
+    EXPECT_EQ(QFile(destPath).size(), size);
+
+    QFile source(sourcePath);
+    QFile dest(destPath);
+    ASSERT_TRUE(source.open(QIODevice::ReadOnly));
+    ASSERT_TRUE(dest.open(QIODevice::ReadOnly));
+    EXPECT_EQ(dest.readAll(), source.readAll());
+
+    client.stop();
+    b.stopAll();
+    a.stopAll();
+    fileServer->stop();
+    fileServer->clearBind();
+    service->Stop();
 }

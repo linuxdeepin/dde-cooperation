@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -367,8 +367,10 @@ std::size_t socket_service::receive(int socket_fd, void* data, std::size_t max_s
 #endif
         return 0;
     } else if (result == 0) {
-        // 连接已关闭
-        ec = uasio::make_error_code(uasio::error::connection_closed);
+        // Orderly shutdown: recv() == 0 is EOF, matching asio. Reporting a
+        // distinct "connection closed" error makes every normal peer FIN look
+        // like a failure to callers that filter asio::error::eof.
+        ec = uasio::make_error_code(uasio::error::eof);
         return 0;
     }
     
