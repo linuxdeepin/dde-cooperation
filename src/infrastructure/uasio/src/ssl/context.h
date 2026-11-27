@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,10 +9,17 @@
 #include <functional>
 #include <openssl/x509.h>
 #include "context_base.h"
+#include "../buffer.h"
 #include "../error.h"
+#include <openssl/pem.h>
 
 namespace uasio {
 namespace ssl {
+
+// 兼容 asio::ssl 的验证模式常量
+static constexpr verify_mode verify_none = verify_mode::none;
+static constexpr verify_mode verify_peer = verify_mode::peer;
+static constexpr verify_mode verify_fail_if_no_peer_cert = verify_mode::fail_if_no_peer_cert;
 
 // 前向声明
 class context_impl;
@@ -28,6 +35,16 @@ public:
      * @param m SSL方法类型
      */
     explicit context(method m);
+
+    // 兼容 asio::ssl::context 静态常量
+    static constexpr method tlsv12 = method::tlsv12;
+    static constexpr method tlsv13 = method::tlsv13;
+    static constexpr method sslv23 = method::sslv23;
+    static constexpr file_format pem = file_format::pem;
+    static constexpr long default_workarounds = 0;
+    static constexpr long no_sslv2 = 0;
+    static constexpr long no_sslv3 = 0;
+    static constexpr long single_dh_use = 0;
     
     /**
      * @brief 析构函数
@@ -91,12 +108,30 @@ public:
     
     /**
      * @brief 使用私钥文件
-     * 
+     *
      * @param filename 文件名
      * @param format 文件格式
      * @param ec 错误码
      */
     void use_private_key_file(const std::string& filename, file_format format, error_code& ec);
+
+    /**
+     * @brief 从内存缓冲区使用证书
+     *
+     * @param buffer 证书缓冲区
+     * @param format 文件格式
+     * @param ec 错误码
+     */
+    void use_certificate(const const_buffer& buffer, file_format format, error_code& ec);
+
+    /**
+     * @brief 从内存缓冲区使用 RSA 私钥
+     *
+     * @param buffer 私钥缓冲区
+     * @param format 文件格式
+     * @param ec 错误码
+     */
+    void use_rsa_private_key(const const_buffer& buffer, file_format format, error_code& ec);
     
     /**
      * @brief 使用RSA私钥文件
@@ -154,6 +189,110 @@ public:
     template <typename VerifyCallback>
     void set_verify_callback(VerifyCallback callback) {
         // 在具体实现中完成
+    }
+
+    // ------------------------------------------------------------------
+    // asio-compatible convenience overloads: asio omits the trailing
+    // error_code and throws std::system_error instead.
+    // ------------------------------------------------------------------
+    void set_verify_mode(verify_mode v)
+    {
+        error_code ec;
+        set_verify_mode(v, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void set_verify_depth(int depth)
+    {
+        error_code ec;
+        set_verify_depth(depth, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void load_verify_file(const std::string& filename, file_format format = file_format::pem)
+    {
+        error_code ec;
+        load_verify_file(filename, format, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void add_verify_path(const std::string& path)
+    {
+        error_code ec;
+        add_verify_path(path, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void use_certificate_chain_file(const std::string& filename,
+                                    file_format format = file_format::pem)
+    {
+        error_code ec;
+        use_certificate_chain_file(filename, format, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void use_certificate_file(const std::string& filename,
+                              file_format format = file_format::pem)
+    {
+        error_code ec;
+        use_certificate_file(filename, format, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void use_private_key_file(const std::string& filename,
+                              file_format format = file_format::pem)
+    {
+        error_code ec;
+        use_private_key_file(filename, format, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void use_rsa_private_key_file(const std::string& filename,
+                                  file_format format = file_format::pem)
+    {
+        error_code ec;
+        use_rsa_private_key_file(filename, format, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void use_tmp_dh_file(const std::string& filename)
+    {
+        error_code ec;
+        use_tmp_dh_file(filename, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void set_options(long options)
+    {
+        error_code ec;
+        set_options(options, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void clear_options(long options)
+    {
+        error_code ec;
+        clear_options(options, ec);
+        if (ec)
+            throw std::system_error(ec);
+    }
+
+    void set_cipher_list(const std::string& ciphers)
+    {
+        error_code ec;
+        set_cipher_list(ciphers, ec);
+        if (ec)
+            throw std::system_error(ec);
     }
     
     /**

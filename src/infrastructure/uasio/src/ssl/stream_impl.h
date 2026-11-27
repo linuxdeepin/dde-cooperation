@@ -14,9 +14,17 @@
 #include <openssl/bio.h>
 #include <cstring>
 #include <atomic>
+#include <deque>
+#include <functional>
+#include <mutex>
 
 namespace uasio {
 namespace ssl {
+
+// Maximum size of one TLS record plus protocol overhead. Reading and draining
+// the BIO in 4 KB pieces forced several syscalls per record and capped bulk
+// throughput; use a full record sized buffer instead.
+constexpr std::size_t encrypted_buffer_size = 16 * 1024 + 2048;
 
 // SSL流内部实现
 class stream_impl {
@@ -358,6 +366,29 @@ public:
         
         return info;
     }
+
+    // Register a flush caller. Returns true when the caller owns the drain and
+    // must call take_flush_waiters() eventually.
+    bool enqueue_flush(std::function<void(const error_code&)> waiter)
+    {
+        std::lock_guard<std::mutex> lock(flush_mutex);
+        flush_waiters.push_back(std::move(waiter));
+        if (flushing)
+            return false;
+        flushing = true;
+        return true;
+    }
+
+    // Finish the active drain. Every queued caller is resumed by the caller of
+    // this method after the lock is released.
+    std::deque<std::function<void(const error_code&)>> take_flush_waiters()
+    {
+        std::deque<std::function<void(const error_code&)>> waiters;
+        std::lock_guard<std::mutex> lock(flush_mutex);
+        waiters.swap(flush_waiters);
+        flushing = false;
+        return waiters;
+    }
     
 private:
     // 将OpenSSL错误码转换为SSL错误
@@ -405,6 +436,13 @@ private:
     // BIO对象
     BIO* bio_read_;  // 用于读取
     BIO* bio_write_; // 用于写入
+
+    // Serializes draining of the write BIO. SSL_read may produce output too,
+    // so a read completion must not start a second flush while a write flush
+    // still owns the pending bytes.
+    std::mutex flush_mutex;
+    bool flushing {false};
+    std::deque<std::function<void(const error_code&)>> flush_waiters;
 };
 
 // stream 模板类实现
@@ -417,6 +455,116 @@ inline stream<Stream>::stream(io_context& io_context, context& ctx)
 
 template <typename Stream>
 inline stream<Stream>::~stream() = default;
+
+template <typename Stream>
+inline error_code stream<Stream>::flush_encrypted_sync()
+{
+    char buf[encrypted_buffer_size];
+    while (impl_->available_bytes() > 0) {
+        error_code ec;
+        std::size_t n = impl_->read_encrypted_data(buf, sizeof(buf), ec);
+        if (ec)
+            return ec;
+        if (n == 0)
+            break;
+
+        std::size_t offset = 0;
+        while (offset < n) {
+            error_code send_ec;
+            std::size_t sent = next_layer_.send(buf + offset, n - offset, send_ec);
+            if (send_ec)
+                return send_ec;
+            if (sent == 0)
+                return uasio::make_error_code(uasio::error::broken_pipe);
+            offset += sent;
+        }
+    }
+    return error_code();
+}
+
+template <typename Stream>
+template <typename FlushHandler>
+inline void stream<Stream>::async_flush_encrypted(FlushHandler&& handler)
+{
+    using HandlerType = std::decay_t<FlushHandler>;
+    auto h = std::make_shared<HandlerType>(std::forward<FlushHandler>(handler));
+
+    // Queue this caller behind any active drain. Draining the BIO from two
+    // state machines at once (SSL_write and SSL_read both produce output)
+    // would interleave TLS records and corrupt the stream.
+    const bool start = impl_->enqueue_flush([h](const error_code& ec) { (*h)(ec); });
+    if (start)
+        drain_encrypted();
+}
+
+template <typename Stream>
+inline void stream<Stream>::finish_encrypted_flush(const error_code& ec)
+{
+    auto waiters = impl_->take_flush_waiters();
+    for (auto& waiter : waiters)
+        waiter(ec);
+}
+
+template <typename Stream>
+inline void stream<Stream>::drain_encrypted()
+{
+    // The underlying send may accept only part of the buffer. Track how much
+    // of the current BIO read has already been written: a short send must not
+    // drop the tail, or the receiver sees a truncated TLS record followed by
+    // the next record and fails with a bad-record/decryption error.
+    auto buf = std::make_shared<std::array<char, encrypted_buffer_size>>();
+    auto offset = std::make_shared<std::size_t>(0);
+    auto pending = std::make_shared<std::size_t>(0);
+
+    struct State {
+        std::function<void()> step;
+    };
+    auto st = std::make_shared<State>();
+    st->step = [this, buf, offset, pending, wst = std::weak_ptr<State>(st)]() {
+        auto state = wst.lock();
+        if (!state)
+            return;
+
+        if (*offset >= *pending) {
+            *offset = 0;
+            *pending = 0;
+
+            if (impl_->available_bytes() == 0) {
+                finish_encrypted_flush(error_code());
+                return;
+            }
+
+            error_code ec;
+            std::size_t n = impl_->read_encrypted_data(buf->data(), buf->size(), ec);
+            if (ec == uasio::make_error_code(uasio::error::would_block) || n == 0) {
+                finish_encrypted_flush(error_code());
+                return;
+            }
+            if (ec) {
+                finish_encrypted_flush(ec);
+                return;
+            }
+            *pending = n;
+        }
+
+        next_layer_.async_send(buf->data() + *offset, *pending - *offset,
+            [this, offset, pending, state](const error_code& ec2, std::size_t sent) mutable {
+                if (ec2) {
+                    finish_encrypted_flush(ec2);
+                    return;
+                }
+                // A zero-byte completion without an error means the transport
+                // made no progress; fail instead of retrying forever.
+                if (sent == 0) {
+                    finish_encrypted_flush(uasio::make_error_code(uasio::error::broken_pipe));
+                    return;
+                }
+                *offset += sent;
+                state->step();
+            });
+    };
+    st->step();
+}
 
 template <typename Stream>
 inline typename stream<Stream>::next_layer_type& stream<Stream>::next_layer() {
@@ -436,83 +584,116 @@ inline void stream<Stream>::handshake(handshake_type type, error_code& ec) {
         return;
     }
     
-    // 执行SSL握手
-    impl_->handshake(type, ec);
-    
-    // 如果握手进行中，需要读写数据
-    while (ec == uasio::make_error_code(uasio::error::operation_in_progress) || 
-           ec == uasio::make_error_code(uasio::error::would_block)) {
-        
-        // 检查是否有加密数据需要发送
-        char outbuf[4096];
-        error_code write_ec;
-        std::size_t bytes_available = impl_->available_bytes();
-        
-        if (bytes_available > 0) {
-            // 从SSL读取加密数据
-            std::size_t bytes_read = impl_->read_encrypted_data(outbuf, sizeof(outbuf), write_ec);
-            
-            if (!write_ec && bytes_read > 0) {
-                // 发送数据到对端
-                next_layer_.send(outbuf, bytes_read, write_ec);
-                
-                if (write_ec) {
-                    ec = write_ec;
-                    return;
-                }
-            }
-            else if (write_ec) {
-                ec = write_ec;
-                return;
-            }
+    for (;;) {
+        ec.clear();
+        bool done = impl_->handshake(type, ec);
+
+        // 发送 SSL 产生的数据
+        error_code flush_ec = flush_encrypted_sync();
+        if (flush_ec) {
+            ec = flush_ec;
+            return;
         }
-        
-        // 读取来自对端的加密数据
-        char inbuf[4096];
-        error_code read_ec;
-        std::size_t bytes_received = next_layer_.receive(inbuf, sizeof(inbuf), read_ec);
-        
-        if (!read_ec && bytes_received > 0) {
-            // 将接收到的加密数据写入SSL
-            impl_->write_encrypted_data(inbuf, bytes_received, read_ec);
-            
+
+        if (done) {
+            ec.clear();
+            return;
+        }
+
+        if (wants_io(ec)) {
+            // WANT_WRITE: 输出已发送，直接重试
+            if (ec == uasio::make_error_code(uasio::error::would_block))
+                continue;
+
+            // WANT_READ: 阻塞等待对端数据（底层 socket 模拟阻塞语义）
+            char inbuf[encrypted_buffer_size];
+            error_code read_ec;
+            std::size_t bytes_received = next_layer_.receive(inbuf, sizeof(inbuf), read_ec);
             if (read_ec) {
                 ec = read_ec;
                 return;
             }
+            if (bytes_received == 0) {
+                ec = uasio::make_error_code(uasio::error::eof);
+                return;
+            }
+
+            error_code bio_ec;
+            impl_->write_encrypted_data(inbuf, bytes_received, bio_ec);
+            if (bio_ec) {
+                ec = bio_ec;
+                return;
+            }
+            continue;
         }
-        else if (read_ec && read_ec != uasio::make_error_code(uasio::error::would_block)) {
-            ec = read_ec;
-            return;
-        }
-        
-        // 继续握手
-        impl_->handshake(type, ec);
+
+        return;
     }
 }
 
 template <typename Stream>
 template <typename HandshakeHandler>
 inline void stream<Stream>::async_handshake(handshake_type type, HandshakeHandler&& handler) {
-    // 确保底层连接建立
+    using HandlerType = std::decay_t<HandshakeHandler>;
+    auto h = std::make_shared<HandlerType>(std::forward<HandshakeHandler>(handler));
+
     if (!next_layer_.is_open()) {
         io_context& ioc = next_layer_.get_io_context();
-        ioc.post([handler = std::forward<HandshakeHandler>(handler)]() {
-            handler(uasio::make_error_code(uasio::error::not_connected));
+        ioc.post([h]() mutable {
+            (*h)(uasio::make_error_code(uasio::error::not_connected));
         });
         return;
     }
-    
-    // 握手操作的具体实现将在stream.cpp中定义
-    // 这里用一个简单的实现作为示例
-    error_code ec;
-    handshake(type, ec);
-    
-    // 调用完成处理程序
-    io_context& ioc = next_layer_.get_io_context();
-    ioc.post([handler = std::forward<HandshakeHandler>(handler), ec]() {
-        handler(ec);
-    });
+
+    auto inbuf = std::make_shared<std::array<char, encrypted_buffer_size>>();
+
+    struct State {
+        std::function<void()> step;
+    };
+    auto st = std::make_shared<State>();
+    st->step = [this, type, h, inbuf, wst = std::weak_ptr<State>(st)]() {
+        auto state = wst.lock();
+        if (!state)
+            return;
+
+        error_code ec;
+        bool done = impl_->handshake(type, ec);
+
+        async_flush_encrypted([this, done, ec, h, inbuf, state](const error_code& flush_ec) mutable {
+            if (flush_ec) {
+                (*h)(flush_ec);
+                return;
+            }
+
+            if (done) {
+                (*h)(error_code());
+                return;
+            }
+
+            if (!wants_io(ec)) {
+                (*h)(ec);
+                return;
+            }
+
+            if (ec == uasio::make_error_code(uasio::error::would_block)) {
+                state->step();
+                return;
+            }
+
+            next_layer_.async_receive(inbuf->data(), inbuf->size(),
+                [this, h, inbuf, state](const error_code& rec_ec, std::size_t n) mutable {
+                    error_code bio_ec = rec_ec;
+                    if (!bio_ec && n > 0)
+                        impl_->write_encrypted_data(inbuf->data(), n, bio_ec);
+                    if (bio_ec) {
+                        (*h)(bio_ec);
+                        return;
+                    }
+                    state->step();
+                });
+        });
+    };
+    st->step();
 }
 
 template <typename Stream>
@@ -523,83 +704,109 @@ inline void stream<Stream>::shutdown(error_code& ec) {
         return;
     }
     
-    // 执行SSL关闭
-    impl_->shutdown(ec);
-    
-    // 如果关闭进行中，需要读写数据
-    while (ec == uasio::make_error_code(uasio::error::operation_in_progress) || 
-           ec == uasio::make_error_code(uasio::error::would_block)) {
-        
-        // 检查是否有加密数据需要发送
-        char outbuf[4096];
-        error_code write_ec;
-        std::size_t bytes_available = impl_->available_bytes();
-        
-        if (bytes_available > 0) {
-            // 从SSL读取加密数据
-            std::size_t bytes_read = impl_->read_encrypted_data(outbuf, sizeof(outbuf), write_ec);
-            
-            if (!write_ec && bytes_read > 0) {
-                // 发送数据到对端
-                next_layer_.send(outbuf, bytes_read, write_ec);
-                
-                if (write_ec) {
-                    ec = write_ec;
-                    return;
-                }
-            }
-            else if (write_ec) {
-                ec = write_ec;
-                return;
-            }
+    for (;;) {
+        ec.clear();
+        impl_->shutdown(ec);
+
+        error_code flush_ec = flush_encrypted_sync();
+        if (flush_ec) {
+            ec = flush_ec;
+            return;
         }
-        
-        // 读取来自对端的加密数据
-        char inbuf[4096];
+
+        if (!ec)
+            return;
+
+        if (!wants_io(ec))
+            return;
+
+        if (ec == uasio::make_error_code(uasio::error::would_block))
+            continue;
+
+        char inbuf[encrypted_buffer_size];
         error_code read_ec;
         std::size_t bytes_received = next_layer_.receive(inbuf, sizeof(inbuf), read_ec);
-        
-        if (!read_ec && bytes_received > 0) {
-            // 将接收到的加密数据写入SSL
-            impl_->write_encrypted_data(inbuf, bytes_received, read_ec);
-            
-            if (read_ec) {
-                ec = read_ec;
-                return;
-            }
-        }
-        else if (read_ec && read_ec != uasio::make_error_code(uasio::error::would_block)) {
+        if (read_ec) {
             ec = read_ec;
             return;
         }
-        
-        // 继续关闭
-        impl_->shutdown(ec);
+        if (bytes_received == 0) {
+            ec = uasio::make_error_code(uasio::error::eof);
+            return;
+        }
+
+        error_code bio_ec;
+        impl_->write_encrypted_data(inbuf, bytes_received, bio_ec);
+        if (bio_ec) {
+            ec = bio_ec;
+            return;
+        }
     }
 }
 
 template <typename Stream>
 template <typename ShutdownHandler>
 inline void stream<Stream>::async_shutdown(ShutdownHandler&& handler) {
-    // 确保底层连接建立
+    using HandlerType = std::decay_t<ShutdownHandler>;
+    auto h = std::make_shared<HandlerType>(std::forward<ShutdownHandler>(handler));
+
     if (!next_layer_.is_open()) {
         io_context& ioc = next_layer_.get_io_context();
-        ioc.post([handler = std::forward<ShutdownHandler>(handler)]() {
-            handler(uasio::make_error_code(uasio::error::not_connected));
+        ioc.post([h]() mutable {
+            (*h)(uasio::make_error_code(uasio::error::not_connected));
         });
         return;
     }
-    
-    // 关闭操作的具体实现将在stream.cpp中定义
-    // 这里用一个简单的实现作为示例
-    error_code ec;
-    shutdown(ec);
-    
-    // 调用完成处理程序
-    io_context& ioc = next_layer_.get_io_context();
-    ioc.post([handler = std::forward<ShutdownHandler>(handler), ec]() {
-        handler(ec);
-    });
+
+    auto inbuf = std::make_shared<std::array<char, encrypted_buffer_size>>();
+
+    struct State {
+        std::function<void()> step;
+    };
+    auto st = std::make_shared<State>();
+    st->step = [this, h, inbuf, wst = std::weak_ptr<State>(st)]() {
+        auto state = wst.lock();
+        if (!state)
+            return;
+
+        error_code ec;
+        bool done = impl_->shutdown(ec);
+
+        async_flush_encrypted([this, done, ec, h, inbuf, state](const error_code& flush_ec) mutable {
+            if (flush_ec) {
+                (*h)(flush_ec);
+                return;
+            }
+
+            if (done || !ec) {
+                (*h)(error_code());
+                return;
+            }
+
+            if (!wants_io(ec)) {
+                (*h)(ec);
+                return;
+            }
+
+            if (ec == uasio::make_error_code(uasio::error::would_block)) {
+                state->step();
+                return;
+            }
+
+            next_layer_.async_receive(inbuf->data(), inbuf->size(),
+                [this, h, inbuf, state](const error_code& rec_ec, std::size_t n) mutable {
+                    error_code bio_ec = rec_ec;
+                    if (!bio_ec && n > 0)
+                        impl_->write_encrypted_data(inbuf->data(), n, bio_ec);
+                    if (bio_ec) {
+                        (*h)(bio_ec);
+                        return;
+                    }
+                    state->step();
+                });
+        });
+    };
+    st->step();
 }
 
 template <typename Stream>
@@ -610,41 +817,44 @@ inline std::size_t stream<Stream>::write_some(const void* data, std::size_t size
         return 0;
     }
     
-    // 写入SSL
-    std::size_t bytes_written = impl_->write(data, size, ec);
-    
-    // 如果有数据要发送
-    char outbuf[4096];
-    std::size_t bytes_available = impl_->available_bytes();
-    
-    while (bytes_available > 0) {
-        // 从SSL读取加密数据
+    for (;;) {
+        ec.clear();
+        std::size_t bytes_written = impl_->write(data, size, ec);
+
+        error_code flush_ec = flush_encrypted_sync();
+        if (flush_ec) {
+            ec = flush_ec;
+            return 0;
+        }
+
+        if (!ec)
+            return bytes_written;
+
+        if (!wants_io(ec))
+            return 0;
+
+        if (ec == uasio::make_error_code(uasio::error::would_block))
+            continue;
+
+        char inbuf[encrypted_buffer_size];
         error_code read_ec;
-        std::size_t bytes_read = impl_->read_encrypted_data(outbuf, sizeof(outbuf), read_ec);
-        
+        std::size_t bytes_received = next_layer_.receive(inbuf, sizeof(inbuf), read_ec);
         if (read_ec) {
             ec = read_ec;
             return 0;
         }
-        
-        if (bytes_read == 0) {
-            break;
-        }
-        
-        // 发送数据到对端
-        error_code write_ec;
-        std::size_t bytes_sent = next_layer_.send(outbuf, bytes_read, write_ec);
-        
-        if (write_ec) {
-            ec = write_ec;
+        if (bytes_received == 0) {
+            ec = uasio::make_error_code(uasio::error::eof);
             return 0;
         }
-        
-        // 检查是否有更多数据
-        bytes_available = impl_->available_bytes();
+
+        error_code bio_ec;
+        impl_->write_encrypted_data(inbuf, bytes_received, bio_ec);
+        if (bio_ec) {
+            ec = bio_ec;
+            return 0;
+        }
     }
-    
-    return bytes_written;
 }
 
 template <typename Stream>
@@ -655,25 +865,66 @@ inline std::size_t stream<Stream>::write_some(const const_buffer& buffer, error_
 template <typename Stream>
 template <typename WriteHandler>
 inline void stream<Stream>::async_write_some(const void* data, std::size_t size, WriteHandler&& handler) {
-    // 确保底层连接建立
+    using HandlerType = std::decay_t<WriteHandler>;
+    auto h = std::make_shared<HandlerType>(std::forward<WriteHandler>(handler));
+
     if (!next_layer_.is_open()) {
         io_context& ioc = next_layer_.get_io_context();
-        ioc.post([handler = std::forward<WriteHandler>(handler)]() {
-            handler(uasio::make_error_code(uasio::error::not_connected), 0);
+        ioc.post([h]() mutable {
+            (*h)(uasio::make_error_code(uasio::error::not_connected), 0);
         });
         return;
     }
-    
-    // 写入操作的具体实现将在stream.cpp中定义
-    // 这里用一个简单的实现作为示例
-    error_code ec;
-    std::size_t bytes_written = write_some(data, size, ec);
-    
-    // 调用完成处理程序
-    io_context& ioc = next_layer_.get_io_context();
-    ioc.post([handler = std::forward<WriteHandler>(handler), ec, bytes_written]() {
-        handler(ec, bytes_written);
-    });
+
+    auto inbuf = std::make_shared<std::array<char, encrypted_buffer_size>>();
+
+    struct State {
+        std::function<void()> step;
+    };
+    auto st = std::make_shared<State>();
+    st->step = [this, data, size, h, inbuf, wst = std::weak_ptr<State>(st)]() {
+        auto state = wst.lock();
+        if (!state)
+            return;
+
+        error_code ec;
+        std::size_t bytes_written = impl_->write(data, size, ec);
+
+        async_flush_encrypted([this, bytes_written, ec, h, inbuf, state](const error_code& flush_ec) mutable {
+            if (flush_ec) {
+                (*h)(flush_ec, 0);
+                return;
+            }
+
+            if (!ec) {
+                (*h)(error_code(), bytes_written);
+                return;
+            }
+
+            if (!wants_io(ec)) {
+                (*h)(ec, 0);
+                return;
+            }
+
+            if (ec == uasio::make_error_code(uasio::error::would_block)) {
+                state->step();
+                return;
+            }
+
+            next_layer_.async_receive(inbuf->data(), inbuf->size(),
+                [this, h, inbuf, state](const error_code& rec_ec, std::size_t n) mutable {
+                    error_code bio_ec = rec_ec;
+                    if (!bio_ec && n > 0)
+                        impl_->write_encrypted_data(inbuf->data(), n, bio_ec);
+                    if (bio_ec) {
+                        (*h)(bio_ec, 0);
+                        return;
+                    }
+                    state->step();
+                });
+        });
+    };
+    st->step();
 }
 
 template <typename Stream>
@@ -690,42 +941,44 @@ inline std::size_t stream<Stream>::read_some(void* data, std::size_t max_size, e
         return 0;
     }
     
-    // 尝试从SSL读取数据
-    std::size_t bytes_read = impl_->read(data, max_size, ec);
-    
-    // 如果SSL需要更多数据
-    while (ec == uasio::make_error_code(uasio::error::operation_in_progress) || 
-           ec == uasio::make_error_code(uasio::error::would_block)) {
-        
-        // 读取来自对端的加密数据
-        char inbuf[4096];
+    for (;;) {
+        ec.clear();
+        std::size_t bytes_read = impl_->read(data, max_size, ec);
+
+        error_code flush_ec = flush_encrypted_sync();
+        if (flush_ec) {
+            ec = flush_ec;
+            return 0;
+        }
+
+        if (!ec)
+            return bytes_read;
+
+        if (!wants_io(ec))
+            return 0;
+
+        if (ec == uasio::make_error_code(uasio::error::would_block))
+            continue;
+
+        char inbuf[encrypted_buffer_size];
         error_code read_ec;
         std::size_t bytes_received = next_layer_.receive(inbuf, sizeof(inbuf), read_ec);
-        
-        if (read_ec && read_ec != uasio::make_error_code(uasio::error::would_block)) {
+        if (read_ec) {
             ec = read_ec;
             return 0;
         }
-        
-        if (bytes_received > 0) {
-            // 将接收到的加密数据写入SSL
-            impl_->write_encrypted_data(inbuf, bytes_received, read_ec);
-            
-            if (read_ec) {
-                ec = read_ec;
-                return 0;
-            }
-            
-            // 再次尝试读取
-            bytes_read = impl_->read(data, max_size, ec);
+        if (bytes_received == 0) {
+            ec = uasio::make_error_code(uasio::error::eof);
+            return 0;
         }
-        else {
-            // 没有数据，可能需要稍后再试
-            break;
+
+        error_code bio_ec;
+        impl_->write_encrypted_data(inbuf, bytes_received, bio_ec);
+        if (bio_ec) {
+            ec = bio_ec;
+            return 0;
         }
     }
-    
-    return bytes_read;
 }
 
 template <typename Stream>
@@ -736,25 +989,66 @@ inline std::size_t stream<Stream>::read_some(const mutable_buffer& buffer, error
 template <typename Stream>
 template <typename ReadHandler>
 inline void stream<Stream>::async_read_some(void* data, std::size_t max_size, ReadHandler&& handler) {
-    // 确保底层连接建立
+    using HandlerType = std::decay_t<ReadHandler>;
+    auto h = std::make_shared<HandlerType>(std::forward<ReadHandler>(handler));
+
     if (!next_layer_.is_open()) {
         io_context& ioc = next_layer_.get_io_context();
-        ioc.post([handler = std::forward<ReadHandler>(handler)]() {
-            handler(uasio::make_error_code(uasio::error::not_connected), 0);
+        ioc.post([h]() mutable {
+            (*h)(uasio::make_error_code(uasio::error::not_connected), 0);
         });
         return;
     }
-    
-    // 读取操作的具体实现将在stream.cpp中定义
-    // 这里用一个简单的实现作为示例
-    error_code ec;
-    std::size_t bytes_read = read_some(data, max_size, ec);
-    
-    // 调用完成处理程序
-    io_context& ioc = next_layer_.get_io_context();
-    ioc.post([handler = std::forward<ReadHandler>(handler), ec, bytes_read]() {
-        handler(ec, bytes_read);
-    });
+
+    auto inbuf = std::make_shared<std::array<char, encrypted_buffer_size>>();
+
+    struct State {
+        std::function<void()> step;
+    };
+    auto st = std::make_shared<State>();
+    st->step = [this, data, max_size, h, inbuf, wst = std::weak_ptr<State>(st)]() {
+        auto state = wst.lock();
+        if (!state)
+            return;
+
+        error_code ec;
+        std::size_t bytes_read = impl_->read(data, max_size, ec);
+
+        async_flush_encrypted([this, bytes_read, ec, h, inbuf, state](const error_code& flush_ec) mutable {
+            if (flush_ec) {
+                (*h)(flush_ec, 0);
+                return;
+            }
+
+            if (!ec) {
+                (*h)(error_code(), bytes_read);
+                return;
+            }
+
+            if (!wants_io(ec)) {
+                (*h)(ec, 0);
+                return;
+            }
+
+            if (ec == uasio::make_error_code(uasio::error::would_block)) {
+                state->step();
+                return;
+            }
+
+            next_layer_.async_receive(inbuf->data(), inbuf->size(),
+                [this, h, inbuf, state](const error_code& rec_ec, std::size_t n) mutable {
+                    error_code bio_ec = rec_ec;
+                    if (!bio_ec && n > 0)
+                        impl_->write_encrypted_data(inbuf->data(), n, bio_ec);
+                    if (bio_ec) {
+                        (*h)(bio_ec, 0);
+                        return;
+                    }
+                    state->step();
+                });
+        });
+    };
+    st->step();
 }
 
 template <typename Stream>
@@ -806,7 +1100,7 @@ inline void async_write(stream<Stream>& s, const const_buffer& buffer, WriteHand
     
     // 调用完成处理程序
     io_context& ioc = s.next_layer().get_io_context();
-    ioc.post([handler = std::forward<WriteHandler>(handler), ec, bytes_written]() {
+    ioc.post([handler = std::forward<WriteHandler>(handler), ec, bytes_written]() mutable {
         handler(ec, bytes_written);
     });
 }
@@ -842,7 +1136,7 @@ inline void async_read(stream<Stream>& s, const mutable_buffer& buffer, ReadHand
     
     // 调用完成处理程序
     io_context& ioc = s.next_layer().get_io_context();
-    ioc.post([handler = std::forward<ReadHandler>(handler), ec, bytes_read]() {
+    ioc.post([handler = std::forward<ReadHandler>(handler), ec, bytes_read]() mutable {
         handler(ec, bytes_read);
     });
 }

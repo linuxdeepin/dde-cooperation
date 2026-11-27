@@ -121,13 +121,13 @@ public:
     
     // 加载验证文件
     void load_verify_file(const std::string& filename, file_format format, error_code& ec) {
+        (void)format;
         ec = error_code();
         if (!ssl_ctx_) {
             ec = uasio::make_error_code(uasio::error::internal_error);
             return;
         }
         
-        int file_type = (format == file_format::pem) ? SSL_FILETYPE_PEM : SSL_FILETYPE_ASN1;
         if (SSL_CTX_load_verify_locations(ssl_ctx_, filename.c_str(), nullptr) != 1) {
             ec = uasio::make_error_code(uasio::error::certificate_not_found);
             return;

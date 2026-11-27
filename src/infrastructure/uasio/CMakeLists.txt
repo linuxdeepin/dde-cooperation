@@ -48,6 +48,7 @@ set(SOURCES
 
 # 添加IP地址相关源文件
 list(APPEND SOURCES
+    src/ip/address.cpp
     src/ip/address_v4.cpp
     src/ip/address_v6.cpp
     src/datagram_socket.cpp
@@ -56,6 +57,10 @@ list(APPEND SOURCES
 # 平台特定源文件
 if(UNIX)
     list(APPEND SOURCES src/linux_epoll.cpp)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        list(APPEND SOURCES src/reactor.cpp)
+        set(UASIO_EPOLL_REACTOR ON)
+    endif()
     message(STATUS "Building for Unix-like system.")
 elseif(WIN32)
     list(APPEND SOURCES src/win_iocp.cpp)
@@ -66,6 +71,12 @@ endif()
 
 # 创建库
 add_library(uasio STATIC ${SOURCES})
+
+# 仅桌面 Linux 使用 epoll reactor；Android 保持原有的就绪线程实现，
+# 避免在较旧的 bionic 上依赖 eventfd。
+if(UASIO_EPOLL_REACTOR)
+    target_compile_definitions(uasio PRIVATE UASIO_HAS_EPOLL_REACTOR=1)
+endif()
 
 # 设置包含目录
 target_include_directories(uasio

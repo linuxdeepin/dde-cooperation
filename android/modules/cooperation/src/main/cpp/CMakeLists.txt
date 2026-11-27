@@ -99,7 +99,7 @@ include_directories("${PROJECT_ROOT_DIR}/3rdparty")
 add_subdirectory("${PROJECT_ROOT_DIR}/src/infrastructure" "${CMAKE_BINARY_DIR}/infrastructure")
 
 
-include_directories("${PROJECT_ROOT_DIR}/3rdparty/asio")
+include_directories("${PROJECT_ROOT_DIR}/src/infrastructure/uasio/src")
 include_directories("${PROJECT_ROOT_DIR}/src/infrastructure/basekit/include")
 include_directories("${PROJECT_ROOT_DIR}/src/infrastructure/logging/include")
 include_directories("${PROJECT_ROOT_DIR}/src/infrastructure/netutil/include")

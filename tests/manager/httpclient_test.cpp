@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include "asioservice.h"
+#include "http/http_client.h"
 #include "http/https_client.h"
 #include "manager/secureconfig.h"
 
@@ -52,5 +53,144 @@ TEST(HTTPClientExTest, DisconnectResolvesPendingRequest)
 
     client->DisconnectAsync();
     client.reset();
+    service->Stop();
+}
+
+namespace {
+
+class DisconnectProbe : public NetUtil::HTTP::HTTPClient
+{
+public:
+    using NetUtil::HTTP::HTTPClient::HTTPClient;
+
+    bool completed {false};
+    bool failed {false};
+    std::string failure;
+
+    void onReceivedResponse(const NetUtil::HTTP::HTTPResponse &) override { completed = true; }
+    void onReceivedResponseError(const NetUtil::HTTP::HTTPResponse &,
+                                 const std::string &error) override
+    {
+        failed = true;
+        failure = error;
+    }
+};
+
+}   // namespace
+
+// A connection closed before all announced body bytes arrived is a truncated
+// response, not a successful completion. Treating it as success made the
+// receiver report a fully successful file transfer while the file on disk was
+// only a few tens of KB.
+TEST(HTTPClientTest, TruncatedContentLengthReportsError)
+{
+    auto service = std::make_shared<AsioService>();
+    service->Start();
+
+    DisconnectProbe client(service, "127.0.0.1", 1);
+
+    const std::string partial =
+            "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n0123456789";
+    ASSERT_TRUE(client._response.ReceiveHeader(partial.data(), partial.size()));
+    ASSERT_TRUE(client._response.body_length_provided());
+    ASSERT_TRUE(client._response.IsPendingBody());
+
+    client.onDisconnected();
+
+    EXPECT_TRUE(client.failed);
+    EXPECT_FALSE(client.completed);
+    EXPECT_EQ(client.failure, "Response body truncated!");
+
+    service->Stop();
+}
+
+// Without Content-Length the body is delimited by the connection itself, so a
+// disconnect after some body bytes is still a valid end of the response.
+TEST(HTTPClientTest, CloseDelimitedBodyCompletesOnDisconnect)
+{
+    auto service = std::make_shared<AsioService>();
+    service->Start();
+
+    DisconnectProbe client(service, "127.0.0.1", 1);
+
+    const std::string partial =
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n0123456789";
+    ASSERT_TRUE(client._response.ReceiveHeader(partial.data(), partial.size()));
+    ASSERT_FALSE(client._response.body_length_provided());
+
+    client.onDisconnected();
+
+    EXPECT_FALSE(client.failed);
+    EXPECT_TRUE(client.completed);
+
+    service->Stop();
+}
+
+namespace {
+
+// FileClient downloads files through HTTPS (HTTPFileClient derives from
+// HTTPSClientEx), so the truncation rule must exist on the TLS client too.
+// It streams the body and calls ClearCache() per chunk, which invalidates
+// body(); the check therefore relies on the accumulated body_size().
+class HttpsDisconnectProbe : public NetUtil::HTTP::HTTPSClient
+{
+public:
+    using NetUtil::HTTP::HTTPSClient::HTTPSClient;
+
+    bool completed {false};
+    bool failed {false};
+    std::string failure;
+
+    void onReceivedResponse(const NetUtil::HTTP::HTTPResponse &) override { completed = true; }
+    void onReceivedResponseError(const NetUtil::HTTP::HTTPResponse &,
+                                 const std::string &error) override
+    {
+        failed = true;
+        failure = error;
+    }
+};
+
+}   // namespace
+
+TEST(HTTPSClientTest, TruncatedContentLengthReportsError)
+{
+    auto service = std::make_shared<AsioService>();
+    service->Start();
+
+    HttpsDisconnectProbe client(service, SecureConfig::clientContext(), "127.0.0.1", 1);
+
+    const std::string partial =
+            "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n0123456789";
+    ASSERT_TRUE(client._response.ReceiveHeader(partial.data(), partial.size()));
+    ASSERT_TRUE(client._response.body_length_provided());
+    ASSERT_TRUE(client._response.IsPendingBody());
+    ASSERT_EQ(client._response.body_size(), 10u);
+
+    client.onDisconnected();
+
+    EXPECT_TRUE(client.failed);
+    EXPECT_FALSE(client.completed);
+    EXPECT_EQ(client.failure, "Response body truncated!");
+
+    service->Stop();
+}
+
+TEST(HTTPSClientTest, CloseDelimitedBodyCompletesOnDisconnect)
+{
+    auto service = std::make_shared<AsioService>();
+    service->Start();
+
+    HttpsDisconnectProbe client(service, SecureConfig::clientContext(), "127.0.0.1", 1);
+
+    const std::string partial =
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n0123456789";
+    ASSERT_TRUE(client._response.ReceiveHeader(partial.data(), partial.size()));
+    ASSERT_FALSE(client._response.body_length_provided());
+
+    client.onDisconnected();
+
+    EXPECT_FALSE(client.failed);
+    EXPECT_TRUE(client.completed);
+
     service->Stop();
 }

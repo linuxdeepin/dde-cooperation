@@ -94,7 +94,9 @@ public:
     void wake_up() {
         if (!shutdown_) {
             char byte = 0;
-            ::write(wake_fd_[1], &byte, 1);
+            // 管道写满说明已有未消费的唤醒字节，忽略返回值即可
+            ssize_t ignored = ::write(wake_fd_[1], &byte, 1);
+            (void)ignored;
         }
     }
     

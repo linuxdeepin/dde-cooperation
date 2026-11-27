@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -15,11 +15,26 @@
 
 namespace uasio {
 
+class strand;
+
+namespace detail {
+class io_reactor;
+}
+
 class io_context : public execution_context {
 public:
     // 执行器类型
     class executor_type;
-    
+
+    // 兼容别名：strand
+    using strand = uasio::strand;
+
+    // 异步就绪等待方向
+    enum wait_flag : int {
+        wait_read = 1,
+        wait_write = 2
+    };
+
     // 默认构造函数
     io_context();
     
@@ -95,6 +110,14 @@ public:
     
     // 创建工作守卫
     work make_work();
+
+    // 注册一次异步就绪等待。完成处理器在 io_context 线程上执行，参数为
+    // true 表示等待被取消（socket 关闭），false 表示描述符已就绪。
+    // 同一描述符可同时注册读和写两个方向。
+    void start_async_wait(int fd, int flags, std::function<void(bool)>&& handler);
+
+    // 取消指定描述符上所有未完成的等待，并以取消状态完成它们。
+    void cancel_async_wait(int fd);
     
 private:
     // 当前运行线程ID
@@ -109,6 +132,10 @@ private:
     
     // 停止标志
     bool stopped_;
+
+    // 平台相关的就绪事件反应器（Linux 下为单线程 epoll）
+    std::shared_ptr<detail::io_reactor> reactor_;
+    std::mutex reactor_mutex_;
 };
 
 // 执行器类型定义
@@ -148,6 +175,8 @@ public:
         return !(*this == other);
     }
     
+    io_context& context() const noexcept { return *context_; }
+
 private:
     io_context* context_;
 };

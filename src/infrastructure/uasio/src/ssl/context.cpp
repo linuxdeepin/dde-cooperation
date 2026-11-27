@@ -1,8 +1,9 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "context.h"
+#include "../buffer.h"
 #include "context_impl.h"
 #include "../error.h"
 #include <cstring>
@@ -19,34 +20,6 @@
 
 namespace uasio {
 namespace ssl {
-
-// OpenSSL库初始化/清理
-namespace {
-    // 初始化 OpenSSL 库
-    class openssl_init {
-    public:
-        openssl_init() {
-            SSL_library_init();
-            SSL_load_error_strings();
-            OpenSSL_add_all_algorithms();
-        }
-        
-        ~openssl_init() {
-            ERR_free_strings();
-            EVP_cleanup();
-        }
-    };
-    
-    void init_openssl() {
-        static openssl_init init;
-    }
-    
-    std::once_flag init_flag;
-    
-    void ensure_openssl_init() {
-        std::call_once(init_flag, init_openssl);
-    }
-}
 
 // 上下文类实现
 
@@ -85,6 +58,58 @@ void context::use_private_key_file(const std::string& filename, file_format form
 
 void context::use_rsa_private_key_file(const std::string& filename, file_format format, error_code& ec) {
     impl_->use_rsa_private_key_file(filename, format, ec);
+}
+
+void context::use_certificate(const const_buffer& buffer, file_format format, error_code& ec) {
+    BIO* bio = BIO_new_mem_buf(buffer.data(), static_cast<int>(buffer.size()));
+    if (!bio) {
+        ec = uasio::make_error_code(uasio::error::internal_error);
+        return;
+    }
+
+    X509* x509 = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
+    if (!x509) {
+        BIO_free(bio);
+        ec = uasio::make_error_code(uasio::error::internal_error);
+        return;
+    }
+
+    if (SSL_CTX_use_certificate(impl_->native_handle(), x509) != 1) {
+        X509_free(x509);
+        BIO_free(bio);
+        ec = uasio::make_error_code(uasio::error::internal_error);
+        return;
+    }
+
+    X509_free(x509);
+    BIO_free(bio);
+    ec.clear();
+}
+
+void context::use_rsa_private_key(const const_buffer& buffer, file_format format, error_code& ec) {
+    BIO* bio = BIO_new_mem_buf(buffer.data(), static_cast<int>(buffer.size()));
+    if (!bio) {
+        ec = uasio::make_error_code(uasio::error::internal_error);
+        return;
+    }
+
+    EVP_PKEY* pkey = PEM_read_bio_PrivateKey(bio, nullptr, nullptr, nullptr);
+    if (!pkey) {
+        BIO_free(bio);
+        ec = uasio::make_error_code(uasio::error::internal_error);
+        return;
+    }
+
+    if (SSL_CTX_use_PrivateKey(impl_->native_handle(), pkey) != 1) {
+        EVP_PKEY_free(pkey);
+        BIO_free(bio);
+        ec = uasio::make_error_code(uasio::error::internal_error);
+        return;
+    }
+
+    EVP_PKEY_free(pkey);
+    BIO_free(bio);
+    ec.clear();
 }
 
 void context::use_tmp_dh_file(const std::string& filename, error_code& ec) {

@@ -1,9 +1,10 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "socket.h"
 #include "socket_service.h"
+#include "ip/address.h"
 #include <cstring>
 #include <system_error>
 
@@ -18,9 +19,38 @@
     #include <netdb.h>
     #include <unistd.h>
     #include <fcntl.h>
+    #include <poll.h>
 #endif
 
 namespace uasio {
+
+// Block the calling thread until the socket is ready. uasio opens all sockets
+// in non-blocking mode internally; synchronous operations emulate asio's
+// default blocking-socket behaviour with this helper.
+static bool wait_socket_ready(int fd, short events)
+{
+    for (;;) {
+#ifdef _WIN32
+        WSAPOLLFD pfd;
+        pfd.fd = fd;
+        pfd.events = events;
+        pfd.revents = 0;
+        int result = ::WSAPoll(&pfd, 1, -1);
+#else
+        struct pollfd pfd;
+        pfd.fd = fd;
+        pfd.events = events;
+        pfd.revents = 0;
+        int result = ::poll(&pfd, 1, -1);
+#endif
+        if (result > 0)
+            return true;
+        if (result == 0)
+            continue;
+        if (errno != EINTR)
+            return false;
+    }
+}
 
 //
 // ip_address 实现
@@ -227,6 +257,19 @@ endpoint::endpoint(const ip_address& addr, uint16_t port)
 {
 }
 
+endpoint::endpoint(const ip::address& addr, uint16_t port)
+    : port_(port)
+{
+    error_code ec;
+    address_ = ip_address::from_string(addr.to_string(), ec);
+}
+
+endpoint::endpoint(address_family family, uint16_t port)
+    : address_(ip_address::any(family))
+    , port_(port)
+{
+}
+
 const ip_address& endpoint::address() const
 {
     return address_;
@@ -235,6 +278,11 @@ const ip_address& endpoint::address() const
 uint16_t endpoint::port() const
 {
     return port_;
+}
+
+address_family endpoint::protocol() const
+{
+    return address_.family();
 }
 
 void endpoint::set_address(const ip_address& addr)
@@ -316,6 +364,11 @@ bool socket::open(address_family family, socket_type type, error_code& ec)
 void socket::close(error_code& ec)
 {
     if (socket_fd_ != -1) {
+#if defined(UASIO_HAS_EPOLL_REACTOR)
+        // Wake pending readiness waits before the descriptor number can be
+        // reused; the reactor drops them and completes with operation_aborted.
+        io_context_.cancel_async_wait(socket_fd_);
+#endif
         if (::close(socket_fd_) == -1) {
             ec = std::make_error_code(std::errc::bad_file_descriptor);
         } else {
@@ -323,6 +376,44 @@ void socket::close(error_code& ec)
         }
         socket_fd_ = -1;
         connected_ = false;
+    }
+}
+
+void socket::cancel(error_code& ec)
+{
+    if (socket_fd_ == -1) {
+        ec = std::make_error_code(std::errc::bad_file_descriptor);
+        return;
+    }
+
+#if defined(UASIO_HAS_EPOLL_REACTOR)
+    // asio 语义：只取消未完成的异步操作（完成处理器收到 operation_aborted），
+    // 描述符保持打开；只有 close() 才释放 socket。
+    io_context_.cancel_async_wait(socket_fd_);
+    ec.clear();
+#else
+    // 就绪线程实现无法单独唤醒等待者，保持旧的关闭行为。
+    close(ec);
+#endif
+}
+
+void socket::shutdown(shutdown_type what, error_code& ec)
+{
+    if (socket_fd_ == -1) {
+        ec = std::make_error_code(std::errc::bad_file_descriptor);
+        return;
+    }
+#ifdef _WIN32
+    int how = (what == shutdown_receive) ? SD_RECEIVE
+            : (what == shutdown_send) ? SD_SEND : SD_BOTH;
+#else
+    int how = (what == shutdown_receive) ? SHUT_RD
+            : (what == shutdown_send) ? SHUT_WR : SHUT_RDWR;
+#endif
+    if (::shutdown(socket_fd_, how) == -1) {
+        ec = std::make_error_code(std::errc::io_error);
+    } else {
+        ec.clear();
     }
 }
 
@@ -360,9 +451,15 @@ bool socket::bind(const endpoint& endpoint, error_code& ec)
 
 bool socket::connect(const endpoint& endpoint, error_code& ec)
 {
-    if (socket_fd_ == -1) {
+    if (!service_) {
         ec = std::make_error_code(std::errc::bad_file_descriptor);
         return false;
+    }
+
+    // asio 语义：套接字未打开时自动按目标地址族打开（与 async_connect 一致）
+    if (!is_open()) {
+        if (!open(endpoint.address().family(), socket_type::stream, ec))
+            return false;
     }
 
     sockaddr_storage addr;
@@ -383,6 +480,20 @@ bool socket::connect(const endpoint& endpoint, error_code& ec)
     if (::connect(socket_fd_, reinterpret_cast<sockaddr*>(&addr),
                  endpoint.address().is_ipv4() ? sizeof(sockaddr_in) : sizeof(sockaddr_in6)) == -1) {
         if (errno == EINPROGRESS) {
+            // Non-blocking connect: wait until the handshake completes and
+            // report the pending socket error, if any.
+            if (!wait_socket_ready(socket_fd_, POLLOUT)) {
+                ec = std::make_error_code(std::errc::connection_refused);
+                return false;
+            }
+            int error = 0;
+            socklen_t error_len = sizeof(error);
+            if (::getsockopt(socket_fd_, SOL_SOCKET, SO_ERROR,
+                             reinterpret_cast<char*>(&error), &error_len) == -1
+                || error != 0) {
+                ec = std::make_error_code(std::errc::connection_refused);
+                return false;
+            }
             ec.clear();
             connected_ = true;
             return true;
@@ -398,11 +509,28 @@ bool socket::connect(const endpoint& endpoint, error_code& ec)
 
 void socket::async_connect(const endpoint& endpoint, std::function<void(const error_code&)>&& handler)
 {
-    if (service_) {
-        service_->async_connect(socket_fd_, endpoint, std::move(handler));
-    } else {
+    if (!service_) {
         handler(std::make_error_code(std::errc::bad_file_descriptor));
+        return;
     }
+
+    // asio 语义：套接字未打开时自动按目标地址族打开
+    if (!is_open()) {
+        error_code ec;
+        if (!open(endpoint.address().family(), socket_type::stream, ec)) {
+            io_context_.post([handler = std::move(handler), ec]() mutable {
+                handler(ec);
+            });
+            return;
+        }
+    }
+
+    service_->async_connect(socket_fd_, endpoint,
+        [this, handler = std::move(handler)](const error_code& ec) mutable {
+            if (!ec)
+                connected_ = true;
+            handler(ec);
+        });
 }
 
 std::size_t socket::send(const void* data, std::size_t size, error_code& ec)
@@ -413,12 +541,15 @@ std::size_t socket::send(const void* data, std::size_t size, error_code& ec)
     }
 
     ssize_t bytes_sent = ::send(socket_fd_, data, size, 0);
-    if (bytes_sent == -1) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            ec = std::make_error_code(std::errc::resource_unavailable_try_again);
-        } else {
+    while (bytes_sent == -1 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+        if (!wait_socket_ready(socket_fd_, POLLOUT)) {
             ec = std::make_error_code(std::errc::broken_pipe);
+            return 0;
         }
+        bytes_sent = ::send(socket_fd_, data, size, 0);
+    }
+    if (bytes_sent == -1) {
+        ec = std::make_error_code(std::errc::broken_pipe);
         return 0;
     }
 
@@ -434,12 +565,15 @@ std::size_t socket::receive(void* data, std::size_t size, error_code& ec)
     }
 
     ssize_t bytes_received = ::recv(socket_fd_, data, size, 0);
-    if (bytes_received == -1) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            ec = std::make_error_code(std::errc::resource_unavailable_try_again);
-        } else {
+    while (bytes_received == -1 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+        if (!wait_socket_ready(socket_fd_, POLLIN)) {
             ec = std::make_error_code(std::errc::broken_pipe);
+            return 0;
         }
+        bytes_received = ::recv(socket_fd_, data, size, 0);
+    }
+    if (bytes_received == -1) {
+        ec = std::make_error_code(std::errc::broken_pipe);
         return 0;
     }
 
@@ -589,6 +723,27 @@ bool socket::setsockopt(int level, int option_name,
     return true;
 }
 
+bool socket::getsockopt(int level, int option_name,
+                       void* option_value, std::size_t* option_size,
+                       error_code& ec)
+{
+    if (socket_fd_ == -1) {
+        ec = std::make_error_code(std::errc::bad_file_descriptor);
+        return false;
+    }
+
+    socklen_t len = static_cast<socklen_t>(*option_size);
+    if (::getsockopt(socket_fd_, level, option_name,
+                     option_value, &len) == -1) {
+        ec = std::make_error_code(std::errc::invalid_argument);
+        return false;
+    }
+
+    *option_size = static_cast<std::size_t>(len);
+    ec.clear();
+    return true;
+}
+
 endpoint socket::local_endpoint(error_code& ec) const
 {
     if (!is_open()) {
@@ -619,6 +774,11 @@ endpoint socket::remote_endpoint(error_code& ec) const
     }
 }
 
+io_context::executor_type socket::get_executor() const noexcept
+{
+    return io_context_.get_executor();
+}
+
 //
 // tcp_acceptor 实现
 //
@@ -626,6 +786,7 @@ endpoint socket::remote_endpoint(error_code& ec) const
 tcp_acceptor::tcp_acceptor(io_context& io_ctx)
     : service_(std::make_shared<acceptor_service>(io_ctx))
     , acceptor_fd_(-1)
+    , io_context_(io_ctx)
 {
 }
 
@@ -665,6 +826,9 @@ void tcp_acceptor::close(error_code& ec)
     }
     
     if (service_) {
+#if defined(UASIO_HAS_EPOLL_REACTOR)
+        io_context_.cancel_async_wait(acceptor_fd_);
+#endif
         service_->close(acceptor_fd_, ec);
         acceptor_fd_ = -1;
     } else {
@@ -744,6 +908,17 @@ endpoint tcp_acceptor::local_endpoint(error_code& ec) const
         ec = std::make_error_code(std::errc::not_connected);
         return endpoint();
     }
+}
+
+io_context::executor_type tcp_acceptor::get_executor() const noexcept
+{
+    return io_context_.get_executor();
+}
+
+bool tcp_acceptor::open(address_family family)
+{
+    error_code ec;
+    return open(family, ec);
 }
 
 } // namespace uasio 

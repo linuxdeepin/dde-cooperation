@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -11,6 +11,7 @@
 #include "../buffer.h"
 #include "context.h"
 #include "error.h"
+#include <array>
 #include <string>
 #include <memory>
 #include <functional>
@@ -24,6 +25,14 @@ namespace ssl {
 enum class handshake_type {
     client,  // 客户端握手
     server   // 服务器握手
+};
+
+/**
+ * @brief 流基类，提供握手类型常量（兼容 asio::ssl::stream_base）
+ */
+struct stream_base {
+    static constexpr handshake_type client = handshake_type::client;
+    static constexpr handshake_type server = handshake_type::server;
 };
 
 // 前向声明
@@ -53,6 +62,11 @@ public:
      * @brief 析构函数
      */
     ~stream();
+
+    stream(const stream&) = delete;
+    stream& operator=(const stream&) = delete;
+    stream(stream&&) noexcept = default;
+    stream& operator=(stream&&) noexcept = default;
     
     /**
      * @brief 获取底层流对象
@@ -65,7 +79,15 @@ public:
      * @return 底层流对象的常量引用
      */
     const next_layer_type& next_layer() const;
-    
+
+    /**
+     * @brief 获取执行器
+     * @return 底层流的执行器
+     */
+    io_context::executor_type get_executor() noexcept {
+        return next_layer_.get_executor();
+    }
+
     /**
      * @brief 执行SSL握手
      * @param type 握手类型（客户端或服务器）
@@ -175,6 +197,28 @@ public:
     std::string get_peer_certificate_info() const;
     
 private:
+    /// Flush all pending encrypted output to the underlying socket.
+    error_code flush_encrypted_sync();
+
+    /// Async variant: flush pending encrypted output, then invoke handler.
+    template <typename FlushHandler>
+    void async_flush_encrypted(FlushHandler&& handler);
+
+    /// Drain the write BIO. Only one drain may run per stream: SSL_read can
+    /// also produce output (alerts, key updates) while a write flush is in
+    /// flight, and two concurrent drains would interleave TLS records.
+    void drain_encrypted();
+
+    /// Complete the active drain and resume every queued flush caller.
+    void finish_encrypted_flush(const error_code& ec);
+
+    /// True when the error means "wait for more network data/output".
+    static bool wants_io(const error_code& ec)
+    {
+        return ec == uasio::make_error_code(uasio::error::operation_in_progress)
+            || ec == uasio::make_error_code(uasio::error::would_block);
+    }
+
     // 底层流对象
     next_layer_type next_layer_;
     
