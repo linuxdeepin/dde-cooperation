@@ -31,7 +31,7 @@ target_include_directories(transfer_helper_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src/lib/cooperation/transfer
     ${CMAKE_SOURCE_DIR}/src/lib/cooperation/core
     ${CMAKE_SOURCE_DIR}/src/lib/cooperation/core/discover
-    ${CMAKE_SOURCE_DIR}/3rdparty/include
+    ${CMAKE_SOURCE_DIR}/src/infrastructure/json
     ${CMAKE_SOURCE_DIR}/src/infrastructure/slotipc/include)
 target_link_libraries(transfer_helper_tests PRIVATE
     GTest::GTest

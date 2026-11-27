@@ -13,12 +13,6 @@ if (NOT ANDROID)
 include(SetCompilerWarnings)
 endif()
 
-# uuid library first for android
-if (ANDROID)
-include("android-uuid.cmake")
-include_directories(${CMAKE_CURRENT_SOURCE_DIR})
-endif()
-
 # import non-boost asio
 include("asio.cmake")
 

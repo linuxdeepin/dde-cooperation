@@ -20,6 +20,6 @@ if(TEST_SOURCES)
         ${CMAKE_SOURCE_DIR}/src/lib/common/session
         ${CMAKE_SOURCE_DIR}/src/lib/common/httpweb
         ${CMAKE_SOURCE_DIR}/tests/common
-        ${CMAKE_SOURCE_DIR}/3rdparty/include)
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/json)
     add_test(NAME manager_tests COMMAND manager_tests)
 endif()

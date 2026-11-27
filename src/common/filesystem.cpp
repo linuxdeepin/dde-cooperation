@@ -2,10 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// this header must come first so that it picks up the filesystem implementation
-#include <ghc/fs_impl.hpp>
-
 #include "filesystem.h"
+#include <filesystem>
 #include <fstream>
 
 namespace deepin_cross {

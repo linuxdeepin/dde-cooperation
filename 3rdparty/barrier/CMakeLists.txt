@@ -305,6 +305,9 @@ elseif (${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 endif()
 
 include_directories("CMAKE_CURRENT_SOURCE_DIR/../../include")
+# barrier still uses the bundled ghc::filesystem headers from 3rdparty/include,
+# which are no longer added to the whole project include path.
+include_directories("${CMAKE_CURRENT_SOURCE_DIR}/../include")
 
 #
 # OpenSSL
