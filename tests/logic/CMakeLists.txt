@@ -37,7 +37,7 @@ if(TEST_SOURCES)
         ${CMAKE_SOURCE_DIR}/src/lib/cooperation/core/discover
         ${CMAKE_SOURCE_DIR}/src/lib/cooperation/dfmplugin
         ${CMAKE_SOURCE_DIR}/src/lib/data-transfer/quazip
-        ${CMAKE_SOURCE_DIR}/3rdparty/QtZeroConf)
+        ${CMAKE_SOURCE_DIR}/src/lib/cooperation/core/discover/mdns)
     add_test(NAME lib_logic_tests COMMAND lib_logic_tests)
 endif()
 

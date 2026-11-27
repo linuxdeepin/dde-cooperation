@@ -11,18 +11,11 @@
 
 #if "@ARCH@" == "x64"
     #define RuntimeDepend "vc_redist.x64.exe"
-    #define BonjourDepend "Bonjour64.msi"
     #define ArchitectureFlags "ArchitecturesInstallIn64BitMode=x64"
 #else
     #define RuntimeDepend "vc_redist.x86.exe"
-    #define BonjourDepend "Bonjour.msi"
     ; x86 packages can install on both x86 and x64 systems (via WOW64)
     #define ArchitectureFlags ""
-#endif
-
-; Check if this is dde-cooperation (needs Bonjour) or data-transfer (no Bonjour)
-#if "@PROJ_NAME@" == "dde-cooperation"
-    #define NEED_BONJOUR
 #endif
 
 [Setup]
@@ -66,9 +59,6 @@ DependenciesDir=
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkablealone
 ; Name: "startupicon"; Description: "{cm:CmAutoStart}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkablealone
 Name: "install_vcredist"; Description: "Install Visual C++ 2015-2022 Redistributable (Recommended)"; GroupDescription: "Dependencies:"; Flags: checkedonce
-#ifdef NEED_BONJOUR
-Name: "install_bonjour"; Description: "Install Bonjour for network discovery (Optional)"; GroupDescription: "Dependencies:"; Flags: unchecked
-#endif
 
 [Files]
 ; Main application files
@@ -76,9 +66,6 @@ Source: "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/@CMAKE_BUILD_TYPE@/*"; DestDir: "{app}
 ; Dependency installers (will be installed after main app)
 ; Dependencies are copied to output directory by clean_build.bat
 Source: "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/@CMAKE_BUILD_TYPE@/{#RuntimeDepend}"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression; Tasks: install_vcredist
-#ifdef NEED_BONJOUR
-Source: "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/@CMAKE_BUILD_TYPE@/{#BonjourDepend}"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression; Tasks: install_bonjour
-#endif
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
 [Icons]
@@ -93,10 +80,8 @@ Name: "{autodesktop}\{cm:CmAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: 
 ; Filename: {sys}\sc.exe; Parameters: "delete {#MyAppServiceName}"; Flags: runhidden
 ; Filename: {sys}\sc.exe; Parameters: "description {#MyAppServiceName} ""{#MyAppServiceDesc}"""; Flags: runhidden
 ; Filename: {sys}\sc.exe; Parameters: "start {#MyAppServiceName}"; Flags: runhidden
+Filename: {sys}\netsh.exe; Parameters: "advfirewall firewall add rule name=\"dde-cooperation mDNS\" protocol=UDP dir=in localport=5353 action=allow"; Flags: runhidden
 Filename: "{tmp}\{#RuntimeDepend}"; Parameters: /q; WorkingDir: {tmp}; StatusMsg: "Installing Microsoft Visual C++ 2015-2022 Redistributable..."; Flags: waituntilterminated skipifsilent; Tasks: install_vcredist
-#ifdef NEED_BONJOUR
-Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\{#BonjourDepend}"" /passive /norestart"; WorkingDir: {tmp}; StatusMsg: "Installing Bonjour..."; Flags: waituntilterminated skipifsilent; Tasks: install_bonjour
-#endif
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{cm:CmAppName}}"; Flags: shellexec nowait postinstall skipifsilent
 
 [UninstallDelete]
@@ -115,7 +100,6 @@ Filename: {sys}\taskkill; Parameters: "/im {#MyAppExeName} /f /t"; Flags: runhid
 ; #include "scripts\products\winversion.iss"
 ; #include "scripts\products\msiproduct.iss"
 ; #include "scripts\products\vcredist2015-2022.iss"
-; #include "scripts\products\bonjour.iss"
 
 [Code]
 function InitializeSetup(): boolean;

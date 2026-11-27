@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 - 2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -8,11 +8,9 @@
 #include "utils/historymanager.h"
 #include "common/log.h"
 
-#include <QProcess>
 #include <QMessageBox>
 #include <QTimer>
 #include <QJsonDocument>
-#include <QDesktopServices>
 
 #include <common/constant.h>
 #include <configs/dconfig/dconfigmanager.h>
@@ -120,7 +118,7 @@ void DiscoverController::startServiceWaitLoop()
 void DiscoverController::initZeroConf()
 {
     DLOG << "Initializing ZeroConf service";
-    d->zeroConf = new QZeroConf();
+    d->zeroConf = new MdnsService();
     d->zeroconfname = QSysInfo::machineUniqueId();
 
     // Connect ZeroConf signals
@@ -141,9 +139,16 @@ void DiscoverController::connectZeroConfSignals()
     }
 
     DLOG << "Connecting ZeroConf signals";
-    connect(d->zeroConf, &QZeroConf::serviceAdded, this, &DiscoverController::addService);
-    connect(d->zeroConf, &QZeroConf::serviceRemoved, this, &DiscoverController::removeService);
-    connect(d->zeroConf, &QZeroConf::serviceUpdated, this, &DiscoverController::updateService);
+    connect(d->zeroConf, &MdnsService::serviceAdded, this, &DiscoverController::addService);
+    connect(d->zeroConf, &MdnsService::serviceRemoved, this, &DiscoverController::removeService);
+    connect(d->zeroConf, &MdnsService::serviceUpdated, this, &DiscoverController::updateService);
+    // A conflict detected during probing renames the published instance.
+    // Keep the self-filter in sync, otherwise our own service is shown as a
+    // nearby device after the rename.
+    connect(d->zeroConf, &MdnsService::serviceNameChanged, this, [this](const QString &newName) {
+        DLOG << "ZeroConf service name changed to:" << newName.toStdString();
+        d->zeroconfname = newName;
+    });
 }
 
 void DiscoverController::initConnect()
@@ -216,7 +221,7 @@ DeviceInfoPointer DiscoverController::parseDeviceJson(const QString &info)
     return devInfo;
 }
 
-DeviceInfoPointer DiscoverController::parseDeviceService(QZeroConfService zcs)
+DeviceInfoPointer DiscoverController::parseDeviceService(MdnsServiceInfo zcs)
 {
     DLOG << "Parsing device service";
     QVariantMap infomap;
@@ -273,74 +278,24 @@ QList<DeviceInfoPointer> DiscoverController::getOnlineDeviceList() const
 
 bool DiscoverController::openZeroConfDaemonDailog()
 {
-    DLOG << "Opening ZeroConf daemon dialog";
-#ifdef __linux__
-    CooperationDialog dlg;
-    dlg.setIcon(QIcon::fromTheme("dialog-warning"));
-    dlg.addButton(tr("Confirm"), true, CooperationDialog::ButtonRecommend);
-    dlg.addButton(tr("Close"), false, CooperationDialog::ButtonWarning);
-
-    dlg.setTitle(tr("Please click to confirm to enable the LAN discovery service!"));
-    dlg.setMessage(tr("Unable to discover and be discovered by other devices when LAN discovery service is not turned on"));
-
-    int code = dlg.exec();
-    if (code == 0) {
-        DLOG << "User confirmed, starting avahi-daemon service";
-        QProcess::startDetached("systemctl", QStringList() << "start" << "avahi-daemon.service");
-        return true;
-    }
-#else
-    int choice = QMessageBox::warning(nullptr, tr("Please click to confirm to enable the LAN discovery service!"),
-                                      tr("Unable to discover and be discovered by other devices when LAN discovery service is not turned on"
-                                         "Right click on Windows Start menu ->Computer Management ->Services and Applications ->Services to enable Bonjour service"),
-                                      QMessageBox::Ok);
-    DLOG << "Opening services.msc for user to enable Bonjour service";
-    QDesktopServices::openUrl(QUrl("services.msc"));
+    // With the self-developed mDNS module there is no external daemon to start.
+    // On Linux: no dialog needed — the module works standalone.
+    // On Windows: optionally inform the user about the firewall rule for UDP 5353.
+#ifdef _WIN32
+    QMessageBox::information(nullptr, tr("Firewall Notice"),
+                             tr("If devices cannot discover each other, please ensure UDP port 5353 is allowed in Windows Firewall."),
+                             QMessageBox::Ok);
 #endif
-    DLOG << "User did not confirm or platform not supported";
-    return false;
+    return true;
 }
 
 bool DiscoverController::isZeroConfDaemonActive()
 {
-    DLOG << "Checking if ZeroConf daemon is active";
-#ifdef __linux__
-    QProcess process;
-    process.start("systemctl", QStringList() << "is-active"
-                                             << "avahi-daemon.service");
-    process.waitForFinished();
-
-    QString output = process.readAllStandardOutput();
-    QString error = process.readAllStandardError();
-
-    if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0) {
-        if (output.contains("active")) {
-            LOG << "Avahi service is running";
-            return true;
-        } else {
-            WLOG << "Avahi service is not running";
-            return false;
-        }
-    } else {
-        ELOG << "Error: " << error.toStdString();
-        return false;
-    }
-
-#else
-    QProcess process;
-    process.start("sc query \"Bonjour Service\"");
-    process.waitForFinished();
-    QByteArray output = process.readAllStandardOutput();
-    QString res = QString::fromLocal8Bit(output);
-
-    if (res.contains("RUNNING")) {
-        DLOG << "Bonjour service is running";
-        return true;
-    } else {
-        DLOG << "Bonjour service is not running";
-        return false;
-    }
-#endif
+    // With the self-developed mDNS module there is no external daemon to
+    // depend on; the module handles multicast directly via QUdpSocket.
+    // Another mDNS implementation (avahi/Bonjour) on the same machine
+    // will interoperate on the wire without conflict.
+    return true;
 }
 
 DeviceInfoPointer DiscoverController::findDeviceByIP(const QString &ip)
@@ -456,7 +411,7 @@ void DiscoverController::onConnectHistoryUpdated()
     }
 }
 
-void DiscoverController::addService(QZeroConfService zcs)
+void DiscoverController::addService(MdnsServiceInfo zcs)
 {
     DLOG << "Adding service:" << zcs->name().toStdString();
     if (zcs.get()->name() == d->zeroconfname) {
@@ -474,7 +429,7 @@ void DiscoverController::addService(QZeroConfService zcs)
     Q_EMIT deviceOnline({ devInfo });
 }
 
-void DiscoverController::updateService(QZeroConfService zcs)
+void DiscoverController::updateService(MdnsServiceInfo zcs)
 {
     DLOG << "Updating service:" << zcs->name().toStdString();
     if (zcs.get()->name() == d->zeroconfname) {
@@ -497,7 +452,7 @@ void DiscoverController::updateService(QZeroConfService zcs)
     Q_EMIT deviceOnline({ devInfo });
 }
 
-void DiscoverController::removeService(QZeroConfService zcs)
+void DiscoverController::removeService(MdnsServiceInfo zcs)
 {
     DLOG << "Removing service:" << zcs->name().toStdString();
     auto devInfo = parseDeviceService(zcs);
@@ -703,7 +658,7 @@ void DiscoverController::collectAvahiDevices()
     DLOG << "Found" << allServices.size() << "avahi services";
 
     for (const auto &key : allServices.keys()) {
-        QZeroConfService zcs = allServices.value(key);
+        MdnsServiceInfo zcs = allServices.value(key);
         auto devInfo = parseDeviceService(zcs);
 
         if (!devInfo || devInfo->ipAddress() == CooperationUtil::localIPAddress()) {

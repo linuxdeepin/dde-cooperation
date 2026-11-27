@@ -30,7 +30,7 @@ static bool isVirtualInterface(const QNetworkInterface &netInterface)
     if (name.startsWith("virbr") || name.startsWith("vmnet")
         || name.startsWith("docker") || name.startsWith("veth")
         || name.startsWith("br-")) {
-        qInfo() << "Filtering virtual interface (by name):" << netInterface.name();
+        DLOG << "Filtering virtual interface (by name):" << netInterface.name().toStdString();
         return true;
     }
 
@@ -38,7 +38,7 @@ static bool isVirtualInterface(const QNetworkInterface &netInterface)
     if (humanName.contains("vmware") || humanName.contains("virtualbox")
         || humanName.contains("hyper-v") || humanName.contains("virtual ethernet")
         || humanName.contains("vethernet") || humanName.contains("bluetooth")) {
-        qInfo() << "Filtering virtual interface (by humanReadableName):" << netInterface.humanReadableName();
+        DLOG << "Filtering virtual interface (by humanReadableName):" << netInterface.humanReadableName().toStdString();
         return true;
     }
 
@@ -47,14 +47,14 @@ static bool isVirtualInterface(const QNetworkInterface &netInterface)
 
 std::string CommonUitls::getFirstIp()
 {
-    qInfo() << "Getting first available IP address";
+    DLOG << "Getting first available IP address";
     QString ip;
     // QNetworkInterface 类提供了一个主机 IP 地址和网络接口的列表
     foreach (QNetworkInterface netInterface, QNetworkInterface::allInterfaces()) {
         if (!netInterface.flags().testFlag(QNetworkInterface::IsRunning)
             || (netInterface.type() != QNetworkInterface::Ethernet
                 && netInterface.type() != QNetworkInterface::Wifi)) {
-            qInfo() << "netInterface name:" << netInterface.name();
+            DLOG << "netInterface name:" << netInterface.name().toStdString();
             // 跳过非运行时, 非有线，非WiFi接口
             continue;
         }
@@ -70,7 +70,7 @@ std::string CommonUitls::getFirstIp()
             if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol && entry.ip() != QHostAddress::LocalHost) {
                 //IP地址
                 ip = QString(entry.ip().toString());
-                qInfo() << "Found available IP: " << ip << "on interface:" << netInterface.name();
+                DLOG << "Found available IP: " << ip.toStdString() << "on interface:" << netInterface.name().toStdString();
                 return ip.toStdString();
             }
         }

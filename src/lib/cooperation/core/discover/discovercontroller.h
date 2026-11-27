@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 - 2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -8,7 +8,7 @@
 #include "global_defines.h"
 #include "discover/deviceinfo.h"
 #include <QObject>
-#include "qzeroconf.h"
+#include "mdns/mdnsservice.h"
 
 typedef QMap<QString, QString> StringMap;
 Q_DECLARE_METATYPE(StringMap)
@@ -53,9 +53,9 @@ public Q_SLOTS:
     void onConnectHistoryUpdated();
 
 private Q_SLOTS:
-    void addService(QZeroConfService zcs);
-    void removeService(QZeroConfService zcs);
-    void updateService(QZeroConfService zcs);
+    void addService(MdnsServiceInfo zcs);
+    void removeService(MdnsServiceInfo zcs);
+    void updateService(MdnsServiceInfo zcs);
 
     void onDConfigValueChanged(const QString &config, const QString &key);
     void onAppAttributeChanged(const QString &group, const QString &key, const QVariant &value);
@@ -81,7 +81,7 @@ private:
     void finishDiscoveryWithError(const QString &errorMsg);
     bool isVaildDevice(const DeviceInfoPointer info);
     DeviceInfoPointer parseDeviceJson(const QString &info);
-    DeviceInfoPointer parseDeviceService(QZeroConfService zcs);
+    DeviceInfoPointer parseDeviceService(MdnsServiceInfo zcs);
     void deviceLosted(const QString &ip);
 
 private:

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -6,7 +6,7 @@
 #define DISCOVERYCONTROLLER_P_H
 
 #include "discovercontroller.h"
-#include "qzeroconf.h"
+#include "mdns/mdnsservice.h"
 
 namespace cooperation_core {
 
@@ -19,7 +19,7 @@ public:
 
 private:
     DiscoverController *q;
-    QZeroConf *zeroConf = { nullptr };
+    MdnsService *zeroConf = { nullptr };
     QList<DeviceInfoPointer> onlineDeviceList;
     DeviceInfoPointer searchDevice;
     //过滤非同子网段
