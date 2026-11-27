@@ -3,8 +3,6 @@ cmake_minimum_required(VERSION 3.13)
 # Global properties
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
-# fmt library > 10.1
-include("fmt.cmake")
 
 # Project name
 project(basekit)

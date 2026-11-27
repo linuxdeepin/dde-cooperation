@@ -23,6 +23,7 @@ endif()
 include("asio.cmake")
 
 # build the base kit first
+add_subdirectory(fmt)
 add_subdirectory(basekit)
 
 if (NOT ANDROID)
