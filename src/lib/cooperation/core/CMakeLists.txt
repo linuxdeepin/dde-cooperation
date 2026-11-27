@@ -12,6 +12,9 @@ project(cooperation-core VERSION 1.0.0)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
+# Self-developed mDNS module
+add_subdirectory(discover/mdns)
+
 # 插件相关的固定内容，或者公共头文件源文件，添加到这里。
 FILE(GLOB PLUGIN_FILES
     "${CMAKE_SOURCE_DIR}/src/base/baseutils.h"
@@ -155,7 +158,7 @@ target_link_libraries(${PROJECT_NAME}
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Network
     Qt${QT_VERSION_MAJOR}::Concurrent
-    QtZeroConf
+    mdns
 )
 
 if(ENABLE_SLOTIPC)

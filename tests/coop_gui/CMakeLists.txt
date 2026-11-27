@@ -67,14 +67,14 @@ target_compile_definitions(coop_gui_tests PRIVATE EXECUTABLE_PROG_DIR="${CMAKE_B
 target_include_directories(coop_gui_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src ${CD}
     ${CMAKE_SOURCE_DIR}/src/lib/common
-    ${CMAKE_SOURCE_DIR}/3rdparty/QtZeroConf
+    ${CMAKE_SOURCE_DIR}/src/lib/cooperation/core/discover/mdns
     ${CD}/gui/win
     ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(coop_gui_tests PRIVATE
     GTest::GTest
     Qt6::Core Qt6::Widgets Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::Test Qt6::DBus
     Dtk6::Core Dtk6::Gui Dtk6::Widget
-    QtZeroConf slotipc
+    mdns slotipc
     logging sessionmanager sslconf basekit fmt proto httpweb session)
 if(QRENCODE_LIBRARY)
     target_link_libraries(coop_gui_tests PRIVATE ${QRENCODE_LIBRARY})

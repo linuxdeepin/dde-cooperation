@@ -104,5 +104,5 @@ ninja
 **Issue**: Missing Qt components
 **Solution**: Ensure Qt is properly installed and QTDIR environment variable is set
 
-**Issue**: ASIO not found
-**Solution**: Clone ASIO repository to 3rdparty/asio
+**Issue**: ASIO/uasio not found
+**Solution**: uasio is included in src/infrastructure/uasio; no external clone needed
