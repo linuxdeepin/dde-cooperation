@@ -69,7 +69,7 @@ struct NodeInfo {
     void from_json(const co::Json& _x_) {
         os.from_json(_x_.get("os"));
         do {
-            auto& _unamed_v1 = _x_.get("apps");
+            auto _unamed_v1 = _x_.get("apps");
             for (uint32 i = 0; i < _unamed_v1.array_size(); ++i) {
                 AppPeerInfo _unamed_v2;
                 _unamed_v2.from_json(_unamed_v1[i]);
@@ -99,7 +99,7 @@ struct NodeList {
     void from_json(const co::Json& _x_) {
         code = (int32)_x_.get("code").as_int64();
         do {
-            auto& _unamed_v1 = _x_.get("peers");
+            auto _unamed_v1 = _x_.get("peers");
             for (uint32 i = 0; i < _unamed_v1.array_size(); ++i) {
                 NodeInfo _unamed_v2;
                 _unamed_v2.from_json(_unamed_v1[i]);
