@@ -7,6 +7,8 @@
 #include <QString>
 #include <QTemporaryDir>
 
+#include <cctype>
+
 TEST(UtilTest, GenRandPin)
 {
     std::string pin = Util::genRandPin();
@@ -56,8 +58,11 @@ TEST(UtilTest, GenUUID)
 {
     std::string uuid = Util::genUUID();
     EXPECT_FALSE(uuid.empty());
-    // should be a valid UUID format
-    EXPECT_TRUE(Util::isValidUUID(uuid));
+    // genUUID uses QUuid::Id128, i.e. 32 hex digits without dashes.
+    EXPECT_EQ(uuid.size(), 32u);
+    for (char c : uuid) {
+        EXPECT_TRUE(std::isxdigit(static_cast<unsigned char>(c)));
+    }
 }
 
 TEST(UtilTest, IsValidUUID)

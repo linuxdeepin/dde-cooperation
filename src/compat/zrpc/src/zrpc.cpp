@@ -1,8 +1,8 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <google/protobuf/service.h>
+#include "service_base.h"
 #include "zrpc.h"
 #include "co/log.h"
 #include "net/tcpserver.h"
@@ -62,7 +62,7 @@ ZRpcServer::~ZRpcServer() {
     co::del(static_cast<ZRpcServerImpl *>(_p));
 }
 
-bool ZRpcServer::doregister(std::shared_ptr<google::protobuf::Service> service) {
+bool ZRpcServer::doregister(std::shared_ptr<pb_lite::Service> service) {
     TcpServer::ptr tcpserver = (static_cast<ZRpcServerImpl *>(_p))->getServer();
     return tcpserver->registerService(service);
 }

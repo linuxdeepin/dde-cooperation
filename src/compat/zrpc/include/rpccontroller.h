@@ -1,12 +1,11 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #ifndef ZRPC_RPCCONRTOLLER_H
 #define ZRPC_RPCCONRTOLLER_H
 
-#include <google/protobuf/service.h>
-#include <google/protobuf/stubs/callback.h>
+#include "service_base.h"
 #include <stdio.h>
 #include <memory>
 #include "netaddress.h"
@@ -14,7 +13,7 @@
 
 namespace zrpc_ns {
 
-class ZRPC_API ZRpcController : public google::protobuf::RpcController {
+class ZRPC_API ZRpcController : public pb_lite::RpcController {
 
 public:
     typedef std::shared_ptr<ZRpcController> ptr;
@@ -38,7 +37,7 @@ public:
 
     bool IsCanceled() const override;
 
-    void NotifyOnCancel(google::protobuf::Closure *callback) override;
+    void NotifyOnCancel(pb_lite::Closure *callback) override;
 
     // common methods
 

@@ -1,11 +1,11 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #ifndef ZRPC_ZRPC_H
 #define ZRPC_ZRPC_H
 
-#include <google/protobuf/service.h>
+#include "service_base.h"
 #include <memory>
 #include <stdio.h>
 #include <functional>
@@ -47,7 +47,7 @@ public:
 
     bool checkConnected();
 private:
-    bool doregister(std::shared_ptr<google::protobuf::Service> service);
+    bool doregister(std::shared_ptr<pb_lite::Service> service);
 
     void* _p;
 };

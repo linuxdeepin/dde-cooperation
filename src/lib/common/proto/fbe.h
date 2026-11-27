@@ -40,14 +40,12 @@
 
 #if defined(unix) || defined(__unix) || defined(__unix__) || defined(__APPLE__)
 #include <time.h>
-#include <uuid/uuid.h>
 #elif defined(_WIN32) || defined(_WIN64)
 #undef DELETE
 #undef ERROR
 #undef Yield
 #undef min
 #undef max
-#undef uuid_t
 #endif
 
 namespace FBE {

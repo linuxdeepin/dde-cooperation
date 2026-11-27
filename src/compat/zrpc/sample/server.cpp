@@ -1,8 +1,8 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <google/protobuf/service.h>
+#include "service_base.h"
 #include <sstream>
 #include <atomic>
 
@@ -19,10 +19,10 @@ public:
     QueryServiceImpl() {}
     ~QueryServiceImpl() {}
 
-    void query_name(google::protobuf::RpcController *controller,
+    void query_name(pb_lite::RpcController *controller,
                     const ::queryNameReq *request,
                     ::queryNameRes *response,
-                    ::google::protobuf::Closure *done) {
+                    ::pb_lite::Closure *done) {
 
         printf("QueryServiceImpl.query_name, req={%s}\n", request->ShortDebugString().c_str());
         response->set_id(request->id());
@@ -35,10 +35,10 @@ public:
         }
     }
 
-    void query_age(google::protobuf::RpcController *controller,
+    void query_age(pb_lite::RpcController *controller,
                    const ::queryAgeReq *request,
                    ::queryAgeRes *response,
-                   ::google::protobuf::Closure *done) {
+                   ::pb_lite::Closure *done) {
 
         printf("QueryServiceImpl.query_age, req={%s}\n", request->ShortDebugString().c_str());
 

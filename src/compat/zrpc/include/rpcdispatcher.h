@@ -1,13 +1,11 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #ifndef ZRPC_RPCDISPATCHER_H
 #define ZRPC_RPCDISPATCHER_H
 
-#include <google/protobuf/message.h>
-#include <google/protobuf/service.h>
-#include <google/protobuf/descriptor.h>
+#include "service_base.h"
 #include <map>
 #include <memory>
 
@@ -19,7 +17,7 @@ namespace zrpc_ns {
 
 class ZRPC_API ZRpcDispacther : public AbstractDispatcher {
 public:
-    typedef std::shared_ptr<google::protobuf::Service> service_ptr;
+    typedef std::shared_ptr<pb_lite::Service> service_ptr;
 
     ZRpcDispacther() = default;
     ~ZRpcDispacther() = default;

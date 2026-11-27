@@ -70,14 +70,21 @@ TEST(ComshareTest, SearchIpAndCheck)
     cs->searchIp("token1", 1000);
     cs->searchIp("token2", 2000);
 
-    // token1 exists, time=500 <= 1000 -> erased, returns true
+    // token1 exists; entries older than time=500 are purged, token1 remains.
     EXPECT_TRUE(cs->checkSearchRes("token1", 500));
 
-    // token1 was erased by previous call, now not found -> false
+    // time=1000 purges token1 (stored time <= time), but the call returns true.
+    EXPECT_TRUE(cs->checkSearchRes("token1", 1000));
+
+    // token1 was erased by the previous call.
     EXPECT_FALSE(cs->checkSearchRes("token1", 500));
 
-    // token2 exists, time=3000 > 2000 -> not erased, returns true
+    // token2 (stored 2000) survives a check at time=1000.
+    EXPECT_TRUE(cs->checkSearchRes("token2", 1000));
+
+    // time=3000 purges token2.
     EXPECT_TRUE(cs->checkSearchRes("token2", 3000));
+    EXPECT_FALSE(cs->checkSearchRes("token2", 3000));
 
     // nonexistent token
     EXPECT_FALSE(cs->checkSearchRes("nonexistent", 100));
