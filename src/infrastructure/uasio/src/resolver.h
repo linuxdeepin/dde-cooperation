@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -106,6 +106,12 @@ public:
     
     /// 获取端点
     const uasio::endpoint& get_endpoint() const;
+
+    /// asio-compatible alias
+    const uasio::endpoint& endpoint() const { return get_endpoint(); }
+
+    /// asio-compatible implicit conversion to endpoint
+    operator uasio::endpoint() const { return endpoint_; }
     
     /// 获取主机名
     const std::string& host_name() const;
@@ -142,6 +148,16 @@ public:
      * @return 指向最后一个条目之后的迭代器
      */
     iterator end() const;
+
+    /**
+     * @brief asio-compatible dereference: first entry
+     */
+    const resolver_entry& operator*() const { return entries_.front(); }
+
+    /**
+     * @brief asio-compatible arrow: first entry
+     */
+    const resolver_entry* operator->() const { return &entries_.front(); }
     
     /**
      * @brief 获取条目数量
@@ -179,6 +195,9 @@ public:
      */
     explicit resolver(uasio::io_context& io_context);
     
+    using query = resolver_query;
+    using results_type = resolver_results;
+
     /**
      * @brief 析构函数
      */

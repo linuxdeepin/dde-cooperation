@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -22,30 +22,7 @@
 
 #else
 
-#define ASIO_STANDALONE
-#define ASIO_SEPARATE_COMPILATION
-#define ASIO_NO_WIN32_LEAN_AND_MEAN
-
-#if defined(_MSC_VER)
-#pragma warning(push)
-#pragma warning(disable: 4459) // C4459: declaration of 'identifier' hides global declaration
-#endif
-
-#include <asio.hpp>
-#include <asio/ssl.hpp>
-
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#endif
-
-#if defined(_WIN32) || defined(_WIN64)
-#undef DELETE
-#undef ERROR
-#undef Yield
-#undef min
-#undef max
-#undef uuid_t
-#endif
+#include "asio_compat.h"
 
 #endif
 

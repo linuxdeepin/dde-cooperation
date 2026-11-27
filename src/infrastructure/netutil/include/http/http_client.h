@@ -182,6 +182,18 @@ class HTTPClientEx : public HTTPClient
 public:
     using HTTPClient::HTTPClient;
 
+    //! Initialize the client and disable Nagle's algorithm
+    /*!
+        Avoid the delayed-ACK/Nagle interaction that stalls a small HTTP
+        header followed by a body by tens of milliseconds per request.
+    */
+    HTTPClientEx(const std::shared_ptr<Asio::Service>& service,
+                 const std::string& address, int port)
+        : HTTPClient(service, address, port)
+    {
+        SetupNoDelay(true);
+    }
+
     //! Get the TCP resolver
     std::shared_ptr<Asio::TCPResolver>& resolver() noexcept { return _resolver; }
     const std::shared_ptr<Asio::TCPResolver>& resolver() const noexcept { return _resolver; }

@@ -21,6 +21,7 @@
 #include <deque>
 #include <iostream>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
 
 // timeout if no data arrived
@@ -637,6 +638,9 @@ bool FileClient::downloadFile(const std::string &name, const std::string &rename
 
         _httpClient->setResponseHandler(nullptr);
 
+        // Only a response that reached its announced end counts as success.
+        // `completed` is set by RES_FINISH; a truncated or aborted download
+        // leaves it false.
         result = completed.load() && !failed.load();
     }
     // std::cout << "$$$ file end: " << name << std::endl;
@@ -1124,10 +1128,14 @@ void FileClient::walkDownload(const std::vector<std::string> &webnames)
         // file: size > 0; dir: size < 0; empty file: size == 0
         if (info.size > 0) {
             if (!downloadFile(name)) {
+                // Never announce a whole-transfer success after a failed file:
+                // the UI would report success while the file is incomplete.
+                std::cout << "download failed, abort the whole transfer: " << name << std::endl;
                 return;
             }
         } else if (info.size < 0) {
             if (!walkFolder(name)) {
+                std::cout << "folder download failed, abort the whole transfer: " << name << std::endl;
                 return;
             }
         } else {
@@ -1203,7 +1211,7 @@ bool FileClient::walkFolder(const std::string &name)
     // download all files and folders in queue
     while (!folderEntryQueue.empty()) {
         if (_stop.load())
-            break;
+            return false;
 
         std::string subName = folderEntryQueue.front();
         folderEntryQueue.pop();

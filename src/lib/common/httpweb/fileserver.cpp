@@ -158,7 +158,7 @@ public:
         if (!service)
             return;
         auto self = std::dynamic_pointer_cast<HTTPFileSession>(shared_from_this());
-        asio::post(*service, [self, status, path, value] {
+        service->post([self, status, path, value] {
             if (self->_handler)
                 self->_handler(status, path.empty() ? nullptr : path.c_str(), value);
         });
@@ -387,7 +387,7 @@ protected:
 
             auto service = self->io_service();
             if (service) {
-                asio::post(*service, [self] {
+                service->post([self] {
                     if (self->IsConnected())
                         self->Disconnect();
                 });

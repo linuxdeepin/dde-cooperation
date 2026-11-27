@@ -34,6 +34,18 @@ public:
     HTTPServer& operator=(const HTTPServer&) = delete;
     HTTPServer& operator=(HTTPServer&&) = delete;
 
+    //! Start the server
+    /*!
+        Disable Nagle's algorithm: HTTP responses are a small header followed
+        by the body, and a delayed ACK would otherwise stall every small
+        response for tens of milliseconds.
+    */
+    bool Start() override
+    {
+        SetupNoDelay(true);
+        return TCPServer::Start();
+    }
+
     //! Get the static content cache
     BaseKit::FileCache& cache() noexcept { return _cache; }
     const BaseKit::FileCache& cache() const noexcept { return _cache; }

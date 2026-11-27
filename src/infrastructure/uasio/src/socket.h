@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -7,11 +7,23 @@
 
 #include "io_context.h"
 #include "error.h"
+#include "buffer.h"
 #include <string>
 #include <functional>
 #include <memory>
 
+#ifdef _WIN32
+#include <winsock2.h>
+#else
+#include <sys/socket.h>
+#include <netinet/in.h>
+#endif
+
 namespace uasio {
+
+namespace ip {
+class address;
+}
 
 /**
  * @brief IP 地址族
@@ -159,6 +171,26 @@ public:
      * @param port 端口号
      */
     endpoint(const ip_address& address, uint16_t port);
+
+    /**
+     * @brief 从通用 IP 地址构造端点
+     * @param address IP 地址
+     * @param port 端口号
+     */
+    endpoint(const ip::address& address, uint16_t port);
+
+    /**
+     * @brief 构造端点
+     * @param family 地址族
+     * @param port 端口号
+     */
+    endpoint(address_family family, uint16_t port);
+
+    /**
+     * @brief 获取协议族
+     * @return 地址族
+     */
+    address_family protocol() const;
     
     /**
      * @brief 获取 IP 地址
@@ -171,6 +203,9 @@ public:
      * @return 端口号
      */
     uint16_t port() const;
+
+    // asio-compatible accessor (resolver entries also provide get_endpoint()).
+    const endpoint& get_endpoint() const { return *this; }
     
     /**
      * @brief 设置 IP 地址
@@ -219,6 +254,32 @@ public:
      */
     ~socket();
     
+    // Sockets are movable, not copyable (matches asio).
+    socket(const socket&) = delete;
+    socket& operator=(const socket&) = delete;
+    socket(socket&& other) noexcept
+        : service_(std::move(other.service_))
+        , io_context_(other.io_context_)
+        , socket_fd_(other.socket_fd_)
+        , connected_(other.connected_)
+    {
+        other.socket_fd_ = -1;
+        other.connected_ = false;
+    }
+    socket& operator=(socket&& other) noexcept
+    {
+        if (this != &other) {
+            error_code ec;
+            close(ec);
+            service_ = std::move(other.service_);
+            socket_fd_ = other.socket_fd_;
+            connected_ = other.connected_;
+            other.socket_fd_ = -1;
+            other.connected_ = false;
+        }
+        return *this;
+    }
+    
     /**
      * @brief 检查套接字是否已打开
      * @return 是否已打开
@@ -233,6 +294,13 @@ public:
      * @return 是否成功
      */
     bool open(address_family family, socket_type type, error_code& ec);
+
+    /**
+     * @brief 打开套接字（默认流式类型）
+     * @param family 地址族
+     * @return 是否成功
+     */
+    bool open(address_family family);
     
     /**
      * @brief 关闭套接字
@@ -357,6 +425,88 @@ public:
                    error_code& ec);
 
     /**
+     * @brief 获取套接字选项
+     * @param level 选项级别
+     * @param option_name 选项名称
+     * @param option_value 选项值
+     * @param option_size 选项值大小
+     * @param ec 错误代码
+     * @return 是否成功
+     */
+    bool getsockopt(int level, int option_name,
+                    void* option_value, std::size_t* option_size,
+                    error_code& ec);
+
+    /**
+     * @brief 设置套接字选项（模板）
+     * @param option 选项对象
+     */
+    template <typename SettableSocketOption>
+    void set_option(const SettableSocketOption& option)
+    {
+        error_code ec;
+        setsockopt(option.level(), option.name(), option.data(), option.size(), ec);
+    }
+
+    /**
+     * @brief 获取套接字选项（模板）
+     * @param option 选项对象
+     */
+    template <typename GettableSocketOption>
+    void get_option(GettableSocketOption& option)
+    {
+        error_code ec;
+        std::size_t len = option.size();
+        getsockopt(option.level(), option.name(),
+                   const_cast<void*>(option.data()), &len, ec);
+    }
+
+    template <typename GettableSocketOption>
+    void get_option(GettableSocketOption& option) const
+    {
+        const_cast<socket*>(this)->get_option(option);
+    }
+
+    // asio-compatible nested socket options.
+    class keep_alive {
+    public:
+        explicit keep_alive(bool v = true) : value_(v ? 1 : 0) {}
+        bool value() const { return value_ != 0; }
+        int level() const { return SOL_SOCKET; }
+        int name() const { return SO_KEEPALIVE; }
+        const void* data() const { return &value_; }
+        int size() const { return sizeof(value_); }
+    private:
+        int value_;
+    };
+
+    class reuse_address {
+    public:
+        explicit reuse_address(bool v = true) : value_(v ? 1 : 0) {}
+        bool value() const { return value_ != 0; }
+        int level() const { return SOL_SOCKET; }
+        int name() const { return SO_REUSEADDR; }
+        const void* data() const { return &value_; }
+        int size() const { return sizeof(value_); }
+    private:
+        int value_;
+    };
+
+    enum shutdown_type {
+        shutdown_receive = 0,
+        shutdown_send = 1,
+        shutdown_both = 2
+    };
+
+    void shutdown(shutdown_type what, error_code& ec);
+
+    /**
+     * @brief 获取执行器
+     * @return 执行器
+     */
+    io_context::executor_type get_executor() const noexcept;
+
+    /**
      * @brief 获取本地端点
      * @param ec 错误代码
      * @return 本地端点
@@ -369,12 +519,119 @@ public:
      * @return 远程端点
      */
     endpoint remote_endpoint(error_code& ec) const;
+
+    /// asio-compatible overload: throws std::system_error on failure.
+    endpoint local_endpoint() const
+    {
+        error_code ec;
+        endpoint ep = local_endpoint(ec);
+        if (ec)
+            throw std::system_error(ec);
+        return ep;
+    }
+
+    /// asio-compatible overload: throws std::system_error on failure.
+    endpoint remote_endpoint() const
+    {
+        error_code ec;
+        endpoint ep = remote_endpoint(ec);
+        if (ec)
+            throw std::system_error(ec);
+        return ep;
+    }
     
     /**
      * @brief 获取套接字文件描述符
      * @return 文件描述符
      */
     int fd() const { return socket_fd_; }
+
+    // asio-compatible convenience APIs.
+    io_context& get_io_context() { return io_context_; }
+    const io_context& get_io_context() const { return io_context_; }
+
+    void close()
+    {
+        error_code ec;
+        close(ec);
+    }
+
+    void cancel(error_code& ec);
+    void cancel()
+    {
+        error_code ec;
+        cancel(ec);
+    }
+
+    std::size_t write_some(const void* data, std::size_t size, error_code& ec)
+    {
+        return send(data, size, ec);
+    }
+
+    std::size_t write_some(const const_buffer& buffer, error_code& ec)
+    {
+        return send(buffer.data(), buffer.size(), ec);
+    }
+
+    std::size_t read_some(const mutable_buffer& buffer, error_code& ec)
+    {
+        return receive(buffer.data(), buffer.size(), ec);
+    }
+
+    /// asio-compatible bind without an error_code (errors are ignored).
+    void bind(const endpoint& ep)
+    {
+        error_code ec;
+        bind(ep, ec);
+    }
+
+    /// asio-compatible send_to with buffer and flags.
+    std::size_t send_to(const const_buffer& buffer, const endpoint& ep,
+                        int flags, error_code& ec)
+    {
+        (void)flags;
+        return send_to(buffer.data(), buffer.size(), ep, ec);
+    }
+
+    /// asio-compatible receive_from with buffer and flags.
+    std::size_t receive_from(const mutable_buffer& buffer, endpoint& ep,
+                             int flags, error_code& ec)
+    {
+        (void)flags;
+        return receive_from(buffer.data(), buffer.size(), ep, ec);
+    }
+
+    template <typename WriteHandler>
+    void async_write_some(const const_buffer& buffer, WriteHandler&& handler)
+    {
+        async_send(buffer.data(), buffer.size(),
+                   std::function<void(const error_code&, std::size_t)>(
+                       std::forward<WriteHandler>(handler)));
+    }
+
+    template <typename ReadHandler>
+    void async_read_some(const mutable_buffer& buffer, ReadHandler&& handler)
+    {
+        async_receive(buffer.data(), buffer.size(),
+                      std::function<void(const error_code&, std::size_t)>(
+                          std::forward<ReadHandler>(handler)));
+    }
+
+    template <typename Handler>
+    void async_send_to(const const_buffer& buffer, const endpoint& ep, Handler&& handler)
+    {
+        async_send_to(buffer.data(), buffer.size(), ep,
+                      std::function<void(const error_code&, std::size_t)>(
+                          std::forward<Handler>(handler)));
+    }
+
+    template <typename Handler>
+    void async_receive_from(const mutable_buffer& buffer, endpoint& ep, Handler&& handler)
+    {
+        async_receive_from(buffer.data(), buffer.size(), ep,
+                           std::function<void(const error_code&, std::size_t)>(
+                               std::forward<Handler>(handler)));
+    }
 
 private:
     friend class tcp_acceptor;
@@ -411,6 +668,28 @@ public:
      * @brief 析构函数
      */
     ~tcp_acceptor();
+
+    // Acceptors are movable, not copyable (matches asio).
+    tcp_acceptor(const tcp_acceptor&) = delete;
+    tcp_acceptor& operator=(const tcp_acceptor&) = delete;
+    tcp_acceptor(tcp_acceptor&& other) noexcept
+        : service_(std::move(other.service_))
+        , acceptor_fd_(other.acceptor_fd_)
+        , io_context_(other.io_context_)
+    {
+        other.acceptor_fd_ = -1;
+    }
+    tcp_acceptor& operator=(tcp_acceptor&& other) noexcept
+    {
+        if (this != &other) {
+            error_code ec;
+            close(ec);
+            service_ = std::move(other.service_);
+            acceptor_fd_ = other.acceptor_fd_;
+            other.acceptor_fd_ = -1;
+        }
+        return *this;
+    }
     
     /**
      * @brief 打开接收器
@@ -419,6 +698,13 @@ public:
      * @return 是否成功
      */
     bool open(address_family family, error_code& ec);
+
+    /**
+     * @brief 打开接收器（便捷重载）
+     * @param family 地址族
+     * @return 是否成功
+     */
+    bool open(address_family family);
     
     /**
      * @brief 关闭接收器
@@ -469,6 +755,63 @@ public:
      * @return 是否已打开
      */
     bool is_open() const;
+
+    /**
+     * @brief 设置接收器选项（模板）
+     * @param option 选项对象
+     */
+    template <typename SettableSocketOption>
+    void set_option(const SettableSocketOption& option)
+    {
+        if (acceptor_fd_ < 0)
+            return;
+#ifdef _WIN32
+        ::setsockopt(acceptor_fd_, option.level(), option.name(),
+                     static_cast<const char*>(option.data()),
+                     static_cast<int>(option.size()));
+#else
+        ::setsockopt(acceptor_fd_, option.level(), option.name(),
+                     option.data(), static_cast<socklen_t>(option.size()));
+#endif
+    }
+
+    // asio-compatible convenience overloads.
+    void bind(const endpoint& ep)
+    {
+        error_code ec;
+        bind(ep, ec);
+    }
+
+    void listen(int backlog = 128)
+    {
+        error_code ec;
+        listen(backlog, ec);
+    }
+
+    void close()
+    {
+        error_code ec;
+        close(ec);
+    }
+
+    // asio-compatible nested acceptor option.
+    class reuse_address {
+    public:
+        explicit reuse_address(bool v = true) : value_(v ? 1 : 0) {}
+        bool value() const { return value_ != 0; }
+        int level() const { return SOL_SOCKET; }
+        int name() const { return SO_REUSEADDR; }
+        const void* data() const { return &value_; }
+        int size() const { return sizeof(value_); }
+    private:
+        int value_;
+    };
+
+    /**
+     * @brief 获取执行器
+     * @return 执行器
+     */
+    io_context::executor_type get_executor() const noexcept;
 
     /**
      * @brief 接收器服务类
@@ -579,6 +922,8 @@ private:
     std::shared_ptr<acceptor_service> service_;
     // 接收器句柄
     int acceptor_fd_;
+    // IO 上下文（用于 get_executor）
+    io_context& io_context_;
 };
 
 } // namespace uasio

@@ -183,6 +183,21 @@ class HTTPSClientEx : public HTTPSClient
 public:
     using HTTPSClient::HTTPSClient;
 
+    //! Initialize the client and disable Nagle's algorithm
+    /*!
+        HTTP responses arrive as a small header record followed by the body.
+        With Nagle enabled the server's body write can wait for our delayed
+        ACK (tens of milliseconds) on every request, which dominates the
+        transfer time of small files.
+    */
+    HTTPSClientEx(const std::shared_ptr<Asio::Service>& service,
+                  const std::shared_ptr<Asio::SSLContext>& context,
+                  const std::string& address, int port)
+        : HTTPSClient(service, context, address, port)
+    {
+        SetupNoDelay(true);
+    }
+
     //! Get the TCP resolver
     std::shared_ptr<Asio::TCPResolver>& resolver() noexcept { return _resolver; }
     const std::shared_ptr<Asio::TCPResolver>& resolver() const noexcept { return _resolver; }

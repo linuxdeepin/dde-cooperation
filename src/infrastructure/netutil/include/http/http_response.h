@@ -73,6 +73,11 @@ public:
     std::string_view body() const noexcept { return std::string_view(_cache.data() + _body_index, _body_size); }
     //! Get the HTTP response body length
     size_t body_length() const noexcept { return _body_length; }
+    //! Get the number of body bytes received so far
+    //! (safe after ClearCache(), unlike body(), which indexes the cache)
+    size_t body_size() const noexcept { return _body_size; }
+    //! Was the body length announced by the response (Content-Length)?
+    bool body_length_provided() const noexcept { return _body_length_provided; }
 
     //! Get the HTTP response cache content
     const std::string& cache() const noexcept { return _cache; }

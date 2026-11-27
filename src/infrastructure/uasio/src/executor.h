@@ -9,7 +9,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace asio {
+namespace uasio {
 
 class executor {
 public:
@@ -40,6 +40,6 @@ public:
     }
 };
 
-} // namespace asio
+} // namespace uasio
 
 #endif // UASIO_EXECUTOR_H 
