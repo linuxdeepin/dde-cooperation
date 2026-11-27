@@ -73,7 +73,7 @@ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_ROOT_DIR}/cmake)
 ##=======
 
 # header-only libraries: jwt, picojson
-include_directories(${PROJECT_ROOT_DIR}/3rdparty/include)
+include_directories(${PROJECT_ROOT_DIR}/src/infrastructure/json)
 
 # header: openssl
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)

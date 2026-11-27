@@ -127,8 +127,8 @@ endif()
 # 引入翻译生成
 include(translation-generate)
 
-# header-only libraries: jwt, picojson
-include_directories(${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/include)
+# header-only libraries: picojson (self-implemented)
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src/infrastructure/json)
 
 # Modules
 add_subdirectory("modules")

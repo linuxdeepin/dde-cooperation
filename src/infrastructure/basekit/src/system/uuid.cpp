@@ -10,7 +10,7 @@
 #include <windows.h>
 #include <rpc.h>
 #elif defined(unix) || defined(__unix) || defined(__unix__) || defined(__APPLE__)
-#include <uuid/uuid.h>
+#include <time.h>
 #endif
 
 namespace BaseKit {
@@ -62,29 +62,50 @@ UUID UUID::Sequential()
     result._data[14] = uuid.Data4[6];
     result._data[15] = uuid.Data4[7];
 #elif defined(unix) || defined(__unix) || defined(__unix__) || defined(__APPLE__)
-    uuid_t uuid;
-    uuid_generate_time(uuid);
+    // RFC 4122 v1 (time-based) UUID — self-implemented, no libuuid dependency.
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
 
-    result._data[0] = uuid[0];
-    result._data[1] = uuid[1];
-    result._data[2] = uuid[2];
-    result._data[3] = uuid[3];
+    // 100-nanosecond intervals since the Gregorian epoch (1582-10-15).
+    const uint64_t GREGORIAN_EPOCH_OFFSET = 0x01B21DD213814000ULL;
+    uint64_t timestamp = GREGORIAN_EPOCH_OFFSET
+                       + static_cast<uint64_t>(ts.tv_sec) * 10000000ULL
+                       + static_cast<uint64_t>(ts.tv_nsec) / 100ULL;
 
-    result._data[4] = uuid[4];
-    result._data[5] = uuid[5];
+    // 14-bit clock sequence (random).
+    uint8_t clock_seq[2];
+    Memory::CryptoFill(clock_seq, 2);
 
-    result._data[6] = uuid[6];
-    result._data[7] = uuid[7];
+    // 48-bit node ID (random multicast).
+    uint8_t node[6];
+    Memory::CryptoFill(node, 6);
+    node[0] |= 0x01; // multicast bit
 
-    result._data[8] = uuid[8];
-    result._data[9] = uuid[9];
+    // time_low (32 bits)
+    result._data[0] = (timestamp >> 24) & 0xFF;
+    result._data[1] = (timestamp >> 16) & 0xFF;
+    result._data[2] = (timestamp >> 8) & 0xFF;
+    result._data[3] = timestamp & 0xFF;
 
-    result._data[10] = uuid[10];
-    result._data[11] = uuid[11];
-    result._data[12] = uuid[12];
-    result._data[13] = uuid[13];
-    result._data[14] = uuid[14];
-    result._data[15] = uuid[15];
+    // time_mid (16 bits)
+    result._data[4] = (timestamp >> 40) & 0xFF;
+    result._data[5] = (timestamp >> 32) & 0xFF;
+
+    // time_hi_and_version (16 bits) — version nibble = 1
+    result._data[6] = ((timestamp >> 56) & 0x0F) | 0x10;
+    result._data[7] = (timestamp >> 48) & 0xFF;
+
+    // clock_seq_hi_and_reserved — variant 10
+    result._data[8] = (clock_seq[0] & 0x3F) | 0x80;
+    result._data[9] = clock_seq[1];
+
+    // node (48 bits)
+    result._data[10] = node[0];
+    result._data[11] = node[1];
+    result._data[12] = node[2];
+    result._data[13] = node[3];
+    result._data[14] = node[4];
+    result._data[15] = node[5];
 #endif
     return result;
 }
@@ -118,29 +139,13 @@ UUID UUID::Random()
     result._data[14] = uuid.Data4[6];
     result._data[15] = uuid.Data4[7];
 #elif defined(unix) || defined(__unix) || defined(__unix__) || defined(__APPLE__)
-    uuid_t uuid;
-    uuid_generate_random(uuid);
+    // RFC 4122 v4 (random) UUID — self-implemented, no libuuid dependency.
+    Memory::CryptoFill(result._data.data(), result._data.size());
 
-    result._data[0] = uuid[0];
-    result._data[1] = uuid[1];
-    result._data[2] = uuid[2];
-    result._data[3] = uuid[3];
-
-    result._data[4] = uuid[4];
-    result._data[5] = uuid[5];
-
-    result._data[6] = uuid[6];
-    result._data[7] = uuid[7];
-
-    result._data[8] = uuid[8];
-    result._data[9] = uuid[9];
-
-    result._data[10] = uuid[10];
-    result._data[11] = uuid[11];
-    result._data[12] = uuid[12];
-    result._data[13] = uuid[13];
-    result._data[14] = uuid[14];
-    result._data[15] = uuid[15];
+    // version 4
+    result._data[6] = (result._data[6] & 0x0F) | 0x40;
+    // variant 10
+    result._data[8] = (result._data[8] & 0x3F) | 0x80;
 #endif
     return result;
 }
@@ -149,6 +154,10 @@ UUID UUID::Secure()
 {
     UUID result;
     Memory::CryptoFill(result._data.data(), result._data.size());
+
+    // RFC 4122 v4: set the version and variant bits.
+    result._data[6] = (result._data[6] & 0x0F) | 0x40;
+    result._data[8] = (result._data[8] & 0x3F) | 0x80;
     return result;
 }
 

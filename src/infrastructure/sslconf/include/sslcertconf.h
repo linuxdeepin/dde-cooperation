@@ -7,9 +7,9 @@
 
 #include <string>
 
-#include <ghc/fs_fwd.hpp>
+#include <filesystem>
 
-namespace gfs = ghc::filesystem;
+namespace gfs = std::filesystem;
 
 class SslCertConf
 {
