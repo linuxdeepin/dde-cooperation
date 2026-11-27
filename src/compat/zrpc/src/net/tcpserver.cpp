@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -58,7 +58,7 @@ void TcpServer::on_connection_cb(tcp::Connection conn) {
     tconn->initServer();
 }
 
-bool TcpServer::registerService(std::shared_ptr<google::protobuf::Service> service) {
+bool TcpServer::registerService(std::shared_ptr<pb_lite::Service> service) {
     // LOG << "register service enter";
     if (service) {
         dynamic_cast<ZRpcDispacther *>(m_dispatcher.get())->registerService(service);

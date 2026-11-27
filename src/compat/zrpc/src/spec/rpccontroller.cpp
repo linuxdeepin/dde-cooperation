@@ -1,9 +1,8 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <google/protobuf/service.h>
-#include <google/protobuf/stubs/callback.h>
+#include "service_base.h"
 #include "rpccontroller.h"
 
 namespace zrpc_ns {
@@ -31,7 +30,7 @@ bool ZRpcController::IsCanceled() const {
     return false;
 }
 
-void ZRpcController::NotifyOnCancel(google::protobuf::Closure *callback) {
+void ZRpcController::NotifyOnCancel(pb_lite::Closure *callback) {
 }
 
 void ZRpcController::SetErrorCode(const int error_code) {

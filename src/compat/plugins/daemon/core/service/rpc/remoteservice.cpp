@@ -1,8 +1,8 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <google/protobuf/service.h>
+#include "service_base.h"
 #include <sstream>
 #include <atomic>
 #include <QThread>
@@ -32,9 +32,9 @@ static QMap<QString, QSharedPointer<ZRpcClientExecutor>> _executor_ps;
 // 一个ip只能有一个文件传输发送者,并且使用完成后必须清理
 static QMap<QString, QSharedPointer<ZRpcClientExecutor>> _executor_long_ps;
 
-void RemoteServiceImpl::proto_msg(google::protobuf::RpcController *controller,
-                                  const ProtoData *request, ProtoData *response,
-                                  google::protobuf::Closure *done)
+void RemoteServiceImpl::proto_msg(pb_lite::RpcController *controller,
+                                  const pb_lite::ProtoData *request, pb_lite::ProtoData *response,
+                                  pb_lite::Closure *done)
 {
     Q_UNUSED(controller);
     DLOG_IF(FLG_log_detail) << " req= type = " << request->type() << " msg  =  " << request->msg();
@@ -100,26 +100,21 @@ SendResult RemoteServiceSender::doSendProtoMsg(const uint32 type, const QString 
         return res;
     }
 
-    RemoteService_Stub stub(_executor_p->chan());
+    pb_lite::RemoteService_Stub stub(_executor_p->chan());
     zrpc_ns::ZRpcController *rpc_controller = _executor_p->control();
 
-    ProtoData req, rpc_res;
+    pb_lite::ProtoData req, rpc_res;
     req.set_type(type);
     req.set_msg(msg.toStdString());
     fastring dt(data.toStdString().c_str(), static_cast<size_t>(data.size()));
     req.set_data(dt.c_str(), dt.size());
 
 #if defined(WIN32)
-    co::wait_group wg;
-    wg.add(1);
-    auto s = co::next_sched();
-    s->go([&stub, &rpc_controller, &req, &rpc_res, wg]() {
+    std::thread([&stub, &rpc_controller, &req, &rpc_res]() {
 #endif
     stub.proto_msg(rpc_controller, &req, &rpc_res, nullptr);
 #if defined(WIN32)
-        wg.done();
-    });
-    wg.wait();
+    }).join();
 #endif
 
     if (rpc_controller->ErrorCode() != 0) {
