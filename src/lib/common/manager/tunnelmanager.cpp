@@ -265,7 +265,7 @@ void TunnelManager::setupSocket(Stream *stream)
         flushPending(id);
     });
     connect(socket, &QTcpSocket::disconnected, this, [this, id] {
-        destroyStream(id, "socket closed", true);
+        onSocketDisconnected(id);
     });
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 15, 0))
     connect(socket, &QTcpSocket::errorOccurred, this, [this, id](QAbstractSocket::SocketError error) {
@@ -273,7 +273,6 @@ void TunnelManager::setupSocket(Stream *stream)
     connect(socket, QOverload<QAbstractSocket::SocketError>::of(&QAbstractSocket::error), this,
             [this, id](QAbstractSocket::SocketError error) {
 #endif
-        Q_UNUSED(error)
         Stream *stream = findStream(id);
         if (!stream)
             return;
@@ -295,8 +294,147 @@ void TunnelManager::setupSocket(Stream *stream)
             return;
         }
 
+        // A remote close is delivered as RemoteHostClosedError followed by
+        // disconnected(). Treat it as a half-close: onSocketDisconnected()
+        // drains the bytes that are still buffered before announcing the end.
+        if (error == QAbstractSocket::RemoteHostClosedError)
+            return;
+
         destroyStream(id, "socket error", true);
     });
+}
+
+// The local socket delivered FIN. Qt may emit disconnected() with unread
+// bytes still buffered, and the credit window may also be full. Read and
+// forward everything before announcing the end, otherwise an in-band trailer
+// (DTP2's END frame) is silently dropped.
+void TunnelManager::onSocketDisconnected(quint32 id)
+{
+    Stream *stream = findStream(id);
+    if (!stream)
+        return;
+
+    stream->localEof = true;
+    if (!stream->sock)
+        return;
+
+    if (stream->ready) {
+        pump(id);
+    } else if (stream->sock->bytesAvailable() > 0) {
+        // The connect failed: there is no peer to forward the bytes to.
+        stream->sock->readAll();
+    }
+
+    if (stream->closeReceived) {
+        // The reader is already gone. Complete the half-close handshake so the
+        // peer can release the stream immediately instead of waiting for its
+        // close timeout.
+        if (!stream->closeSent) {
+            sendClose(id);
+            stream->closeSent = true;
+        }
+        finishStream(id, "socket closed");
+        return;
+    }
+
+    // Bound the drain: a peer that stops acknowledging the remaining window
+    // must not keep the stream alive forever.
+    startCloseTimeout(id);
+    maybeSendClose(id);
+}
+
+// Send TUNNEL_CLOSE only after every byte that arrived before the local FIN
+// has been forwarded. When the window is full, handleAck() calls back here
+// once the peer acknowledged enough bytes to keep pumping.
+void TunnelManager::maybeSendClose(quint32 id)
+{
+    Stream *stream = findStream(id);
+    if (!stream || !stream->localEof || stream->closeSent)
+        return;
+
+    if (stream->sock && stream->sock->bytesAvailable() > 0)
+        return;
+
+    sendClose(id);
+    stream->closeSent = true;
+
+    if (stream->closeReceived) {
+        finishStream(id, "closed");
+        return;
+    }
+
+    // The peer may never answer with its own CLOSE (older build, abrupt
+    // teardown). Do not leak the stream entry forever.
+    startCloseTimeout(id);
+}
+
+// The peer announced that it will send no more data. Deliver the bytes that
+// are still queued locally, then close the local socket gracefully: abort()
+// discards both our pending buffer and QAbstractSocket's write buffer.
+void TunnelManager::maybeFinishPeerClose(quint32 id)
+{
+    Stream *stream = findStream(id);
+    if (!stream || !stream->closeReceived || stream->closing)
+        return;
+
+    if (stream->localEof || !stream->sock) {
+        finishStream(id, "peer closed");
+        return;
+    }
+
+    if (stream->sock->state() == QAbstractSocket::UnconnectedState) {
+        finishStream(id, "peer closed");
+        return;
+    }
+
+    // ClosingState means Qt is still flushing the last writes; the
+    // disconnected handler will finish the stream after they leave.
+    if (stream->sock->state() != QAbstractSocket::ConnectedState)
+        return;
+
+    if (!stream->pending.isEmpty() || stream->sock->bytesToWrite() > 0)
+        return;
+
+    stream->closing = true;
+    startCloseTimeout(id);
+
+    // A socket without pending writes can emit disconnected() synchronously;
+    // from here on the stream may already be destroyed, so do not touch it.
+    stream->sock->disconnectFromHost();
+}
+
+void TunnelManager::startCloseTimeout(quint32 id)
+{
+    Stream *stream = findStream(id);
+    if (!stream)
+        return;
+
+    if (!stream->closeTimeout) {
+        stream->closeTimeout = new QTimer(this);
+        stream->closeTimeout->setSingleShot(true);
+        connect(stream->closeTimeout, &QTimer::timeout, this, [this, id] {
+            finishStream(id, "close timeout");
+        });
+    }
+    stream->closeTimeout->start(kCloseTimeoutMs);
+}
+
+void TunnelManager::finishStream(quint32 id, const QString &reason)
+{
+    Stream *stream = findStream(id);
+    if (!stream)
+        return;
+
+    if (stream->closeTimeout) {
+        stream->closeTimeout->stop();
+        stream->closeTimeout->deleteLater();
+        stream->closeTimeout = nullptr;
+    }
+
+    // The half-close handshake is complete, and anything still readable would
+    // have been forwarded already. Byte delivery is done, so abort() here is
+    // only socket teardown.
+    destroyStream(id, reason, false);
 }
 
 void TunnelManager::startConnectTimeout(Stream *stream)
@@ -504,6 +642,10 @@ void TunnelManager::handleAck(const QByteArray &payload)
 
     if (stream->unacked < kWindowLowWater)
         pump(id);
+
+    // The ACK may have freed enough window to drain the bytes that arrived
+    // before the local socket was closed.
+    maybeSendClose(id);
 }
 
 void TunnelManager::handleClose(const QByteArray &payload)
@@ -516,7 +658,15 @@ void TunnelManager::handleClose(const QByteArray &payload)
     if (!ok)
         return;
 
-    destroyStream(id, "peer closed", false);
+    Stream *stream = findStream(id);
+    if (!stream)
+        return;
+
+    stream->closeReceived = true;
+    // A reader that stops consuming must not pin this stream forever.
+    startCloseTimeout(id);
+    flushPending(id);
+    maybeFinishPeerClose(id);
 }
 
 void TunnelManager::onTunnelMessage(int mask, const QByteArray &payload, const QString &remote)
@@ -606,6 +756,12 @@ void TunnelManager::destroyStream(quint32 id, const QString &reason, bool notify
         stream->timeout = nullptr;
     }
 
+    if (stream->closeTimeout) {
+        stream->closeTimeout->stop();
+        stream->closeTimeout->deleteLater();
+        stream->closeTimeout = nullptr;
+    }
+
     if (stream->sock) {
         stream->sock->disconnect(this);
         stream->sock->abort();
@@ -672,24 +828,28 @@ void TunnelManager::sendClose(quint32 id)
 void TunnelManager::flushPending(quint32 id)
 {
     Stream *stream = findStream(id);
-    if (!stream || !stream->ready || !stream->sock || stream->pending.isEmpty())
-        return;
-    if (stream->sock->state() != QAbstractSocket::ConnectedState)
+    if (!stream || !stream->ready || !stream->sock)
         return;
 
-    while (!stream->pending.isEmpty()) {
-        const qint64 written = stream->sock->write(stream->pending);
-        if (written < 0) {
-            destroyStream(id, "write failed", true);
-            return;
+    if (stream->sock->state() == QAbstractSocket::ConnectedState) {
+        while (!stream->pending.isEmpty()) {
+            const qint64 written = stream->sock->write(stream->pending);
+            if (written < 0) {
+                destroyStream(id, "write failed", true);
+                return;
+            }
+            if (written == 0)
+                break;
+
+            // The ACK is sent from the bytesWritten handler once Qt has actually
+            // drained these bytes to the local socket.
+            stream->pending.remove(0, static_cast<int>(written));
         }
-        if (written == 0)
-            break;
-
-        // The ACK is sent from the bytesWritten handler once Qt has actually
-        // drained these bytes to the local socket.
-        stream->pending.remove(0, static_cast<int>(written));
     }
+
+    // Once the peer has closed, the local socket must be shut down only after
+    // everything queued above reached the reader.
+    maybeFinishPeerClose(id);
 }
 
 QByteArray TunnelManager::makeOpen(quint32 id, const QString &service, const QString &token)

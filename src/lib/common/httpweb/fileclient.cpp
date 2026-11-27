@@ -760,6 +760,14 @@ FileClient::StreamAttempt FileClient::downloadStreamOnce(
         if (status == RES_FINISH) {
             {
                 std::lock_guard<std::mutex> lock(queue->mutex);
+                // The HTTP layer hands the bytes that were still cached when
+                // the connection closed to RES_FINISH (see the legacy path
+                // above). A short stream can arrive entirely in one read, so
+                // dropping them loses the preamble or the END frame.
+                if (!queue->discarded && buffer && size > 0) {
+                    queue->chunks.emplace_back(buffer, size);
+                    queue->bytes += size;
+                }
                 queue->ended = true;
             }
             queue->cv.notify_all();

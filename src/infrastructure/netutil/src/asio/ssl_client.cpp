@@ -1102,6 +1102,10 @@ void SSLClient::SendError(std::error_code ec)
     // Skip OpenSSL annoying errors
     if (ec == asio::ssl::error::stream_truncated)
         return;
+    // uasio maps a TLS stream that ended without close_notify to its generic
+    // error namespace; it is a normal peer shutdown, not a transfer failure.
+    if (ec == asio::error::stream_truncated)
+        return;
     if (ec.category() == asio::error::get_ssl_category())
     {
         if ((ERR_GET_REASON(ec.value()) == SSL_R_DECRYPTION_FAILED_OR_BAD_RECORD_MAC) ||
