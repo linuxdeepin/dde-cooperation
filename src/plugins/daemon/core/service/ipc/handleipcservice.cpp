@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -75,7 +75,7 @@ void HandleIpcService::createIpcBackend(const quint16 port)
         Q_UNUSED(ip);
         if (type == 0)
             emit this->connectClosed(port);
-    }).start("0.0.0.0", port, "/backend",
+    }).start("127.0.0.1", port, "/backend",
              QString::number(quintptr(_backendIpcService.data())).toStdString().c_str(), "");
 }
 
