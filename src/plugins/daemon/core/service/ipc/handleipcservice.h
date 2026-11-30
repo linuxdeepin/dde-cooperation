@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -39,6 +39,7 @@ public slots:
     void handleDisConnectCb(co::Json json);
     void handleShareServerStart(const bool ok, const QString msg);
     void handleSearchDevice(co::Json json);
+    void handleReplyPairing(co::Json json);
 private:
     void ipcServiceStart();
     void createIpcBackend(const quint16 port);

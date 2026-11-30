@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -69,6 +69,8 @@ public:
     virtual void cbDisConnect(co::Json& req, co::Json& res) override;
 
     virtual void searchDeviceRes(co::Json& req, co::Json& res) override;
+
+    virtual void pairingRequest(co::Json& req, co::Json& res) override;
 
 private:
     FrontendService *_interface;

@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -24,6 +24,11 @@
 #include <QProgressBar>
 #include <QProgressDialog>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QPushButton>
+#include <QVBoxLayout>
 
 using TransHistoryInfo = QMap<QString, QString>;
 Q_GLOBAL_STATIC(TransHistoryInfo, transHistory)
@@ -261,6 +266,16 @@ void CooperationProxy::localIPCStart()
                 pingBackend();
                 MainController::instance()->regist();
                 break;
+            case FRONT_PAIRING: {
+                // 首连配对请求：弹窗请本机用户确认
+                co::Json param;
+                param.from_json(json_obj);
+                metaObject()->invokeMethod(this,
+                                           "pairingRequest",
+                                           Qt::QueuedConnection,
+                                           Q_ARG(QString, QString(param.get("name").as_c_str())),
+                                           Q_ARG(QString, QString(param.get("ip").as_c_str())));
+            } break;
             default:
                 break;
             }
@@ -352,4 +367,47 @@ void CooperationProxy::updateProgress(int value, const QString &msg)
     static QString title(tr("Receiving files from \"%1\""));
     cooperationDialog()->showProgressDialog(title.arg(CommonUitls::elidedText(fromWho, Qt::ElideMiddle, 15)));
     cooperationDialog()->updateProgressData(value, msg);
+}
+
+// 首连配对请求：弹窗请本机用户确认，确认后两端建立配对凭据
+void CooperationProxy::pairingRequest(const QString &name, const QString &ip)
+{
+    if (pairDlg) {
+        pairDlg->deleteLater();
+        pairDlg = nullptr;
+    }
+    pairIp = ip;
+
+    auto *dlg = new QDialog(CooperationUtil::instance()->mainWindow());
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->setWindowTitle(tr("Cooperation"));
+    auto *layout = new QVBoxLayout(dlg);
+    auto *label = new QLabel(tr("\"%1\" (%2) requests to pair with this device. Accept?")
+                                 .arg(name, ip), dlg);
+    label->setWordWrap(true);
+    layout->addWidget(label);
+    auto *btns = new QDialogButtonBox(QDialogButtonBox::Yes | QDialogButtonBox::No, dlg);
+    layout->addWidget(btns);
+    connect(btns, &QDialogButtonBox::accepted, dlg, &QDialog::accept);
+    connect(btns, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
+    connect(dlg, &QDialog::accepted, this, [this] { replyPairing(true, pairIp); });
+    connect(dlg, &QDialog::rejected, this, [this] { replyPairing(false, pairIp); });
+    pairDlg = dlg;
+    dlg->setModal(true);
+    dlg->show();
+}
+
+void CooperationProxy::replyPairing(bool agree, const QString &ip)
+{
+    UNIGO([=] {
+        rpc::Client rpcClient("127.0.0.1", UNI_IPC_BACKEND_COOPER_TRAN_PORT, false);
+        co::Json req, res;
+        req = {
+            { "agree", agree },
+            { "ip", ip.toStdString() },
+        };
+        req.add_member("api", "Backend.replyPairing");
+        rpcClient.call(req, res);
+        rpcClient.close();
+    });
 }

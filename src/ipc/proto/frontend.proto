@@ -15,6 +15,7 @@ service Frontend {
     shareEvents, // share events
     cbDisConnect, // disconnect cb
     searchDeviceRes, // search ip device result
+    pairingRequest, // 首连配对请求，等待本机用户确认
 }
 
 // return {GenericResult}

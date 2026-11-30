@@ -24,6 +24,7 @@ service Backend {
     disconnectCb, // disconnect cb
     searchDevice, // search target ip device
     currentStatus, // current server status
+    replyPairing, // 本机用户对首连配对请求的确认结果
 }
 
 // return {CallResult} msg is session id string
@@ -102,4 +103,10 @@ object FsPullParam {
     string path
     bool include_hidden
     bool recursive
+}
+
+// 本机用户对首连配对请求的确认结果
+object ReplyPairingParam {
+    bool agree
+    string ip // 发起配对请求的对端地址
 }
