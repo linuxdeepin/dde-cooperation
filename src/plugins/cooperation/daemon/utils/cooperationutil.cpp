@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -157,7 +157,7 @@ void CooperationUtilPrivate::localIPCStart()
     ipc::FrontendImpl *frontendimp = new ipc::FrontendImpl();
     frontendimp->setInterface(frontendIpcSer);
 
-    rpc::Server().add_service(frontendimp).start("0.0.0.0", UNI_IPC_BACKEND_COOPER_PLUGIN_PORT, "/frontend", "", "");
+    rpc::Server().add_service(frontendimp).start("127.0.0.1", UNI_IPC_BACKEND_COOPER_PLUGIN_PORT, "/frontend", "", "");
 }
 
 CooperationUtil::CooperationUtil(QObject *parent)
