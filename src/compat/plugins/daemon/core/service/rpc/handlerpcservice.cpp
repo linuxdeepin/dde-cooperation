@@ -122,12 +122,8 @@ bool HandleRpcService::handleRemoteLogin(co::Json &info)
 
         fastring pwd = lo.auth;
         if (pwd.empty()) {
-            // TODO: 无认证，用户确认
-            if (DaemonConfig::instance()->needConfirm()) {
-                // 目前还没有处理
-            } else {
-                authOK = true;
-            }
+            // UT-2026-0142 加固：空密码登录一律拒绝
+            authOK = false;
         } else {
             fastring pass = Util::decodeBase64(pwd.c_str());
             //            LOG << "pass= " << pass << " getPin=" << DaemonConfig::instance()->getPin();
