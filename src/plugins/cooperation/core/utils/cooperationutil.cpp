@@ -278,7 +278,7 @@ void CooperationUtilPrivate::localIPCStart()
     frontendimp->setInterface(frontendIpcSer);
 
     bool onlyTransfer = qApp->property("onlyTransfer").toBool();
-    rpc::Server().add_service(frontendimp).start("0.0.0.0", onlyTransfer ? UNI_IPC_FRONTEND_TRANSFER_PORT : UNI_IPC_FRONTEND_COOPERATION_PORT, "/frontend", "", "");
+    rpc::Server().add_service(frontendimp).start("127.0.0.1", onlyTransfer ? UNI_IPC_FRONTEND_TRANSFER_PORT : UNI_IPC_FRONTEND_COOPERATION_PORT, "/frontend", "", "");
 }
 
 QList<DeviceInfoPointer> CooperationUtilPrivate::parseDeviceInfo(const co::Json &obj)

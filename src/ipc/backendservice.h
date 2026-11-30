@@ -94,6 +94,8 @@ public:
 
     virtual void currentStatus(co::Json& req, co::Json& res) override;
 
+    virtual void replyPairing(co::Json& req, co::Json& res) override;
+
 private:
     BackendService *_interface;
 };

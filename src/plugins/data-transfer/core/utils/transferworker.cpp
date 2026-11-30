@@ -180,7 +180,7 @@ void TransferHandle::localIPCStart()
     frontendimp->setInterface(_frontendIpcService);
     _rpcServer = new rpc::Server();
     _rpcServer->add_service(frontendimp);
-    _rpcServer->start("0.0.0.0", UNI_IPC_FRONTEND_PORT, "/frontend", "", "");
+    _rpcServer->start("127.0.0.1", UNI_IPC_FRONTEND_PORT, "/frontend", "", "");
 
     connect(qApp, &QCoreApplication::aboutToQuit, [this]() {
         DLOG << "App exit, exit ipc server";

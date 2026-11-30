@@ -397,3 +397,16 @@ void BackendImpl::currentStatus(co::Json &req, co::Json &res)
         { "msg", "" }
     };
 }
+
+void BackendImpl::replyPairing(co::Json &req, co::Json &res)
+{
+    BridgeJsonData bridge;
+    bridge.type = BACK_REPLY_PAIRING;
+    bridge.json = req.str();
+    _interface->bridgeChan()->operator<<(bridge);
+    // do not need to wait for result
+    res = {
+        { "result", true },
+        { "msg", "" }
+    };
+}

@@ -7,7 +7,7 @@ object SendResult {
 
 object UserLoginInfo {
     string name // 用户名称
-    string auth // 鉴权
+    string auth // 鉴权 配对凭据或PIN
     string my_uid // uid
     string my_name // 自己的名称 hostname
     string session_id // 自己的sessionid
@@ -15,6 +15,7 @@ object UserLoginInfo {
     string appName // 目标的appname
     string version // 版本
     string ip // 自己的ip
+    bool pairing // 首连配对请求标记
 }
 
 object PeerInfo {
@@ -30,6 +31,7 @@ object UserLoginResultInfo {
     string token // 登陆成功就是token,失败就是error msg
     string appName // 目标的appName
     bool result
+    bool pairing_pending // 登录挂起 等待对端用户确认配对
 }
 
 // normal json format message for external

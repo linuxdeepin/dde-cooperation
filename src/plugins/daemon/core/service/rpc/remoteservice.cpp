@@ -43,6 +43,9 @@ void RemoteServiceImpl::proto_msg(google::protobuf::RpcController *controller,
     in.json = request->msg();
     std::string buffer = request->data();
     in.buf = buffer;
+    // 连接对端地址：认证门禁按对端地址校验，不信任消息里自报的地址
+    auto zc = dynamic_cast<zrpc_ns::ZRpcController *>(controller);
+    in.peer = (zc && zc->PeerAddr() && zc->PeerAddr()->getIP()) ? zc->PeerAddr()->getIP() : "";
     _income_chan << in;
 
     OutData out;
@@ -103,9 +106,20 @@ SendResult RemoteServiceSender::doSendProtoMsg(const uint32 type, const QString 
     RemoteService_Stub stub(_executor_p->chan());
     zrpc_ns::ZRpcController *rpc_controller = _executor_p->control();
 
+    // 认证加固：已认证会话内的消息携带会话令牌
+    QString payload = msg;
+    const QString session_token = DaemonConfig::instance()->getAuthed().c_str();
+    if (!session_token.isEmpty()) {
+        co::Json j;
+        if (j.parse_from(payload.toStdString())) {
+            j.add_member("token", session_token.toStdString());
+            payload = j.str().c_str();
+        }
+    }
+
     ProtoData req, rpc_res;
     req.set_type(type);
-    req.set_msg(msg.toStdString());
+    req.set_msg(payload.toStdString());
     fastring dt(data.toStdString().c_str(), static_cast<size_t>(data.size()));
     req.set_data(dt.c_str(), dt.size());
 

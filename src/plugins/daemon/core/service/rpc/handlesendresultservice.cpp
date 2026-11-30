@@ -62,6 +62,16 @@ void HandleSendResultService::handleLogin(const QString &appName, const QString 
             // login successful
             DaemonConfig::instance()->saveAuthed(token);
             SendRpcService::instance()->addPing(res.appName.c_str());
+        } else if (res.pairing_pending) {
+            // 首连配对已提交对端确认，等待对端回传配对凭据后自动重登录
+            LOG << "login pending pairing at peer, appName = " << appName.toStdString();
+        } else if (strcmp(res.token.c_str(), "Invalid auth code") == 0) {
+            // 凭据失效（对端重置或重装）：清除本地配对凭据，下次连接重新走配对流程
+            const QString peerIp = DaemonConfig::instance()->lastPeer(appName);
+            if (!peerIp.isEmpty()) {
+                DaemonConfig::instance()->clearPairCred(peerIp);
+                WLOG << "stale pair credential cleared for " << peerIp.toStdString();
+            }
         }
     }
 

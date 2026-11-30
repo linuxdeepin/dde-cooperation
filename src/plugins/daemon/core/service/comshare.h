@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -42,12 +42,14 @@ typedef enum chan_type_t {
     DISAPPLY_SHARE_CONNECT = 1021, // 取消申请共享
     SEARCH_DEVICE_BY_IP = 1022, // 通过ip搜索设备
     DISCOVER_BY_TCP = 1023, // 通过ip搜索的设备，模拟udp包的发送
+    PAIR_CRED = 1024, // 配对确认后对端回传的配对凭据
 } ChanType;
 
 struct IncomeData {
     ChanType type;
     fastring json; // json数据结构实例
     fastring buf; // 二进制数据
+    fastring peer; // 连接对端地址（认证门禁依据，不信任消息里自报的地址）
 };
 
 typedef enum communication_type_t {

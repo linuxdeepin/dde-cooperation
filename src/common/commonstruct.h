@@ -34,6 +34,7 @@ struct UserLoginInfo {
     fastring appName;
     fastring version;
     fastring ip;
+    bool pairing;
 
     void from_json(const co::Json& _x_) {
         name = _x_.get("name").as_c_str();
@@ -45,6 +46,7 @@ struct UserLoginInfo {
         appName = _x_.get("appName").as_c_str();
         version = _x_.get("version").as_c_str();
         ip = _x_.get("ip").as_c_str();
+        pairing = _x_.has_member("pairing") ? _x_.get("pairing").as_bool() : false;
     }
 
     co::Json as_json() const {
@@ -58,6 +60,7 @@ struct UserLoginInfo {
         _x_.add_member("appName", appName);
         _x_.add_member("version", version);
         _x_.add_member("ip", ip);
+        _x_.add_member("pairing", pairing);
         return _x_;
     }
 };
@@ -93,12 +96,14 @@ struct UserLoginResultInfo {
     fastring token;
     fastring appName;
     bool result;
+    bool pairing_pending;
 
     void from_json(const co::Json& _x_) {
         peer.from_json(_x_.get("peer"));
         token = _x_.get("token").as_c_str();
         appName = _x_.get("appName").as_c_str();
         result = _x_.get("result").as_bool();
+        pairing_pending = _x_.has_member("pairing_pending") ? _x_.get("pairing_pending").as_bool() : false;
     }
 
     co::Json as_json() const {
@@ -107,6 +112,7 @@ struct UserLoginResultInfo {
         _x_.add_member("token", token);
         _x_.add_member("appName", appName);
         _x_.add_member("result", result);
+        _x_.add_member("pairing_pending", pairing_pending);
         return _x_;
     }
 };

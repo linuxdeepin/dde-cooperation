@@ -107,11 +107,12 @@ bool HandleRpcService::handleRemoteApplyTransFile(co::Json &info)
     return true;
 }
 
-bool HandleRpcService::handleRemoteLogin(co::Json &info)
+bool HandleRpcService::handleRemoteLogin(co::Json &info, const QString &connPeer)
 {
     UserLoginInfo lo;
     lo.from_json(info);
     UserLoginResultInfo lores;
+    lores.pairing_pending = false;
 
     std::string version = lo.version.c_str();
     if (version.compare(UNIAPI_VERSION) != 0) {
@@ -120,33 +121,50 @@ bool HandleRpcService::handleRemoteLogin(co::Json &info)
         lores.token = "Invalid version";
     } else {
         bool authOK = false;
+        bool pairingReq = false;
 
-        fastring pwd = lo.auth;
-        if (pwd.empty()) {
-            // TODO: 无认证，用户确认
-            if (DaemonConfig::instance()->needConfirm()) {
-                // 目前还没有处理
-            } else {
-                authOK = true;
-            }
+        // UT-2026-0142 加固：凭据为配对凭据或数据迁移 PIN，不再接受空密码登录
+        fastring cred;
+        if (!lo.auth.empty())
+            cred = Util::decodeBase64(lo.auth.c_str());
+        if (cred.empty() && lo.pairing)
+            pairingReq = true;
+
+        if (cred.empty() && !pairingReq) {
+            // 空密码登录一律拒绝
+            authOK = false;
+        } else if (!cred.empty()) {
+            const QString stored = DaemonConfig::instance()->pairCred(connPeer);
+            authOK = (!stored.isEmpty() && stored.toStdString() == std::string(cred.c_str()))
+                     || DaemonConfig::instance()->getPin().compare(cred) == 0;
         } else {
-            fastring pass = Util::decodeBase64(pwd.c_str());
-            //            LOG << "pass= " << pass << " getPin=" << DaemonConfig::instance()->getPin();
-            authOK = DaemonConfig::instance()->getPin().compare(pass) == 0;
-            // 密码认证成功时，添加文件传输确认状态，允许后续的文件传输
-            if (authOK) {
-                JobManager::instance()->confirmTransfer(lo.appName.c_str());
-            }
+            // 首连配对请求：转发给本机前端确认，登录暂不通过
+            DaemonConfig::instance()->pairingConfirmAdd(connPeer, QString(lo.my_name.c_str()));
+            co::Json req;
+            req = {
+                { "name", lo.my_name },
+                { "ip", connPeer.toStdString() },
+            };
+            req.add_member("api", "Frontend.pairingRequest");
+            SendIpcService::instance()->handleSendToClient("dde-cooperation", req.str().c_str());
+            SendIpcService::instance()->handleSendToClient("daemon-cooperation", req.str().c_str());
         }
-        bool statu = true;//Comshare::instance()->checkTransCanConnect();
-        if (!authOK || !statu) {
+
+        if (pairingReq) {
             lores.result = false;
-            lores.token = authOK ? "connect file status error!" : "Invalid auth code";
+            lores.pairing_pending = true;
+            lores.token = "";
+            lores.appName = lo.selfappName;
+        } else if (!authOK) {
+            lores.result = false;
+            lores.token = "Invalid auth code";
         } else {
             DaemonConfig::instance()->saveRemoteSession(lo.session_id);
 
-            //TODO: generate auth token
-            fastring auth_token = "thatsgood";
+            // UT-2026-0142 加固：令牌每次随机生成，按连接对端地址记录会话
+            const QString token = Util::genUUID().c_str();
+            DaemonConfig::instance()->sessionAuth(connPeer, token);
+
             DaemonConfig::instance()->setTargetName(lo.my_name.c_str());   // save the login name
             fastring plattsr;
             if (WINDOWS == Util::getOSType()) {
@@ -160,16 +178,19 @@ bool HandleRpcService::handleRemoteLogin(co::Json &info)
             lores.peer.hostname = Util::getHostname();
             lores.peer.platform = plattsr.c_str();
             lores.peer.username = Util::getUsername();
-            lores.token = auth_token;
+            lores.token = token.toStdString().c_str();
             lores.appName = lo.selfappName;
             lores.result = authOK;
+
+            // 凭据/PIN 登录成功即视为同意来自该对端的传输（保持既有迁移行为）
+            JobManager::instance()->confirmTransfer(lo.appName.c_str());
         }
 
         UserLoginResult result;
         result.appname = lo.appName;
         result.uuid = lo.my_uid;
         result.ip = lo.ip;
-        result.result = authOK;
+        result.result = authOK && !pairingReq;
         QString appname(result.appname.c_str());
         handleRpcLogin(result.result, lo.selfappName.c_str(), appname, result.ip.c_str());
     }
@@ -179,6 +200,41 @@ bool HandleRpcService::handleRemoteLogin(co::Json &info)
     _outgo_chan << data;
 
     return true;
+}
+
+// 对端用户确认配对后回传的配对凭据
+void HandleRpcService::handlePairCred(co::Json &info, const QString &connPeer)
+{
+    // 仅接受本机主动发起过配对请求的对端回传的凭据。
+    // 主动接收方（等待本机用户确认的一侧）的凭据由本机自己生成，绝不接受对端推来凭据，
+    // 否则攻击者可伪造 PAIR_CRED 完成无交互配对（UT-2026-0142 加固的绕过）。
+    if (!DaemonConfig::instance()->pairingCredAwaitTake(connPeer)) {
+        ELOG << "unexpected pair credential from " << connPeer.toStdString() << ", dropped";
+        return;
+    }
+    const QString cred(info.get("cred").as_c_str());
+    if (cred.isEmpty()) {
+        // 校验失败不消费在途状态的问题已随 take 前移避免；此处仅丢弃空凭据
+        ELOG << "empty pair credential from " << connPeer.toStdString() << ", dropped";
+        return;
+    }
+    DaemonConfig::instance()->setPairCred(connPeer, cred);
+    LOG << "pairing with " << connPeer.toStdString() << " done, retry login";
+    // 携带配对凭据自动重登录，恢复发起方的连接流程
+    UserLoginInfo login;
+    login.pairing = false;
+    const std::string uuid = Util::genUUID();
+    login.name = "dde-cooperation";
+    login.auth = Util::encodeBase64(cred.toStdString().c_str());
+    login.my_uid = uuid;
+    login.my_name = Util::getHostname();
+    login.selfappName = "dde-cooperation";
+    login.appName = "dde-cooperation";
+    login.session_id = uuid;
+    login.version = UNIAPI_VERSION;
+    login.ip = Util::getFirstIp();
+    SendRpcService::instance()->doSendProtoMsg(LOGIN_INFO, "dde-cooperation",
+                                               login.as_json().str().c_str());
 }
 
 void HandleRpcService::handleRemoteDisc(co::Json &info)
@@ -489,6 +545,8 @@ void HandleRpcService::hanldeRemoteDiscover(co::Json &info)
 
 void HandleRpcService::handleOffline(const QString ip)
 {
+    // 对端断开时回收其认证会话
+    DaemonConfig::instance()->sessionDrop(ip);
     QWriteLocker lk(&_lock);
     for (auto it = _remote_ping_ips.begin(); it != _remote_ping_ips.end();) {
         QString remoteip = it.value();
@@ -548,10 +606,34 @@ void HandleRpcService::startRemoteServer(const quint16 port)
                 ELOG << "parse error from: " << indata.json;
                 continue;
             }
+
+            // UT-2026-0142 加固：写入用户数据的消息必须来自已认证的对端（按连接对端地址判定）。
+            // 门禁只覆盖文件投送的两条数据消息——键鼠共享流程无登录步骤，纳入门禁会整体不可用；
+            // 单向控制类消息（取消/断开等）由既有的用户确认机制与对端自身行为约束，不纳入。
+            static const auto authRequired = [](int type) -> bool {
+                switch (type) {
+                case TRANSJOB:
+                case FS_DATA:
+                    return true;
+                default:
+                    return false;
+                }
+            };
+            if (authRequired(indata.type)
+                && DaemonConfig::instance()->sessionToken(QString(indata.peer.c_str())).isEmpty()) {
+                ELOG << "auth required but no session from " << QString(indata.peer.c_str()).toStdString()
+                     << ", drop type " << indata.type;
+                OutData drop;
+                drop.type = indata.type;
+                drop.json = co::Json({ { "result", false }, { "msg", "unauthorized" } }).str();
+                _outgo_chan << drop;
+                continue;
+            }
+
             switch (indata.type) {
             case LOGIN_INFO:
             {
-                self->handleRemoteLogin(json_obj);
+                self->handleRemoteLogin(json_obj, QString(indata.peer.c_str()));
                 break;
             }
             case LOGIN_CONFIRM:
@@ -561,6 +643,17 @@ void HandleRpcService::startRemoteServer(const quint16 port)
             }
             case LOGIN_RESULT:// 服务器端回复登陆结果
             {
+                break;
+            }
+            case PAIR_CRED:
+            {
+                // 对端用户确认配对后回传的配对凭据
+                OutData data;
+                data.type = PAIR_CRED;
+                data.json = co::Json({ { "result", true } }).str();
+                _outgo_chan << data;
+                if (self)
+                    self->handlePairCred(json_obj, QString(indata.peer.c_str()));
                 break;
             }
             case TRANSJOB:
