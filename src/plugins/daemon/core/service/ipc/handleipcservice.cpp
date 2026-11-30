@@ -214,6 +214,10 @@ void HandleIpcService::handleAllMsg(const QSharedPointer<BackendService> backend
         handleSearchDevice(msg);
         break;
     }
+    case BACK_REPLY_PAIRING: {
+        handleReplyPairing(msg);
+        break;
+    }
     default:
         break;
     }
@@ -346,9 +350,18 @@ void HandleIpcService::handleTryConnect(co::Json json)
     QString targetAppname = param.targetAppname.empty() ? appName : param.targetAppname.c_str();
     UserLoginInfo login;
 
-    // 使用base64加密auth
+    // UT-2026-0142 加固：协同连接不再以空密码登录。
+    // 已配对：携带配对凭据；未配对：标记配对请求，等待对端用户确认后回传凭据；
+    // 数据迁移：用户输入的 PIN 原样认证（沿用既有流程）。
+    const QString pairCred = DaemonConfig::instance()->pairCred(ip);
     login.name = param.appName;
-    login.auth = Util::encodeBase64(param.password.c_str());
+    login.pairing = pass.isEmpty() && pairCred.isEmpty();
+    login.auth = Util::encodeBase64(login.pairing
+                                            ? ""
+                                            : (pass.isEmpty() ? pairCred : pass).toStdString().c_str());
+    DaemonConfig::instance()->setLastPeer(appName, ip);
+    if (login.pairing)
+        DaemonConfig::instance()->pairingCredAwaitAdd(ip);
 
     std::string uuid = Util::genUUID();
     login.my_uid = uuid;
@@ -547,4 +560,32 @@ void HandleIpcService::handleSearchDevice(co::Json json)
     QUNIGO([de](){
         DiscoveryJob::instance()->searchDeviceByIp(de.ip.c_str(), de.remove);
     });
+}
+
+// 本机用户对首连配对请求的确认结果
+void HandleIpcService::handleReplyPairing(co::Json json)
+{
+    const bool agree = json.get("agree").as_bool();
+    const QString ip(json.get("ip").as_c_str());
+    const QString peerName = DaemonConfig::instance()->pairingConfirmTake(ip);
+    if (peerName.isEmpty()) {
+        WLOG << "replyPairing without pending request, ip = " << ip.toStdString();
+        return;
+    }
+    if (!agree) {
+        WLOG << "pairing with " << ip.toStdString() << " rejected by user";
+        return;
+    }
+    // 生成配对凭据并按对端地址持久化，然后推回发起端
+    const QString cred = Util::genUUID().c_str();
+    DaemonConfig::instance()->setPairCred(ip, cred);
+    LOG << "pairing with " << ip.toStdString() << " accepted, push credential";
+    co::Json msg;
+    msg = {
+        { "cred", cred.toStdString() },
+        { "name", Util::getHostname() },
+        { "ip", Util::getFirstIp() },
+    };
+    SendRpcService::instance()->createRpcSender("dde-cooperation", ip, UNI_RPC_PORT_BASE);
+    SendRpcService::instance()->doSendProtoMsg(PAIR_CRED, "dde-cooperation", msg.str().c_str());
 }

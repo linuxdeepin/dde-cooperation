@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -394,6 +394,19 @@ void BackendImpl::currentStatus(co::Json &req, co::Json &res)
     // do not need to wait for result
     res = {
         { "result", Comshare::instance()->currentStatus() },
+        { "msg", "" }
+    };
+}
+
+void BackendImpl::replyPairing(co::Json &req, co::Json &res)
+{
+    BridgeJsonData bridge;
+    bridge.type = BACK_REPLY_PAIRING;
+    bridge.json = req.str();
+    _interface->bridgeChan()->operator<<(bridge);
+    // do not need to wait for result
+    res = {
+        { "result", true },
         { "msg", "" }
     };
 }

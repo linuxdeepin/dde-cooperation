@@ -85,20 +85,23 @@ public:
 
     const fastring getPin()
     {
+        QReadLocker lk(&_pin_mutex);
         return _pinCode;
     }
 
     void setPin(fastring pin)
     {
+        QWriteLocker lk(&_pin_mutex);
         _pinCode = pin;
-        QWriteLocker lk(&_config_mutex);
+        QWriteLocker ckl(&_config_mutex);
         _fileConfig->setValue(KEY_AUTHPIN, _pinCode.c_str());
     }
 
     const fastring refreshPin()
     {
+        QWriteLocker lk(&_pin_mutex);
         _pinCode = Util::genRandPin();
-        QWriteLocker lk(&_config_mutex);
+        QWriteLocker ckl(&_config_mutex);
         _fileConfig->setValue(KEY_AUTHPIN, _pinCode.c_str());
 
         return _pinCode;
@@ -148,11 +151,13 @@ public:
 
     void saveAuthed(fastring token)
     {
+        QWriteLocker lk(&_token_mutex);
         _authedToken = token;
     }
 
     const fastring getAuthed()
     {
+        QReadLocker lk(&_token_mutex);
         return _authedToken;
     }
 
@@ -183,6 +188,99 @@ public:
         return home;
     }
 
+    // ---- UT-2026-0142 认证加固：会话与配对凭据 ----
+    // 已认证会话：登录成功后按对端地址记录随机会话令牌，敏感消息须来自已认证地址
+    void sessionAuth(const QString &peerIp, const QString &token)
+    {
+        QWriteLocker lk(&_session_mutex);
+        _session_tokens.insert(peerIp, token);
+    }
+
+    QString sessionToken(const QString &peerIp)
+    {
+        QReadLocker lk(&_session_mutex);
+        return _session_tokens.value(peerIp);
+    }
+
+    void sessionDrop(const QString &peerIp)
+    {
+        QWriteLocker lk(&_session_mutex);
+        _session_tokens.remove(peerIp);
+    }
+
+    // 配对凭据：按对端地址持久化（QSettings 组 pair/<ip>）
+    void setPairCred(const QString &peerIp, const QString &cred)
+    {
+        QWriteLocker lk(&_config_mutex);
+        _fileConfig->beginGroup("pair/" + peerIp);
+        _fileConfig->setValue("cred", cred);
+        _fileConfig->endGroup();
+        _fileConfig->sync();
+    }
+
+    QString pairCred(const QString &peerIp)
+    {
+        QReadLocker lk(&_config_mutex);
+        QString v;
+        _fileConfig->beginGroup("pair/" + peerIp);
+        v = _fileConfig->value("cred").toString();
+        _fileConfig->endGroup();
+        return v;
+    }
+
+    void clearPairCred(const QString &peerIp)
+    {
+        QWriteLocker lk(&_config_mutex);
+        _fileConfig->beginGroup("pair/" + peerIp);
+        _fileConfig->remove("");
+        _fileConfig->endGroup();
+        _fileConfig->sync();
+    }
+
+    // 发起方：appName -> 对端地址（登录响应时定位配对凭据）
+    void setLastPeer(const QString &appName, const QString &peerIp)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        _last_peers.insert(appName, peerIp);
+    }
+
+    QString lastPeer(const QString &appName)
+    {
+        QReadLocker lk(&_pair_mutex);
+        return _last_peers.value(appName);
+    }
+
+    // 接收方在途配对：等待本机用户确认（只能被 handleReplyPairing 消费）
+    void pairingConfirmAdd(const QString &peerIp, const QString &peerName)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        _pair_confirm_pending.insert(peerIp, peerName);
+    }
+
+    QString pairingConfirmTake(const QString &peerIp)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        return _pair_confirm_pending.take(peerIp);
+    }
+
+    // 发起方在途配对：等待对端回传凭据（只能被 handlePairCred 消费）
+    void pairingCredAwaitAdd(const QString &peerIp)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        if (!_pair_cred_awaited.contains(peerIp))
+            _pair_cred_awaited.append(peerIp);
+    }
+
+    bool pairingCredAwaitTake(const QString &peerIp)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        int i = _pair_cred_awaited.indexOf(peerIp);
+        if (i < 0)
+            return false;
+        _pair_cred_awaited.removeAt(i);
+        return true;
+    }
+
 private:
     fastring _pinCode;
     fastring _remote_sessionId;
@@ -192,6 +290,15 @@ private:
 
     QSettings *_fileConfig;
     QReadWriteLock _config_mutex;
+
+    QMap<QString, QString> _session_tokens;
+    QMap<QString, QString> _last_peers;
+    QMap<QString, QString> _pair_confirm_pending;
+    QList<QString> _pair_cred_awaited;
+    QReadWriteLock _session_mutex;
+    QReadWriteLock _pair_mutex;
+    QReadWriteLock _pin_mutex;
+    QReadWriteLock _token_mutex;
 };
 
 enum status {

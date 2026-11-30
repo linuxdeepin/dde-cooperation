@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -7,9 +7,11 @@
 
 #include <QObject>
 #include <QMap>
+#include <QPointer>
 #include <QTimer>
 
 class FrontendService;
+class QDialog;
 
 namespace cooperation_core {
 
@@ -47,6 +49,8 @@ public Q_SLOTS:
     void onCompleted();
     void onViewed();
 
+    void pairingRequest(const QString &name, const QString &ip);
+
 private:
     explicit CooperationProxy(QObject *parent = nullptr);
     ~CooperationProxy();
@@ -54,6 +58,7 @@ private:
     bool pingBackend();
     void localIPCStart();
     void replyTransRequest(int type);
+    void replyPairing(bool agree, const QString &ip);
     CooperationTransDialog *cooperationDialog();
 
     void showTransResult(bool success, const QString &msg);
@@ -71,6 +76,8 @@ private:
     QTimer transTimer;
     bool isReplied { false };
     CooperationTransDialog *cooperationDlg { nullptr };
+    QPointer<QDialog> pairDlg;
+    QString pairIp;
 };
 
 }   // namespace cooperation_core

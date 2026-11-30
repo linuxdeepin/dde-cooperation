@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,6 +9,7 @@
 
 #include "abstractdispatcher.h"
 #include "errorcode.h"
+#include "netaddress.h"
 #include "specdata.h"
 #include "rpcdispatcher.h"
 #include "rpccontroller.h"
@@ -106,6 +107,9 @@ void ZRpcDispacther::dispatch(AbstractData *data, TcpConnection *conn) {
     rpc_controller.SetMsgReq(reply_pk.msg_req);
     rpc_controller.SetMethodName(method_name);
     rpc_controller.SetMethodFullName(tmp->service_full_name);
+    // 透传连接对端地址，供服务实现做认证与门禁（不信任报文里自报的地址）
+    fastring peer_ip = conn->getRemoteIp();
+    rpc_controller.SetPeerAddr(std::make_shared<NetAddress>(const_cast<char *>(peer_ip.c_str()), 0, false));
 
     std::function<void()> reply_package_func = []() {};
 
