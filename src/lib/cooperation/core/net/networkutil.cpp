@@ -923,9 +923,12 @@ void NetworkUtil::replyTransRequest(bool agree, const QString &targetIp)
 #ifdef ENABLE_COMPAT
         DLOG << "Compat mode enabled, trying with old protocol by daemon";
         auto deviceName = CooperationUtil::deviceInfo().value(AppSettings::DeviceNameKey).toString();
+        // 旧协议对端 TRANSJOB 的 app_who 为 "dde-cooperation"（旧端目标应用名），
+        // daemon 侧传输门禁按同名记录确认状态，此处须以同名应答；
+        // CooperRegisterName 是本端 daemon 插件注册名，用它会导致确认查不到、迁移被拒
         // try again with old protocol by daemon
         auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doReplyTransfer", Q_ARG(QString, ipc::CooperRegisterName), Q_ARG(QString, ipc::CooperRegisterName),
+        ipc->call("doReplyTransfer", Q_ARG(QString, MainAppName), Q_ARG(QString, MainAppName),
                   Q_ARG(QString, deviceName), Q_ARG(bool, agree));
 #else
         DLOG << "Compat mode not enabled, cannot reply transfer request";
