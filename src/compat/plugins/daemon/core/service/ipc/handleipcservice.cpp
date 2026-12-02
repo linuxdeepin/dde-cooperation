@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -130,6 +130,19 @@ void HandleIpcService::doTryConnect(const QString& appname, const QString& targe
     login.session_id = uuid;
     login.version = UNIAPI_VERSION;
     login.ip = Util::getFirstIp();
+    // 空密码即发起首连配对（对端为加固后的 V20，会走配对确认流程回推凭据）；
+    // 已与对端配对过则优先复用本地保存的凭据，避免每次投送都要求对端确认。
+    login.pairing = pwd.isEmpty();
+    if (login.pairing) {
+        const QString stored = DaemonConfig::instance()->pairCred(host);
+        if (!stored.isEmpty()) {
+            login.pairing = false;
+            login.auth = Util::encodeBase64(stored.toStdString().c_str());
+        } else {
+            // 登记在途配对：仅接受该对端回传的配对凭据（防伪造 PAIR_CRED 绕过）
+            DaemonConfig::instance()->pairingCredAwaitAdd(host);
+        }
+    }
     LOG << " rcv client connet to " << host.toStdString() << appname.toStdString();
 
     QString jsonData = login.as_json().str().c_str();
@@ -301,6 +314,38 @@ void HandleIpcService::doCancelShareApply(const QString& appname)
     // 回复控制端连接结果
     QString jsonData = cancelEvent.as_json().str().c_str();
     SendRpcService::instance()->doSendProtoMsg(DISAPPLY_SHARE_CONNECT, appname, jsonData);
+}
+
+// 首连配对：本机用户对 V20 对端配对请求的确认结果
+// 接受：生成配对凭据按对端持久化并回推；拒绝：回执空凭据（发起方据此清理在途状态）
+void HandleIpcService::replyPairing(const QString &ip, bool agree)
+{
+    // 只响应确实存在且未超时的配对请求，避免被诱导向任意地址推送凭据
+    const QString peerName = DaemonConfig::instance()->pairingConfirmTake(ip);
+    if (peerName.isEmpty()) {
+        WLOG << "replyPairing without pending request, ip = " << ip.toStdString();
+        return;
+    }
+    co::Json msg;
+    if (agree) {
+        const QString cred = Util::genUUID().c_str();
+        DaemonConfig::instance()->setPairCred(ip, cred);
+        msg = {
+            { "cred", cred.toStdString() },
+            { "name", Util::getHostname() },
+            { "ip", Util::getFirstIp() },
+        };
+        LOG << "pairing with " << ip.toStdString() << " accepted, push credential";
+    } else {
+        msg = {
+            { "cred", "" },
+            { "name", Util::getHostname() },
+            { "ip", Util::getFirstIp() },
+        };
+        WLOG << "pairing with " << ip.toStdString() << " rejected by user";
+    }
+    SendRpcService::instance()->createRpcSender("dde-cooperation", ip, UNI_RPC_PORT_BASE);
+    SendRpcService::instance()->doSendProtoMsg(PAIR_CRED, "dde-cooperation", msg.str().c_str());
 }
 
 void HandleIpcService::doAsyncSearch(const QString &targetip, const bool remove)

@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -65,6 +65,14 @@ void HandleSendResultService::handleLogin(const QString &appName, const QString 
             DaemonConfig::instance()->saveAuthed(token);
             SendRpcService::instance()->addPing(res.appName.c_str());
         }
+    }
+
+    // 首连配对请求：对端等待其用户确认，这只是一种中间态，不能当作连接失败。
+    // 待对端回传凭据后 handlePairCred 会自动重登录并下发成功结果；拒绝则在
+    // handlePairCred 里下发失败结果。
+    if (res.pairing_pending) {
+        LOG << "login is pending peer user pairing confirmation: " << res.appName;
+        return;
     }
 
     //cbConnect {GenericResult}

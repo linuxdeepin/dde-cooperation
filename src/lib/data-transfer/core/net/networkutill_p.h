@@ -6,6 +6,7 @@
 #define NETWORKUTIL_P_H
 
 #include <QObject>
+#include <QTimer>
 
 class SessionManager;
 class NetworkUtil;
@@ -32,6 +33,9 @@ public:
     ~NetworkUtilPrivate();
 
     void updateTransProgress(uint64_t current, const QString &path);
+    // 新协议登录挂起超时后回退 compat：V20 对端 51596 接受 TCP 但不应答新协议
+    void armCompatFallback(const QString &ip);
+    void cancelCompatFallback();
 public Q_SLOTS:
     void handleConnectStatus(int result, QString reason);
     void handleTransChanged(int status, const QString &path, quint64 size);
@@ -40,6 +44,8 @@ public Q_SLOTS:
 private:
     NetworkUtil *q { nullptr };
     SessionManager *sessionManager { nullptr };
+    QTimer compatFallbackTimer;   // 新协议登录挂起超时
+    QString compatFallbackIp;
     TransferInfo transferInfo;
     QString transferingFile;
     QString finishfile;

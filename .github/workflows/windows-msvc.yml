@@ -216,6 +216,8 @@ jobs:
           REM Copy OpenSSL DLLs from vcpkg installed directory
           if exist "%VCPKG_INSTALLED%\bin\%OPENSSL_CRYPTO%" (
               copy "%VCPKG_INSTALLED%\bin\%OPENSSL_CRYPTO%" output\%COO_PROJECT%\%BUILD_TYPE%\
+              REM OpenSSL 3.x DLLs import the un-suffixed name; ship an alias copy
+              copy "%VCPKG_INSTALLED%\bin\%OPENSSL_CRYPTO%" "output\%COO_PROJECT%\%BUILD_TYPE%\libcrypto-3.dll"
           ) else (
               echo WARNING: OpenSSL DLL not found in vcpkg: %VCPKG_INSTALLED%\bin\%OPENSSL_CRYPTO%
           )
@@ -241,8 +243,21 @@ jobs:
               echo WARNING: quazip.dll not found in output\%BUILD_TYPE%
           )
 
+          REM The compat (old-protocol) fallback spawns dde-cooperation-daemon
+          REM from the data-transfer install directory; ship it together with
+          REM its private DLL deps or the V20 fallback chain stays dead.
+          for %%F in (dde-cooperation-daemon.exe daemon-core.dll dde-cooperation-framework.dll co.dll zrpc.dll QtZeroConf.dll) do (
+              if exist "output\%BUILD_TYPE%\%%F" (
+                  copy "output\%BUILD_TYPE%\%%F" output\%DT_PROJECT%\%BUILD_TYPE%\
+              ) else (
+                  echo WARNING: %%F not found in output\%BUILD_TYPE%
+              )
+          )
+
           if exist "%VCPKG_INSTALLED%\bin\%OPENSSL_CRYPTO%" (
               copy "%VCPKG_INSTALLED%\bin\%OPENSSL_CRYPTO%" output\%DT_PROJECT%\%BUILD_TYPE%\
+              REM OpenSSL 3.x DLLs import the un-suffixed name; ship an alias copy
+              copy "%VCPKG_INSTALLED%\bin\%OPENSSL_CRYPTO%" "output\%DT_PROJECT%\%BUILD_TYPE%\libcrypto-3.dll"
           )
 
           if exist "%VCPKG_INSTALLED%\bin\%OPENSSL_SSL%" (

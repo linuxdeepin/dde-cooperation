@@ -21,24 +21,50 @@ JobManager::~JobManager()
 {
 }
 
+// 应用名别名：同一对端的投送确认可能以不同应用名记录
+// （登录名 dde-cooperation / daemon 侧插件 daemon-cooperation / 迁移 deepin-data-transfer），
+// 门禁校验时按别名集合匹配，避免因命名不一致误拒。
+static QStringList confirmAliases(const QString &appName)
+{
+    QStringList list { appName };
+    if (appName == QStringLiteral("dde-cooperation")
+            || appName == QStringLiteral("daemon-cooperation")
+            || appName == QStringLiteral("deepin-data-transfer")) {
+        list << QStringLiteral("dde-cooperation")
+             << QStringLiteral("daemon-cooperation")
+             << QStringLiteral("deepin-data-transfer");
+    }
+    return list;
+}
+
 void JobManager::confirmTransfer(const QString &appName)
 {
     QWriteLocker lk(&_confirm_mutex);
-    _confirmed_transfers.insert(appName);
+    // 同一登录会话可能以不同应用名发起投送，确认状态按别名集合记录
+    const QStringList aliases = confirmAliases(appName);
+    for (const QString &a : aliases)
+        _confirmed_transfers.insert(a);
     DLOG << "Transfer confirmed for app: " << appName.toStdString();
 }
 
 void JobManager::removeConfirmedTransfer(const QString &appName)
 {
     QWriteLocker lk(&_confirm_mutex);
-    _confirmed_transfers.remove(appName);
+    const QStringList aliases = confirmAliases(appName);
+    for (const QString &a : aliases)
+        _confirmed_transfers.remove(a);
     DLOG << "Transfer confirmation removed for app: " << appName.toStdString();
 }
 
 bool JobManager::isTransferConfirmed(const QString &appName)
 {
-    QReadLocker lk(&_confirm_mutex);
-    return _confirmed_transfers.contains(appName);
+    QWriteLocker lk(&_confirm_mutex);
+    const QStringList aliases = confirmAliases(appName);
+    for (const QString &a : aliases) {
+        if (_confirmed_transfers.contains(a))
+            return true;
+    }
+    return false;
 }
 
 bool JobManager::handleRemoteRequestJob(QString json, QString *targetAppName)

@@ -15,8 +15,14 @@
 #include "co/co.h"
 #include "utils.h"
 
+#include <QMap>
+#include <QList>
 #include <QSettings>
 #include <QReadWriteLock>
+#include <QDateTime>
+
+// 配对确认/凭据回传在途状态有效期（评审 M02：无超时会永久驻留）
+#define PAIRING_EXPIRE_MS 60000
 
 #define KEY_HOSTUUID "hostuuid"
 #define KEY_NICKNAME "nickname"
@@ -156,6 +162,25 @@ public:
         return _authedToken;
     }
 
+    // UT-2026-0142 加固：按对端地址记录随机会话令牌，敏感消息须携带并匹配
+    void sessionAuth(const QString &peerIp, const QString &token)
+    {
+        QWriteLocker lk(&_session_mutex);
+        _session_tokens.insert(peerIp, token);
+    }
+
+    QString sessionToken(const QString &peerIp)
+    {
+        QReadLocker lk(&_session_mutex);
+        return _session_tokens.value(peerIp);
+    }
+
+    void sessionDrop(const QString &peerIp)
+    {
+        QWriteLocker lk(&_session_mutex);
+        _session_tokens.remove(peerIp);
+    }
+
     void setTargetName(const char *name)
     {
         _targetName = fastring(name);
@@ -184,15 +209,108 @@ public:
         return home;
     }
 
+
+    // ---- UT-2026-0142 配对支持：按对端地址持久化配对凭据与在途确认 ----
+    QString pairCred(const QString &peerIp)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        if (_pair_cred.contains(peerIp))
+            return _pair_cred.value(peerIp);
+        // 进程重启后从持久化配置按需加载，否则已配对凭据会“丢失”并重新弹配对
+        if (_fileConfig) {
+            _fileConfig->beginGroup("pair");
+            const QString cred = _fileConfig->value(peerIp).toString();
+            _fileConfig->endGroup();
+            if (!cred.isEmpty())
+                _pair_cred.insert(peerIp, cred);
+            return cred;
+        }
+        return {};
+    }
+
+    void setPairCred(const QString &peerIp, const QString &cred)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        _pair_cred.insert(peerIp, cred);
+        if (_fileConfig) {
+            _fileConfig->beginGroup("pair");
+            _fileConfig->setValue(peerIp, cred);
+            _fileConfig->endGroup();
+            _fileConfig->sync();
+        }
+    }
+
+    void clearPairCred(const QString &peerIp)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        _pair_cred.remove(peerIp);
+        if (_fileConfig) {
+            _fileConfig->beginGroup("pair");
+            _fileConfig->remove(peerIp);
+            _fileConfig->endGroup();
+            _fileConfig->sync();
+        }
+    }
+
+    // 首连配对请求：等待本机用户确认（60s 内有效，超时自动失效）
+    void pairingConfirmAdd(const QString &peerIp, const QString &peerName)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        _pair_confirm_pending.insert(peerIp, peerName);
+        _pair_confirm_time.insert(peerIp, QDateTime::currentMSecsSinceEpoch());
+    }
+
+    QString pairingConfirmTake(const QString &peerIp)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        // 评审 M02：超时的在途确认视为不存在，避免陈旧状态被误消费
+        if (_pair_confirm_time.value(peerIp, 0) + PAIRING_EXPIRE_MS < QDateTime::currentMSecsSinceEpoch())
+            _pair_confirm_pending.remove(peerIp);
+        _pair_confirm_time.remove(peerIp);
+        return _pair_confirm_pending.take(peerIp);
+    }
+
+    // 发起方在途配对：等待对端回传凭据（对端拒绝回执/超时均自动失效）
+    void pairingCredAwaitAdd(const QString &peerIp)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        if (!_pair_cred_awaited.contains(peerIp))
+            _pair_cred_awaited.append(peerIp);
+        _pair_cred_await_time.insert(peerIp, QDateTime::currentMSecsSinceEpoch());
+    }
+
+    bool pairingCredAwaitTake(const QString &peerIp)
+    {
+        QWriteLocker lk(&_pair_mutex);
+        // 评审 M02：超时的在途等待视为不存在
+        if (_pair_cred_await_time.value(peerIp, 0) + PAIRING_EXPIRE_MS < QDateTime::currentMSecsSinceEpoch())
+            _pair_cred_awaited.removeAll(peerIp);
+        _pair_cred_await_time.remove(peerIp);
+        int i = _pair_cred_awaited.indexOf(peerIp);
+        if (i < 0)
+            return false;
+        _pair_cred_awaited.removeAt(i);
+        return true;
+    }
+
 private:
     fastring _pinCode;
     fastring _remote_sessionId;
     fastring _authedToken;
+    QMap<QString, QString> _session_tokens;
+    QReadWriteLock _session_mutex;
     fastring _storageDir;
     fastring _targetName;
 
     QSettings *_fileConfig;
     QReadWriteLock _config_mutex;
+
+    QMap<QString, QString> _pair_cred;
+    QMap<QString, QString> _pair_confirm_pending;
+    QMap<QString, qint64> _pair_confirm_time;
+    QList<QString> _pair_cred_awaited;
+    QMap<QString, qint64> _pair_cred_await_time;
+    QReadWriteLock _pair_mutex;
 };
 
 enum status {

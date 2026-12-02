@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -40,6 +40,7 @@ typedef enum ipc_type_t {
     FRONT_DISCONNECT_CB = 114, // 断开连接
     FRONT_SHARE_DISAPPLY_CONNECT = 115, // 收到取消申请共享连接
     FRONT_SEARCH_IP_DEVICE_RESULT = 116, // 搜索device的结果
+    FRONT_PAIRING = 117, // 首连配对请求，等待本机用户确认
 } IpcType;
 
 
@@ -199,6 +200,16 @@ struct MiscJsonCall {
         _x_["app"] = picojson::value(app);
         _x_["json"] = picojson::value(json);
         return picojson::value(_x_);
+    }
+};
+
+struct PairingRequestParam {
+    std::string name;
+    std::string ip;
+
+    void from_json(const picojson::value& _x_) {
+        name = _x_.get("name").get<std::string>();
+        ip = _x_.get("ip").get<std::string>();
     }
 };
 

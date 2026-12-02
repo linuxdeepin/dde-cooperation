@@ -9,6 +9,7 @@
 #include "discover/deviceinfo.h"
 
 #include <QObject>
+#include <QTimer>
 
 #include <atomic>
 
@@ -34,6 +35,10 @@ public:
     // session keeps working.
     bool ensureTunnelPeer(const QString &ip);
 
+    // V20 对端 TCP/TLS 可达但无法应答新协议：登录等待超时后回退 compat 老协议
+    void armCompatFallback(const QString &ip);
+    void cancelCompatFallback();
+
 public Q_SLOTS:
     void handleConnectStatus(int result, QString reason);
     void handleTransChanged(int status, const QString &path, quint64 size);
@@ -53,6 +58,8 @@ private:
     // GUI thread.
     std::atomic<bool> transTunnelOffered { false };   // peer offers the tunnel
     std::atomic<bool> peerTransTunnel { false };      // peer can forward for us
+    QTimer compatFallbackTimer;                       // 新协议登录等待超时
+    QString compatFallbackIp;
 };
 
 }

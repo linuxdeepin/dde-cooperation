@@ -98,6 +98,11 @@ bool HandleRpcService::handleRemoteApplyTransFile(co::Json &info)
 
     //notifyFileStatus {FileStatus}
     auto targetAppname = QString(obj.appname.c_str());
+    // V20 的投送确认/拒绝回执由对端 daemon 侧插件发出，appname 固定为注册名
+    // "daemon-cooperation" 且 tarAppname 为空；交换后目标名为空会丢消息，
+    // 统一路由到本机主应用。
+    if (targetAppname.isEmpty() || targetAppname == QStringLiteral("daemon-cooperation"))
+        targetAppname = QStringLiteral("dde-cooperation");
     QString jsonData = obj.as_json().str().c_str();
     SendIpcService::instance()->handleSendToClient(targetAppname, FRONT_APPLY_TRANS_FILE, jsonData);
     if (obj.type != APPLY_TRANS_APPLY)
@@ -106,11 +111,12 @@ bool HandleRpcService::handleRemoteApplyTransFile(co::Json &info)
     return true;
 }
 
-bool HandleRpcService::handleRemoteLogin(co::Json &info)
+bool HandleRpcService::handleRemoteLogin(co::Json &info, const QString &connPeer)
 {
     UserLoginInfo lo;
     lo.from_json(info);
     UserLoginResultInfo lores;
+    lores.pairing_pending = false;
 
     std::string version = lo.version.c_str();
     if (version.compare(UNIAPI_VERSION) != 0) {
@@ -119,15 +125,33 @@ bool HandleRpcService::handleRemoteLogin(co::Json &info)
         lores.token = "Invalid version";
     } else {
         bool authOK = false;
+        bool pairingReq = false;
 
-        fastring pwd = lo.auth;
-        if (pwd.empty()) {
-            // UT-2026-0142 加固：空密码登录一律拒绝
+        // UT-2026-0142 加固：凭据为配对凭据或数据迁移连接码，不再接受空密码登录
+        fastring cred;
+        if (!lo.auth.empty())
+            cred = Util::decodeBase64(lo.auth.c_str());
+        if (cred.empty() && lo.pairing)
+            pairingReq = true;
+
+        if (cred.empty() && !pairingReq) {
+            // 空密码登录一律拒绝
             authOK = false;
+        } else if (!cred.empty()) {
+            const QString stored = DaemonConfig::instance()->pairCred(connPeer);
+            authOK = (!stored.isEmpty() && stored.toStdString() == std::string(cred.c_str()))
+                     || DaemonConfig::instance()->getPin().compare(cred) == 0;
         } else {
-            fastring pass = Util::decodeBase64(pwd.c_str());
-            //            LOG << "pass= " << pass << " getPin=" << DaemonConfig::instance()->getPin();
-            authOK = DaemonConfig::instance()->getPin().compare(pass) == 0;
+            // 首连配对请求：转发给本机前端确认，登录暂不通过
+            DaemonConfig::instance()->pairingConfirmAdd(connPeer, QString(lo.my_name.c_str()));
+            co::Json req;
+            req = {
+                { "name", lo.my_name },
+                { "ip", connPeer.toStdString() },
+            };
+            req.add_member("api", "Frontend.pairingRequest");
+            SendIpcService::instance()->handleSendToClient("dde-cooperation", FRONT_PAIRING,
+                                 req.str().c_str());
         }
         bool statu = true;//Comshare::instance()->checkTransCanConnect();
         if (!authOK || !statu) {
@@ -139,6 +163,8 @@ bool HandleRpcService::handleRemoteLogin(co::Json &info)
             std::string tokenStr = QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString();
             fastring auth_token = tokenStr.c_str();
             DaemonConfig::instance()->saveAuthed(auth_token);
+            // 按连接对端地址记录本次会话令牌，后续敏感消息须携带该令牌
+            DaemonConfig::instance()->sessionAuth(connPeer, QString(auth_token.c_str()));
             DaemonConfig::instance()->setTargetName(lo.my_name.c_str());   // save the login name
             fastring plattsr;
             if (WINDOWS == Util::getOSType()) {
@@ -155,13 +181,26 @@ bool HandleRpcService::handleRemoteLogin(co::Json &info)
             lores.token = auth_token;
             lores.appName = lo.selfappName;
             lores.result = authOK;
+
+            // 凭据/连接码登录成功即视为同意来自该对端的传输（保持既有迁移行为）
+            JobManager::instance()->confirmTransfer(lo.appName.c_str());
+        }
+
+        if (pairingReq) {
+            lores.result = false;
+            lores.pairing_pending = true;
+            lores.token = "";
+            lores.appName = lo.selfappName;
+        } else if (!authOK) {
+            lores.result = false;
+            lores.token = "Invalid auth code";
         }
 
         UserLoginResult result;
         result.appname = lo.appName;
         result.uuid = lo.my_uid;
         result.ip = lo.ip;
-        result.result = authOK;
+        result.result = authOK && !pairingReq;
         QString appname(result.appname.c_str());
         handleRpcLogin(result.result, lo.selfappName.c_str(), appname, result.ip.c_str());
     }
@@ -171,6 +210,52 @@ bool HandleRpcService::handleRemoteLogin(co::Json &info)
     _outgo_chan << data;
 
     return true;
+}
+
+// 对端用户确认配对后回传的配对凭据
+void HandleRpcService::handlePairCred(co::Json &info, const QString &connPeer)
+{
+    // 仅接受本机主动发起过配对请求的对端回传的凭据。
+    // 主动接收方的凭据由本机自己生成，绝不接受对端推来凭据，
+    // 否则攻击者可伪造 PAIR_CRED 完成无交互配对（UT-2026-0142 加固的绕过）。
+    if (!DaemonConfig::instance()->pairingCredAwaitTake(connPeer)) {
+        ELOG << "unexpected pair credential from " << connPeer.toStdString() << ", dropped";
+        return;
+    }
+    const QString cred(info.get("cred").as_c_str());
+    if (cred.isEmpty()) {
+        // 对端用户拒绝配对：仅清理在途状态，不持久化空凭据、不重登录；
+        // 同时下发连接失败，让发起方界面结束等待
+        DaemonConfig::instance()->clearPairCred(connPeer);
+        WLOG << "pairing with " << connPeer.toStdString() << " rejected by peer";
+        co::Json req = {
+            { "id", 0 },
+            { "result", 0 },
+            { "msg", "dde-cooperation" },
+            { "isself", true },
+        };
+        SendIpcService::instance()->handleSendToClient("dde-cooperation", FRONT_CONNECT_CB, req.str().c_str());
+        return;
+    }
+    DaemonConfig::instance()->setPairCred(connPeer, cred);
+    LOG << "pairing with " << connPeer.toStdString() << " done, retry login";
+    // 携带配对凭据自动重登录，恢复发起方的连接流程
+    UserLoginInfo login;
+    login.pairing = false;
+    const std::string uuid = Util::genUUID();
+    login.name = "dde-cooperation";
+    login.auth = Util::encodeBase64(cred.toStdString().c_str());
+    login.my_uid = uuid;
+    login.my_name = Util::getHostname();
+    login.selfappName = "dde-cooperation";
+    // 与首连 doTryConnect 的 targetname 保持一致：V20 端按 login.appName 记录
+    // “已确认接收”的应用名，必须与后续 TRANSJOB 的 app_who 相同。
+    login.appName = "daemon-cooperation";
+    login.session_id = uuid;
+    login.version = UNIAPI_VERSION;
+    login.ip = Util::getFirstIp();
+    SendRpcService::instance()->doSendProtoMsg(LOGIN_INFO, "dde-cooperation",
+                                               login.as_json().str().c_str());
 }
 
 void HandleRpcService::handleRemoteDisc(co::Json &info)
@@ -470,6 +555,8 @@ void HandleRpcService::hanldeRemoteDiscover(co::Json &info)
 
 void HandleRpcService::handleOffline(const QString ip)
 {
+    // 对端断开时回收其认证会话
+    DaemonConfig::instance()->sessionDrop(ip);
     QWriteLocker lk(&_lock);
     for (auto it = _remote_ping_ips.begin(); it != _remote_ping_ips.end();) {
         QString remoteip = it.value();
@@ -519,6 +606,7 @@ void HandleRpcService::startRemoteServer(const quint16 port)
             switch (type) {
             case LOGIN_INFO:
             case LOGIN_RESULT:
+            case PAIR_CRED: // 配对引导：登录前回传凭据，安全性由按对端 IP 的在途配对校验保证
             case RPC_PING:
             case SEARCH_DEVICE_BY_IP:
             case DISCOVER_BY_TCP:
@@ -542,19 +630,40 @@ void HandleRpcService::startRemoteServer(const quint16 port)
                 continue;
             }
 
-            if (requiresAuth(indata.type)
-                && DaemonConfig::instance()->getAuthed().empty()) {
-                ELOG << "auth required but not logged in, drop message type=" << indata.type;
-                OutData data;
-                data.type = UNKOWN;
-                _outgo_chan << data;
-                continue;
+            if (requiresAuth(indata.type)) {
+                // UT-2026-0142：校验报文里的随机会话令牌与来源地址的会话令牌一致，
+                // 仅“已登录”不足以防 NAT/DHCP 地址复用或同 IP 多设备绕过。
+                const QString peerIp = QString(indata.peer.c_str());
+                const QString expected = DaemonConfig::instance()->sessionToken(peerIp);
+                const QString got = QString(json_obj.get("token").as_c_str());
+                const QString authed = QString(DaemonConfig::instance()->getAuthed().c_str());
+                const bool tokenOk = !got.isEmpty()
+                        && ((!expected.isEmpty() && expected == got)
+                            || (!authed.isEmpty() && authed == got));
+                if (!tokenOk) {
+                    ELOG << "auth required but token mismatch from " << peerIp.toStdString()
+                         << ", drop message type=" << indata.type;
+                    OutData data;
+                    data.type = UNKOWN;
+                    _outgo_chan << data;
+                    continue;
+                }
             }
 
             switch (indata.type) {
             case LOGIN_INFO:
             {
-                self->handleRemoteLogin(json_obj);
+                self->handleRemoteLogin(json_obj, QString(indata.peer.c_str()));
+                break;
+            }
+            case PAIR_CRED:
+            {
+                // 对端用户确认配对后回传的配对凭据
+                OutData data;
+                data.type = PAIR_CRED;
+                data.json = co::Json({ { "result", true } }).str();
+                _outgo_chan << data;
+                self->handlePairCred(json_obj, QString(indata.peer.c_str()));
                 break;
             }
             case LOGIN_CONFIRM:
@@ -716,8 +825,11 @@ void HandleRpcService::handleTimeOut()
     for (const auto &key : keys) {
         auto count = _ping_lost_count.take(key);
         if (count > 3) {
-            // 通知客户端连接超时
+            // 通知客户端连接超时，并回收该对端的认证会话，避免陈旧会话被继续使用
             ELOG << "timeout: remote server disconnect: " << key.toStdString();
+            const QString peerIp = _remote_ping_ips.value(key);
+            if (!peerIp.isEmpty())
+                DaemonConfig::instance()->sessionDrop(peerIp);
             fastring msg = co::Json({{"app", key.toStdString()}, {"offline", true}}).str();
             SendIpcService::instance()->preprocessOfflineStatus(key, NOPING_TIMEOUT, msg);
             continue;

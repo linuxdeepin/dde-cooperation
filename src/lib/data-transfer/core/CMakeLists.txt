@@ -12,8 +12,8 @@ project(data-transfer-core VERSION 1.0.0)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-set(ENABLE_SLOTIPC OFF)
-remove_definitions(-DENABLE_COMPAT)
+# SlotIPC 沿用顶层 option(默认 ON)：compat 老协议需要它的头文件与实现，
+# 关闭它会让 compatwrapper 缺包含路径/符号（MSVC 下直接 C1083）
 
 # 插件相关的固定内容，或者公共头文件源文件，添加到这里。
 FILE(GLOB PLUGIN_FILES

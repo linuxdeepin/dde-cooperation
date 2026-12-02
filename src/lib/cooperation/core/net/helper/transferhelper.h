@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -59,7 +59,8 @@ public Q_SLOTS:
     //client
     void openFileLocation(const QString &path);
     void onActionTriggered(const QString &action);
-    void notifyTransferRequest(const QString &nick, const QString &ip);
+    Q_INVOKABLE void notifyTransferRequest(const QString &nick, const QString &ip);
+    Q_INVOKABLE void notifyPairingRequest(const QString &nick, const QString &ip);
     void handleCancelTransferApply();
 
     // compat old protocol

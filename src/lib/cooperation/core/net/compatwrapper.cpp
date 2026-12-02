@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -172,6 +172,19 @@ void CompatWrapperPrivate::ipcCompatSlot(int type, const QString& msg)
                                       Q_ARG(quint64, param.total),
                                       Q_ARG(quint64, param.current),
                                       Q_ARG(quint64, param.millisec));
+    } break;
+    case ipc::FRONT_PAIRING: {
+        // 首连配对请求：通知本机用户确认，接受后生成凭据回推对端
+        ipc::PairingRequestParam param;
+        param.from_json(json_obj);
+        QString name = QString::fromStdString(param.name);
+        QString ip = QString::fromStdString(param.ip);
+        LOG << "FRONT_PAIRING request from " << name.toStdString() << " " << ip.toStdString();
+        q->metaObject()->invokeMethod(cooperation_core::TransferHelper::instance(),
+                                      "notifyPairingRequest",
+                                      Qt::QueuedConnection,
+                                      Q_ARG(QString, name),
+                                      Q_ARG(QString, ip));
     } break;
     case ipc::FRONT_APPLY_TRANS_FILE: {
         DLOG << "Received FRONT_APPLY_TRANS_FILE message";

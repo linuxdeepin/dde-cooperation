@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -27,6 +27,7 @@ typedef enum req_type_t {
     FRONT_DISCONNECT_CB = 114, // 断开连接
     FRONT_SHARE_DISAPPLY_CONNECT = 115, // 收到取消申请共享连接
     FRONT_SEARCH_IP_DEVICE_RESULT = 116, // 搜索device的结果
+    FRONT_PAIRING = 117, // 首连配对请求，等待本机用户确认
     BACK_GET_DISCOVERY = 200,
     BACK_GET_PEER = 201,
     BACK_GET_PASSWORD = 202,

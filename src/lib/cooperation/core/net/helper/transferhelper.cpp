@@ -14,6 +14,7 @@
 #include "common/commonutils.h"
 
 #include <QDesktopServices>
+#include <QDir>
 #include <QApplication>
 #include <QFileDialog>
 #include <QStandardPaths>
@@ -388,6 +389,14 @@ void TransferHelper::updateProgress(int value, const QString &remainTime)
 void TransferHelper::onActionTriggered(const QString &action)
 {
     DLOG << "Action triggered:" << action.toStdString();
+    // 首连配对确认：通知上的接受/拒绝直接回执 compat
+    if (!d->pairingPeerIp.isEmpty()
+        && (action == NotifyAcceptAction || action == NotifyRejectAction)) {
+        const bool agree = (action == NotifyAcceptAction);
+        NetworkUtil::instance()->replyPairingRequest(agree, d->pairingPeerIp);
+        d->pairingPeerIp.clear();
+        return;
+    }
     // clear transfer info
     d->transferInfo.clear();
     if (action == NotifyCancelAction) {
@@ -415,8 +424,7 @@ void TransferHelper::onActionTriggered(const QString &action)
             fileurl = value.isValid() ? value.toString() : QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         }
 
-        // has been opened by notify center
-        // openFileLocation(fileurl);
+        openFileLocation(fileurl);
     } else {
         DLOG << "Unknown action:" << action.toStdString();
     }
@@ -428,9 +436,27 @@ void TransferHelper::openFileLocation(const QString &path)
 #ifdef __linux__
     QProcess::execute("dde-file-manager", QStringList() << path);
 #else
-    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    // 路径可能含混合分隔符（发送端拼接），先归一化，否则 explorer 打开失败
+    QDesktopServices::openUrl(QUrl::fromLocalFile(QDir::toNativeSeparators(path)));
     d->transDialog()->close();
 #endif
+}
+
+void TransferHelper::notifyPairingRequest(const QString &nick, const QString &ip)
+{
+    // V20 对端首连配对：通知本机用户确认（接受后回推配对凭据）
+    DLOG << "pairing request: " << nick.toStdString() << " " << ip.toStdString();
+    d->who = nick;
+    d->targetDeviceIp = ip;
+    d->pairingPeerIp = ip;
+
+    static QString msg(tr("\"%1\" requests to pair with this device"));
+    QStringList actions { NotifyRejectAction, tr("Reject"),
+                          NotifyAcceptAction, tr("Accept"),
+                          NotifyCloseAction, tr("Close") };
+    QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
+    d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25)),
+                     actions, 10 * 1000, hitMap);
 }
 
 void TransferHelper::notifyTransferRequest(const QString &nick, const QString &ip)

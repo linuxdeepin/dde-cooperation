@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -27,7 +27,8 @@ public:
     void handleRpcLogin(bool result,const QString &targetAppname,
                         const QString &appName, const QString &ip);
     bool handleRemoteApplyTransFile(co::Json &info);
-    bool handleRemoteLogin(co::Json &info);
+    bool handleRemoteLogin(co::Json &info, const QString &connPeer);
+    void handlePairCred(co::Json &info, const QString &connPeer);
     void handleRemoteDisc(co::Json &info);
     void handleRemoteFileBlock(co::Json &info, fastring data);
     void handleRemoteReport(co::Json &info);

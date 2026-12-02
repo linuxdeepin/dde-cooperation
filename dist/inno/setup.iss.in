@@ -99,6 +99,17 @@ Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\{#BonjourDepend}"" /passive /no
 #endif
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{cm:CmAppName}}"; Flags: shellexec nowait postinstall skipifsilent
 
+[InstallDelete]
+; Remove leftovers from old MinGW-based installs: after an in-place upgrade
+; these stale DLLs shadow the new MSVC runtime files and break startup.
+Type: files; Name: "{app}\libdaemon-core.dll"
+Type: files; Name: "{app}\libco.dll"
+Type: files; Name: "{app}\libcooperation-core.dll"
+Type: files; Name: "{app}\libdde-cooperation-framework.dll"
+Type: files; Name: "{app}\libgcc_s_seh-1.dll"
+Type: files; Name: "{app}\libstdc++-6.dll"
+Type: files; Name: "{app}\libwinpthread-1.dll"
+
 [UninstallDelete]
 Type: filesandordirs; Name: "{commonappdata}\#MyAppName"
 
