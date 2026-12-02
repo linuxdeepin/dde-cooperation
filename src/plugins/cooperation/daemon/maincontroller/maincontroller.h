@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -38,6 +38,8 @@ public Q_SLOTS:
     void onDConfigValueChanged(const QString &config, const QString &key);
     void onAppAttributeChanged(const QString &group, const QString &key, const QVariant &value);
     void waitForConfirm(const QString &name);
+    // 首连配对请求：以桌面通知请本机用户确认（复用投送确认的通知通道）
+    void pairingRequest(const QString &name, const QString &ip);
     void onActionTriggered(uint replacesId, const QString &action);
     void onTransJobStatusChanged(int id, int result, const QString &msg);
     void onFileTransStatusChanged(const QString &status);
@@ -59,6 +61,7 @@ private:
     TransferInfo transferInfo;
     QString recvFilesSavePath;
     QString requestFrom;
+    QString pairIp;   // 等待本机用户确认配对的对端地址
     QTimer transTimer;
     uint recvNotifyId { 0 };
     bool isReplied { false };

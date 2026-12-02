@@ -17,8 +17,11 @@
 
 #include <QSettings>
 #include <QReadWriteLock>
+#include <QDateTime>
 
 #define KEY_HOSTUUID "hostuuid"
+// 配对确认/凭据回传在途状态有效期（评审 M02：无超时会永久驻留）
+#define PAIRING_EXPIRE_MS 60000
 #define KEY_NICKNAME "nickname"
 #define KEY_MODE "privacymode"
 #define KEY_AUTHPIN "authpin"
@@ -250,30 +253,40 @@ public:
         return _last_peers.value(appName);
     }
 
-    // 接收方在途配对：等待本机用户确认（只能被 handleReplyPairing 消费）
+    // 接收方在途配对：等待本机用户确认（60s 内有效，超时自动失效；只能被 handleReplyPairing 消费）
     void pairingConfirmAdd(const QString &peerIp, const QString &peerName)
     {
         QWriteLocker lk(&_pair_mutex);
         _pair_confirm_pending.insert(peerIp, peerName);
+        _pair_confirm_time.insert(peerIp, QDateTime::currentMSecsSinceEpoch());
     }
 
     QString pairingConfirmTake(const QString &peerIp)
     {
         QWriteLocker lk(&_pair_mutex);
+        // 评审 M02：超时的在途确认视为不存在，避免陈旧状态被误消费
+        if (_pair_confirm_time.value(peerIp, 0) + PAIRING_EXPIRE_MS < QDateTime::currentMSecsSinceEpoch())
+            _pair_confirm_pending.remove(peerIp);
+        _pair_confirm_time.remove(peerIp);
         return _pair_confirm_pending.take(peerIp);
     }
 
-    // 发起方在途配对：等待对端回传凭据（只能被 handlePairCred 消费）
+    // 发起方在途配对：等待对端回传凭据（60s 内有效；对端拒绝回执/超时均自动失效）
     void pairingCredAwaitAdd(const QString &peerIp)
     {
         QWriteLocker lk(&_pair_mutex);
         if (!_pair_cred_awaited.contains(peerIp))
             _pair_cred_awaited.append(peerIp);
+        _pair_cred_await_time.insert(peerIp, QDateTime::currentMSecsSinceEpoch());
     }
 
     bool pairingCredAwaitTake(const QString &peerIp)
     {
         QWriteLocker lk(&_pair_mutex);
+        // 评审 M02：超时的在途等待视为不存在
+        if (_pair_cred_await_time.value(peerIp, 0) + PAIRING_EXPIRE_MS < QDateTime::currentMSecsSinceEpoch())
+            _pair_cred_awaited.removeAll(peerIp);
+        _pair_cred_await_time.remove(peerIp);
         int i = _pair_cred_awaited.indexOf(peerIp);
         if (i < 0)
             return false;
@@ -294,7 +307,9 @@ private:
     QMap<QString, QString> _session_tokens;
     QMap<QString, QString> _last_peers;
     QMap<QString, QString> _pair_confirm_pending;
+    QMap<QString, qint64> _pair_confirm_time;
     QList<QString> _pair_cred_awaited;
+    QMap<QString, qint64> _pair_cred_await_time;
     QReadWriteLock _session_mutex;
     QReadWriteLock _pair_mutex;
     QReadWriteLock _pin_mutex;

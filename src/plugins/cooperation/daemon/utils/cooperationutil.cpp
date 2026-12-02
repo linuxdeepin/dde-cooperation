@@ -116,6 +116,14 @@ void CooperationUtilPrivate::localIPCStart()
                                               Qt::QueuedConnection,
                                               Q_ARG(QString, objstr));
             } break;
+            case FRONT_PAIRING: {
+                // 首连配对请求：在 GUI/主线程用桌面通知请本机用户确认
+                q->metaObject()->invokeMethod(q,
+                                              "notifyPairingRequest",
+                                              Qt::QueuedConnection,
+                                              Q_ARG(QString, QString(json_obj.get("name").as_c_str())),
+                                              Q_ARG(QString, QString(json_obj.get("ip").as_c_str())));
+            } break;
             case FRONT_APPLY_TRANS_FILE: {
                 ApplyTransFiles transferInfo;
                 transferInfo.from_json(json_obj);
@@ -258,7 +266,9 @@ void CooperationUtil::replyTransRequest(int type)
                 : QStandardPaths::writableLocation(QStandardPaths::HomeLocation).section(QDir::separator(), -1);
 
         ApplyTransFiles transInfo;
-        transInfo.appname = PluginName;
+        // 必须用主应用名发送：登录时创建的 sender 以对端 login.selfappName
+        // （"dde-cooperation"）为键；用 PluginName 会因找不到 sender 而静默丢弃。
+        transInfo.appname = MainAppName;
         transInfo.type = type;
         transInfo.machineName = deviceName.toStdString();
 
@@ -286,4 +296,9 @@ void CooperationUtil::cancelTrans()
         rpcClient.close();
         LOG << "cancelTransferJob" << res.get("result").as_bool() << res.get("msg").as_string().c_str();
     });
+}
+
+void CooperationUtil::notifyPairingRequest(const QString &name, const QString &ip)
+{
+    MainController::instance()->pairingRequest(name, ip);
 }

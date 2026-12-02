@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -12,6 +12,7 @@
 #include "common/constant.h"
 #include "common/commonutils.h"
 #include "ipc/proto/frontend.h"
+#include "ipc/proto/backend.h"
 
 #include <co/co.h>
 
@@ -189,10 +190,48 @@ void MainController::waitForConfirm(const QString &name)
     recvNotifyId = notifyMessage(recvNotifyId, msg.arg(CommonUitls::elidedText(name, Qt::ElideMiddle, 25)), actions, {}, 10 * 1000);
 }
 
+void MainController::pairingRequest(const QString &name, const QString &ip)
+{
+    // 首连配对：用与投送确认一致的通知（带接受/拒绝动作）
+    pairIp = ip;
+    recvNotifyId = 0;
+
+    QStringList actions { NotifyRejectAction, tr("Reject"),
+                          NotifyAcceptAction, tr("Accept"),
+                          NotifyCloseAction, tr("Close") };
+    static QString msg(tr("\"%1\" requests to pair with this device"));
+    recvNotifyId = notifyMessage(recvNotifyId, msg.arg(CommonUitls::elidedText(name, Qt::ElideMiddle, 25)),
+                                 actions, {}, 10 * 1000);
+}
+
 void MainController::onActionTriggered(uint replacesId, const QString &action)
 {
     if (replacesId != recvNotifyId)
         return;
+
+    // 配对确认：接受/拒绝直接回执后端，不进入投送流程
+    if (!pairIp.isEmpty()) {
+        const QString ip = pairIp;
+        if (action == NotifyAcceptAction || action == NotifyRejectAction) {
+            pairIp.clear();
+            const bool agree = (action == NotifyAcceptAction);
+            UNIGO([ip, agree] {
+                rpc::Client rpcClient("127.0.0.1", UNI_IPC_BACKEND_COOPER_TRAN_PORT, false);
+                co::Json req, res;
+                req = {
+                    { "agree", agree },
+                    { "ip", ip.toStdString() },
+                };
+                req.add_member("api", "Backend.replyPairing");
+                rpcClient.call(req, res);
+                rpcClient.close();
+            });
+        } else if (action == NotifyCloseAction) {
+            pairIp.clear();
+            notifyIfc->call("CloseNotification", recvNotifyId);
+        }
+        return;
+    }
 
     isReplied = true;
     if (action == NotifyCancelAction) {

@@ -164,6 +164,8 @@ bool HandleRpcService::handleRemoteLogin(co::Json &info, const QString &connPeer
             // UT-2026-0142 加固：令牌每次随机生成，按连接对端地址记录会话
             const QString token = Util::genUUID().c_str();
             DaemonConfig::instance()->sessionAuth(connPeer, token);
+            // 接收方下发的 token 同时也是本端后续发送消息使用的会话令牌
+            DaemonConfig::instance()->saveAuthed(token.toStdString().c_str());
 
             DaemonConfig::instance()->setTargetName(lo.my_name.c_str());   // save the login name
             fastring plattsr;
@@ -214,8 +216,8 @@ void HandleRpcService::handlePairCred(co::Json &info, const QString &connPeer)
     }
     const QString cred(info.get("cred").as_c_str());
     if (cred.isEmpty()) {
-        // 校验失败不消费在途状态的问题已随 take 前移避免；此处仅丢弃空凭据
-        ELOG << "empty pair credential from " << connPeer.toStdString() << ", dropped";
+        // 对端拒绝配对时以空凭据回执；take 已完成，在途状态随之清理，发起方 UI 超时兜底
+        ELOG << "pairing rejected by peer " << connPeer.toStdString() << ", pending state cleared";
         return;
     }
     DaemonConfig::instance()->setPairCred(connPeer, cred);
@@ -576,17 +578,15 @@ void HandleRpcService::startRemoteServer(const quint16 port)
     auto callback = [my](const int type, const fastring &ip, const uint16 port){
         if (type < 0) {
             ELOG << "connection callback offline: " << ip << ":" << port;
-            if (!my.isNull()) {
+            // 评审 M01：会话生命周期跟随承载登录的 BASE(51597) 连接；
+            // TRANS(51599) 是单次投送的短连接，其断开不得清除已认证会话
+            if (!my.isNull() && port != UNI_RPC_PORT_TRANS) {
                 QString remoteip = QString(ip.c_str());
                 my->handleOffline(remoteip);
             }
         }
     };
-    if (port == UNI_RPC_PORT_TRANS) {
-        rpc->startRpcListen(key.c_str(), crt.c_str(), port, callback);
-    } else {
-        rpc->startRpcListen(key.c_str(), crt.c_str(), port);
-    }
+    rpc->startRpcListen(key.c_str(), crt.c_str(), port, callback);
     Cert::instance()->removeFile(key);
     Cert::instance()->removeFile(crt);
 
@@ -619,15 +619,25 @@ void HandleRpcService::startRemoteServer(const quint16 port)
                     return false;
                 }
             };
-            if (authRequired(indata.type)
-                && DaemonConfig::instance()->sessionToken(QString(indata.peer.c_str())).isEmpty()) {
-                ELOG << "auth required but no session from " << QString(indata.peer.c_str()).toStdString()
-                     << ", drop type " << indata.type;
-                OutData drop;
-                drop.type = indata.type;
-                drop.json = co::Json({ { "result", false }, { "msg", "unauthorized" } }).str();
-                _outgo_chan << drop;
-                continue;
+            if (authRequired(indata.type)) {
+                // UT-2026-0142：必须校验报文里的随机会话令牌与来源地址的会话令牌一致，
+                // 仅“该地址存在会话”不足以防 NAT/DHCP 地址复用或同 IP 多设备绕过。
+                const QString peerIp = QString(indata.peer.c_str());
+                const QString expected = DaemonConfig::instance()->sessionToken(peerIp);
+                const QString got = QString(json_obj.get("token").as_c_str());
+                const QString authed = QString(DaemonConfig::instance()->getAuthed().c_str());
+                const bool tokenOk = !got.isEmpty()
+                        && ((!expected.isEmpty() && expected == got)
+                            || (!authed.isEmpty() && authed == got));
+                if (!tokenOk) {
+                    ELOG << "auth required but token mismatch from " << peerIp.toStdString()
+                         << ", drop type " << indata.type;
+                    OutData drop;
+                    drop.type = indata.type;
+                    drop.json = co::Json({ { "result", false }, { "msg", "unauthorized" } }).str();
+                    _outgo_chan << drop;
+                    continue;
+                }
             }
 
             switch (indata.type) {
@@ -806,8 +816,11 @@ void HandleRpcService::handleTimeOut()
     for (const auto &key : keys) {
         auto count = _ping_lost_count.take(key);
         if (count > 3) {
-            // 通知客户端连接超时
+            // 通知客户端连接超时，并回收该对端的认证会话，避免陈旧会话被继续使用
             ELOG << "timeout: remote server disconnect: " << key.toStdString();
+            const QString peerIp = _remote_ping_ips.value(key);
+            if (!peerIp.isEmpty())
+                DaemonConfig::instance()->sessionDrop(peerIp);
             fastring msg = co::Json({{"app", key.toStdString()}, {"offline", true}}).str();
             SendIpcService::instance()->preprocessOfflineStatus(key, NOPING_TIMEOUT, msg);
             continue;
