@@ -1,8 +1,13 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <string.h>
+#if !defined(WIN32)
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#endif
 #include "tcpconnection.h"
 #include "tcpserver.h"
 #include "tcpclient.h"
@@ -221,8 +226,14 @@ bool TcpConnection::input()
     if (close_flag) {
         clearClient();
         if (callback) {
-            uint16 port = m_tcp_svr ? static_cast<uint16>(m_tcp_svr->getLocalAddr()->getPort()) : 0;
-            port = port == 0 && m_tcp_cli ? static_cast<uint16>(m_tcp_cli->getLocalAddr()->getPort()) : 0;
+            // 修复：原实现第二行会把服务端连接的非零端口又置 0，导致上层无法区分
+            // BASE(51597)/TRANS(51599) 连接断开，会话生命周期判断失效。
+            uint16 port = 0;
+            if (m_tcp_svr && m_tcp_svr->getLocalAddr()) {
+                port = static_cast<uint16>(m_tcp_svr->getLocalAddr()->getPort());
+            } else if (m_tcp_cli && m_tcp_cli->getLocalAddr()) {
+                port = static_cast<uint16>(m_tcp_cli->getLocalAddr()->getPort());
+            }
             callback(type, remoteIP, port);
         }
         // DLOG << "peer closed " << " remote ip ===== " << remoteIP;
@@ -356,20 +367,25 @@ bool TcpConnection::getResPackageData(const std::string &msg_req,
 fastring TcpConnection::getRemoteIp()
 {
     if (m_connection_type == ServerConnection && m_serv_conn) {
+        // 评审 M05：校验 getpeername 返回值与地址族，IPv4/IPv6 分别转换，失败返回空串
         int sockfd = m_serv_conn->socket();
-        struct sockaddr_in addr;
+        struct sockaddr_storage addr;
         socklen_t addr_len = sizeof(addr);
-        getpeername(sockfd, (struct sockaddr*)&addr, &addr_len);
-        std::string remote_ip_t;
-#if !defined(WIN32)
-        remote_ip_t = inet_ntoa(addr.sin_addr);
-#else
-        char remote_ip[INET_ADDRSTRLEN];
-        inet_ntop(AF_INET, &(addr.sin_addr), remote_ip, INET_ADDRSTRLEN);
-        remote_ip_t = remote_ip;
-#endif
-        // 使用remote_ip进行后续操作
-        return remote_ip_t;
+        if (getpeername(sockfd, (struct sockaddr*)&addr, &addr_len) != 0)
+            return fastring();
+        char remote_ip[INET6_ADDRSTRLEN] = {0};
+        if (addr.ss_family == AF_INET) {
+            if (!inet_ntop(AF_INET, &((struct sockaddr_in*)&addr)->sin_addr,
+                           remote_ip, sizeof(remote_ip)))
+                return fastring();
+        } else if (addr.ss_family == AF_INET6) {
+            if (!inet_ntop(AF_INET6, &((struct sockaddr_in6*)&addr)->sin6_addr,
+                           remote_ip, sizeof(remote_ip)))
+                return fastring();
+        } else {
+            return fastring();
+        }
+        return fastring(remote_ip);
     } else {
         return  m_tcp_cli->getPeerAddr()->getIP();
     }

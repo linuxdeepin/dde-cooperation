@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -25,6 +25,10 @@ public:
 
     void replyTransRequest(int type);
     void cancelTrans();
+
+public Q_SLOTS:
+    // 首连配对请求：主线程弹出带接受/拒绝动作的通知
+    void notifyPairingRequest(const QString &name, const QString &ip);
 
 private:
     explicit CooperationUtil(QObject *parent = nullptr);

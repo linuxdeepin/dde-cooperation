@@ -574,6 +574,15 @@ void HandleIpcService::handleReplyPairing(co::Json json)
     }
     if (!agree) {
         WLOG << "pairing with " << ip.toStdString() << " rejected by user";
+        // 评审 M02：向发起方回执拒绝（空凭据），其收到后清理在途状态、终止等待
+        co::Json msg;
+        msg = {
+            { "cred", "" },
+            { "name", Util::getHostname() },
+            { "ip", Util::getFirstIp() },
+        };
+        SendRpcService::instance()->createRpcSender("dde-cooperation", ip, UNI_RPC_PORT_BASE);
+        SendRpcService::instance()->doSendProtoMsg(PAIR_CRED, "dde-cooperation", msg.str().c_str());
         return;
     }
     // 生成配对凭据并按对端地址持久化，然后推回发起端
