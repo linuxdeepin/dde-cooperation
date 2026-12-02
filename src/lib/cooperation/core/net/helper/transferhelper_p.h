@@ -67,6 +67,7 @@ private:
     QTimer confirmTimer;
     // 作为接收方时，发送方的ip; 作为发送方时，接收方的ip
     QString targetDeviceIp;
+    QString pairingPeerIp; // 首连配对：等待本机确认的对端
 
 #ifdef __linux__
     NoticeUtil *notice { nullptr };

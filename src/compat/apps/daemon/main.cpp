@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,6 +9,12 @@
 #include <QDir>
 #include <QDebug>
 #include <QCoreApplication>
+
+#if defined(_WIN32) || defined(_WIN64)
+// OpenSSL 通过 GetModuleHandle(NULL) 只在主可执行文件里查找 Applink 回调；
+// daemon 进程内的 SSL 会用到 MSVC CRT 的文件接口，必须在这里导出。
+#include "applink.c"
+#endif
 
 static constexpr char kPluginInterface[] { "org.deepin.plugin.daemon" };
 static constexpr char kPluginCore[] { "daemon-core" };

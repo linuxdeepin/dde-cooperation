@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -49,6 +49,9 @@ public:
     Q_INVOKABLE bool getCurrentCooperationStatus();
 
     Q_INVOKABLE void doAsyncSearch(const QString &targetip, const bool remove);
+
+    // 首连配对：本机用户对 V20 对端配对请求的确认结果（接受生成凭据回推，拒绝回执空凭据）
+    Q_INVOKABLE void replyPairing(const QString &ip, bool agree);
 
     Q_INVOKABLE void appExit();
 

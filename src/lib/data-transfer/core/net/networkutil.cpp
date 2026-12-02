@@ -58,11 +58,38 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
     connect(sessionManager, &SessionManager::notifyConnection, this, &NetworkUtilPrivate::handleConnectStatus, Qt::QueuedConnection);
     connect(sessionManager, &SessionManager::notifyTransChanged, this, &NetworkUtilPrivate::handleTransChanged, Qt::QueuedConnection);
     connect(sessionManager, &SessionManager::notifyAsyncRpcResult, this, &NetworkUtilPrivate::handleAsyncRpcResult, Qt::QueuedConnection);
+
+    // 新协议登录挂起超时后回退 compat：V20 对端的旧协议迁移监听会接受 TCP
+    // 连接但无法应答新协议登录，sessionConnect 因此一直处于挂起态（返回 0），
+    // 只能像“连接失败”一样等超时后走 compat 老协议通道。
+    compatFallbackTimer.setSingleShot(true);
+    connect(&compatFallbackTimer, &QTimer::timeout, this, [this]() {
+        if (compatFallbackIp.isEmpty())
+            return;
+        const QString ip = compatFallbackIp;
+        compatFallbackIp.clear();
+        LOG << "New protocol login pending timeout, falling back to compat for:" << ip.toStdString();
+        q->compatLogin();
+    });
 }
 
 NetworkUtilPrivate::~NetworkUtilPrivate()
 {
     DLOG << "Destroying NetworkUtil private implementation";
+}
+
+void NetworkUtilPrivate::armCompatFallback(const QString &ip)
+{
+    // 对端若为新协议，登录应答很快到达并撤销该定时器；
+    // 只有新协议登录一直无应答（V20 对端）才会超时回退 compat。
+    compatFallbackIp = ip;
+    compatFallbackTimer.start(5000);
+}
+
+void NetworkUtilPrivate::cancelCompatFallback()
+{
+    compatFallbackTimer.stop();
+    compatFallbackIp.clear();
 }
 
 void NetworkUtilPrivate::handleConnectStatus(int result, QString reason)
@@ -75,6 +102,8 @@ void NetworkUtilPrivate::handleConnectStatus(int result, QString reason)
         TransferHelper::instance()->emitDisconnected();
 
     if (result == LOGIN_SUCCESS) {
+        // 新协议登录成功，撤销 compat 回退等待
+        cancelCompatFallback();
         QString unfinishJson;
         int remainSpace = TransferUtil::getRemainSize();
         bool unfinish = TransferUtil::isUnfinishedJob(unfinishJson, confirmTargetAddress);
@@ -177,6 +206,10 @@ void NetworkUtilPrivate::updateTransProgress(uint64_t current, const QString &pa
 
 void NetworkUtilPrivate::handleAsyncRpcResult(int32_t type, const QString response)
 {
+    // 新协议登录有应答说明对端可用，撤销 compat 回退等待
+    if (type == APPLY_LOGIN)
+        cancelCompatFallback();
+
     picojson::value json_value;
     bool success = false;
     if (!response.isEmpty()) {
@@ -270,12 +303,17 @@ bool NetworkUtil::doConnect(const QString &ip, const QString &password)
 
     int logind = d->sessionManager->sessionConnect(ip, DATA_SESSION_PORT, password);
     if (logind > 0) {
+        d->cancelCompatFallback();
         d->confirmTargetAddress = ip;
         LOG << "Connection established with:" << ip.toStdString();
         return true;
     } else if (logind < 0){
         DLOG << "try connect FAILED, try compat!";
         compatLogin();
+    } else {
+        // 挂起态：对端接受了 TCP 但新协议登录还没有应答（V20 旧协议迁移监听
+        // 就是如此），等 5s 超时后回退 compat；若新协议登录随后成功会撤销本定时器
+        d->armCompatFallback(ip);
     }
     return false;
 }

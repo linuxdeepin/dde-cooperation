@@ -35,6 +35,7 @@ public:
     void tryTransApply(const QString &ip);
     void sendTransApply(const QString &ip, bool compat);
     void replyTransRequest(bool agree, const QString &targetIp);
+    void replyPairingRequest(bool agree, const QString &targetIp);
     void cancelTrans(const QString &targetIp);
     void doSendFiles(const QStringList &fileList, const QString &targetIp);
 

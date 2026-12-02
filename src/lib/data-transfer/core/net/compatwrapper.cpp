@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -36,7 +36,7 @@ CompatWrapperPrivate::~CompatWrapperPrivate()
 
 void CompatWrapperPrivate::onTimeConnectBackend()
 {
-    QString ipcName = CommonUitls::ipcServerName(DaemonProcIPC);
+    QString ipcName = deepin_cross::CommonUitls::ipcServerName(DaemonProcIPC);
     DLOG << "Connecting to backend IPC:" << ipcName.toStdString();
     backendOk = ipcInterface->connectToServer(ipcName);
     if (backendOk) {
