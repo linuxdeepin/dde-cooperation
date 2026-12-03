@@ -37,12 +37,14 @@ void FirstTipWidget::themeTypeChanged()
     if (CooperationGuiHelper::instance()->isDarkTheme()) {
         DLOG << "Switching to dark theme";
         shadowEffect->setColor(QColor(122, 192, 255, 128));
-        bannerLabel->setPixmap(QIcon::fromTheme(":/icons/deepin/builtin/dark/icons/banner_128px.svg").pixmap(234, 158));
+        // 用 PNG 而非 SVG：该设计稿重度使用 <mask>/<filter>/<use>，Windows 包的
+        // Qt 5.15.2 QtSvg 渲染异常（黑色剪影）；PNG 解码内置于 Qt，全平台一致
+        bannerLabel->setPixmap(QIcon(":/icons/deepin/builtin/dark/icons/banner_128px.png").pixmap(234, 158));
 
     } else {
         DLOG << "Switching to light theme";
         shadowEffect->setColor(QColor(10, 57, 99, 128));
-        bannerLabel->setPixmap(QIcon::fromTheme(":/icons/deepin/builtin/light/icons/banner_128px.svg").pixmap(234, 158));
+        bannerLabel->setPixmap(QIcon(":/icons/deepin/builtin/light/icons/banner_128px.png").pixmap(234, 158));
     }
     if (!qApp->property("onlyTransfer").toBool()) {
         DLOG << "onlyTransfer property is false, setting connect icon";
@@ -118,7 +120,7 @@ void FirstTipWidget::initbackgroundFrame()
     backgroundFrame->setFixedWidth(480);
 
     bannerLabel = new QLabel(this);
-    bannerLabel->setPixmap(QIcon::fromTheme(":/icons/deepin/builtin/light/icons/banner_128px.svg").pixmap(234, 158));
+    bannerLabel->setPixmap(QIcon(":/icons/deepin/builtin/light/icons/banner_128px.png").pixmap(234, 158));
 
     QVBoxLayout *vLayout = new QVBoxLayout;
     vLayout->setSpacing(0);
