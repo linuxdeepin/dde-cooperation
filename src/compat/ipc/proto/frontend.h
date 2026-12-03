@@ -2,11 +2,12 @@
 // DO NOT EDIT. All changes will be undone.
 #pragma once
 
-#include "co/rpc.h"
+#include "co/json.h"
+#include "co/stl.h"
 
 namespace ipc {
 
-class Frontend : public rpc::Service {
+class Frontend {
   public:
     typedef std::function<void(co::Json&, co::Json&)> Fun;
 
@@ -123,7 +124,7 @@ struct FileDirectory {
         id = (int32)_x_.get("id").as_int64();
         path = _x_.get("path").as_c_str();
         do {
-            auto& _unamed_v1 = _x_.get("entries");
+            auto _unamed_v1 = _x_.get("entries");
             for (uint32 i = 0; i < _unamed_v1.array_size(); ++i) {
                 FileEntry _unamed_v2;
                 _unamed_v2.from_json(_unamed_v1[i]);

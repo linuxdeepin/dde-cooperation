@@ -3,8 +3,6 @@ cmake_minimum_required(VERSION 3.13)
 # Global properties
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
-# fmt library > 10.1
-include("fmt.cmake")
 
 # Project name
 project(basekit)
@@ -18,7 +16,6 @@ if(UNIX AND NOT APPLE AND NOT MSYS)
   find_package(LibBFD)
   find_package(LibDL)
   find_package(LibRT)
-  find_package(LibUUID)
 endif()
 if(WIN32 OR MSYS)
   find_package(DbgHelp)
@@ -32,7 +29,6 @@ if(UNIX AND NOT APPLE AND NOT MSYS)
   list(APPEND LINKLIBS ${LIBBFD_LIBRARIES})
   list(APPEND LINKLIBS ${LIBDL_LIBRARIES})
   list(APPEND LINKLIBS ${LIBRT_LIBRARIES})
-  list(APPEND LINKLIBS ${LIBUUID_LIBRARIES})
 endif()
 if(WIN32 OR MSYS)
   list(APPEND LINKLIBS ${DBGHELP_LIBRARIES})

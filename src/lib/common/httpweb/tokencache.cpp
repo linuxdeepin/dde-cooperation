@@ -4,7 +4,12 @@
 
 #include "tokencache.h"
 #include "filesystem/path.h"
-#include "jwt-cpp/jwt.h"
+#include "jwtutil.h"
+
+#ifndef PICOJSON_USE_INT64
+#define PICOJSON_USE_INT64
+#endif
+#include <picojson/picojson.h>
 
 #include <openssl/bio.h>
 #include <openssl/ec.h>
@@ -103,16 +108,23 @@ std::string TokenCache::genToken(std::string info, bool includeDtp)
 
     constexpr auto expiry = std::chrono::seconds{36000};
 
-    auto builder = jwt::create()
-                           .set_issuer("deepin")
-                           .set_type("JWT")
-                           .set_id(jti)
-                           .set_issued_now()
-                           .set_expires_in(expiry)
-                           .set_payload_claim("web", jwt::claim(info));
+    auto iat = std::chrono::duration_cast<std::chrono::seconds>(
+                   now.time_since_epoch()).count();
+    auto exp = iat + expiry.count();
+
+    picojson::object payload_obj;
+    payload_obj["iss"] = picojson::value("deepin");
+    payload_obj["typ"] = picojson::value("JWT");
+    payload_obj["jti"] = picojson::value(jti);
+    payload_obj["iat"] = picojson::value(static_cast<int64_t>(iat));
+    payload_obj["exp"] = picojson::value(static_cast<int64_t>(exp));
+    payload_obj["web"] = picojson::value(info);
     if (includeDtp && advertiseDtp())
-        builder.set_payload_claim("dtp", jwt::claim(dtpClaimJson()));
-    auto token = builder.sign(jwt::algorithm::es256k(keyPair.publicKey, keyPair.privateKey, "", ""));
+        payload_obj["dtp"] = picojson::value(dtpClaimJson());
+
+    std::string payload_json = picojson::value(payload_obj).serialize();
+
+    auto token = jwt_es256k_sign(keyPair.privateKey, keyPair.publicKey, payload_json);
 
     keyPair.expireTime = now + expiry;
 
@@ -138,12 +150,29 @@ std::string TokenCache::genToken(std::string info, bool includeDtp)
 bool TokenCache::verifyToken(std::string &token)
 {
     try {
-        auto decoded = jwt::decode(token);
-
-        if (!decoded.has_id()) {
+        std::string payload_json = jwt_es256k_get_payload(token);
+        if (payload_json.empty())
             return false;
-        }
-        auto jti = decoded.get_id();
+
+        picojson::value payload;
+        std::string err = picojson::parse(payload, payload_json);
+        if (!err.empty())
+            return false;
+
+        if (!payload.is<picojson::object>())
+            return false;
+        const auto &obj = payload.get<picojson::object>();
+
+        auto it_jti = obj.find("jti");
+        if (it_jti == obj.end() || !it_jti->second.is<std::string>())
+            return false;
+        auto jti = it_jti->second.get<std::string>();
+
+        auto it_iss = obj.find("iss");
+        if (it_iss == obj.end() || !it_iss->second.is<std::string>())
+            return false;
+        if (it_iss->second.get<std::string>() != "deepin")
+            return false;
 
         std::lock_guard<std::mutex> lock(_cache_lock);
         cleanupExpiredTokens();
@@ -152,11 +181,7 @@ bool TokenCache::verifyToken(std::string &token)
             return false;
         }
 
-        auto verifier = jwt::verify()
-                              .allow_algorithm(jwt::algorithm::es256k(it->second.publicKey, it->second.privateKey, "", ""))
-                              .with_issuer("deepin");
-
-        verifier.verify(decoded);
+        return jwt_es256k_verify(it->second.publicKey, token);
     } catch (const std::exception& ex) {
         std::cout << "Error: " << ex.what() << std::endl;
         return false;
@@ -187,14 +212,32 @@ void TokenCache::clearTokens()
 
 std::vector<std::string> TokenCache::getWebfromToken(const std::string &token)
 {
-    auto decoded = jwt::decode(token);
     std::vector<std::string> web_vector;
 
+    // Decode before the try block, matching the previous jwt-cpp behavior:
+    // malformed tokens throw instead of silently returning an empty list.
+    std::string payload_json = jwt_es256k_get_payload(token);
+    if (payload_json.empty())
+        throw std::invalid_argument("invalid JWT token");
+
+    picojson::value payload;
+    std::string err = picojson::parse(payload, payload_json);
+    if (!err.empty())
+        throw std::runtime_error("invalid JWT payload: " + err);
+
     try {
-        const auto web_array = decoded.get_payload_claim("web").as_string();
+        if (!payload.is<picojson::object>())
+            return web_vector;
+        const auto &obj = payload.get<picojson::object>();
+
+        auto it_web = obj.find("web");
+        if (it_web == obj.end() || !it_web->second.is<std::string>())
+            return web_vector;
+
+        const auto web_array = it_web->second.get<std::string>();
 
         picojson::value v;
-        std::string err = picojson::parse(v, web_array);
+        err = picojson::parse(v, web_array);
         if (!err.empty()) {
             std::cout << "json parse error:" << v << std::endl;
             return web_vector;
@@ -214,8 +257,20 @@ TokenCache::DtpCapability TokenCache::getDtpFromToken(const std::string &token) 
 {
     DtpCapability capability;
     try {
-        auto decoded = jwt::decode(token);
-        const std::string claim = decoded.get_payload_claim("dtp").as_string();
+        const std::string payload_json = jwt_es256k_get_payload(token);
+        if (payload_json.empty())
+            return capability;
+
+        picojson::value payload;
+        if (!picojson::parse(payload, payload_json).empty() || !payload.is<picojson::object>())
+            return capability;
+
+        const auto &payload_obj = payload.get<picojson::object>();
+        auto dtp = payload_obj.find("dtp");
+        if (dtp == payload_obj.end() || !dtp->second.is<std::string>())
+            return capability;
+
+        const std::string claim = dtp->second.get<std::string>();
 
         picojson::value value;
         const std::string error = picojson::parse(value, claim);

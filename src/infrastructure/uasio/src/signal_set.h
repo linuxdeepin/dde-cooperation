@@ -286,9 +286,9 @@ private:
     std::size_t registered_count_;
 };
 
-// 静态成员初始化
-std::mutex signal_set::signal_set_service::signals_mutex_;
-std::unordered_map<int, std::vector<std::weak_ptr<signal_set::signal_set_service>>> 
+// 静态成员初始化（inline 以避免多 TU 重复定义）
+inline std::mutex signal_set::signal_set_service::signals_mutex_;
+inline std::unordered_map<int, std::vector<std::weak_ptr<signal_set::signal_set_service>>> 
     signal_set::signal_set_service::registered_services_;
 
 inline signal_set::signal_set(uasio::io_context& io_context)

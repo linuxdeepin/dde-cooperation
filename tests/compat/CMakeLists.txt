@@ -17,9 +17,9 @@ if(TARGET zrpc)
         ${CMAKE_SOURCE_DIR}/src/compat/zrpc/src/include
         ${CMAKE_SOURCE_DIR}/src/compat/zrpc/src/net
         ${CMAKE_SOURCE_DIR}/src/compat/zrpc/src/spec
-        # 传递性头文件：zrpc 头依赖 protobuf 与 coost
-        ${CMAKE_SOURCE_DIR}/3rdparty/protobuf/src
-        ${CMAKE_SOURCE_DIR}/3rdparty/coost/include
+        # 传递性头文件：zrpc 头依赖 protobuf-lite 与 co 兼容层
+        ${CMAKE_SOURCE_DIR}/src/compat/protobuf-lite
+        ${CMAKE_SOURCE_DIR}/src/compat/co/include
     )
     add_test(NAME zrpc_tests COMMAND zrpc_tests)
 endif()
@@ -54,7 +54,11 @@ if(TARGET co)
     )
     target_include_directories(commonstruct_tests PRIVATE
         ${CMAKE_SOURCE_DIR}/src/compat/common
-        ${CMAKE_SOURCE_DIR}/3rdparty/coost/include
+        ${CMAKE_SOURCE_DIR}/src/compat/co/include
     )
     add_test(NAME commonstruct_tests COMMAND commonstruct_tests)
+endif()
+# co compat layer unit tests
+if(TARGET co)
+    add_subdirectory(co)
 endif()

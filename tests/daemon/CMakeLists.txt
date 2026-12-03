@@ -46,10 +46,10 @@ target_include_directories(daemon_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src/compat/common
     ${CD}
     ${CD}/service
-    # coost
-    ${CMAKE_SOURCE_DIR}/3rdparty/coost/include
-    # protobuf
-    ${CMAKE_SOURCE_DIR}/3rdparty/protobuf/src
+    # co compat layer
+    ${CMAKE_SOURCE_DIR}/src/compat/co/include
+    # protobuf-lite
+    ${CMAKE_SOURCE_DIR}/src/compat/protobuf-lite
     # zrpc
     ${CMAKE_SOURCE_DIR}/src/compat/zrpc/include
     ${CMAKE_SOURCE_DIR}/src/compat/zrpc/src

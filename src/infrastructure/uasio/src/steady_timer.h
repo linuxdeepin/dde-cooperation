@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -36,7 +36,14 @@ public:
      * @param io_context IO上下文对象
      */
     explicit steady_timer(uasio::io_context& io_context);
-    
+
+    /**
+     * @brief 从执行器构造定时器
+     * @param ex IO上下文执行器
+     */
+    explicit steady_timer(uasio::io_context::executor_type ex)
+        : steady_timer(ex.context()) {}
+
     /**
      * @brief 析构函数
      */

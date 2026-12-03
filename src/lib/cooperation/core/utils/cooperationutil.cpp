@@ -19,7 +19,7 @@
 #include <QDir>
 #include <QTimer>
 
-#include <mutex>
+#include <atomic>
 
 #ifdef linux
 #    include <DFeatureDisplayDialog>
@@ -153,8 +153,15 @@ QVariantMap CooperationUtil::deviceInfo()
     info.insert(AppSettings::StoragePathKey, storagePath);
     DLOG << "Storage path:" << storagePath.toStdString();
     
-    static std::once_flag flag;
-    std::call_once(flag, [&storagePath] { CooperationUtil::instance()->setStorageConfig(storagePath); });
+    // setStorageConfig() emits a signal that ends in a synchronous SlotIPC
+    // call, which spins a nested event loop. The one-second network monitor
+    // can fire inside that loop and re-enter deviceInfo() on the same thread.
+    // std::call_once would then wait for the initializer that is still running
+    // on this very thread and deadlock the GUI. Mark the work as done before
+    // emitting so a re-entrant call returns immediately instead of waiting.
+    static std::atomic_bool storageConfigSet { false };
+    if (!storageConfigSet.exchange(true))
+        CooperationUtil::instance()->setStorageConfig(storagePath);
 
     value = ConfigManager::instance()->appAttribute(AppSettings::GenericGroup, AppSettings::ClipboardShareKey);
     info.insert(AppSettings::ClipboardShareKey, value.isValid() ? value.toBool() : true);

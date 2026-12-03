@@ -2,7 +2,6 @@
 find_package(GTest REQUIRED)
 find_package(Qt6 COMPONENTS Core Widgets Network QUIET)
 find_package(Dtk6Widget QUIET)
-find_package(Protobuf QUIET)
 find_package(ZLIB QUIET)
 
 file(GLOB TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp")
@@ -23,9 +22,6 @@ if(TEST_SOURCES)
             target_link_libraries(lib_logic_tests PRIVATE Qt6::Network)
         endif()
     endif()
-    if(Protobuf_FOUND AND TARGET protobuf::libprotobuf)
-        target_link_libraries(lib_logic_tests PRIVATE protobuf::libprotobuf)
-    endif()
     if(ZLIB_FOUND AND TARGET ZLIB::ZLIB)
         target_link_libraries(lib_logic_tests PRIVATE ZLIB::ZLIB)
     endif()
@@ -41,7 +37,7 @@ if(TEST_SOURCES)
         ${CMAKE_SOURCE_DIR}/src/lib/cooperation/core/discover
         ${CMAKE_SOURCE_DIR}/src/lib/cooperation/dfmplugin
         ${CMAKE_SOURCE_DIR}/src/lib/data-transfer/quazip
-        ${CMAKE_SOURCE_DIR}/3rdparty/QtZeroConf)
+        ${CMAKE_SOURCE_DIR}/src/lib/cooperation/core/discover/mdns)
     add_test(NAME lib_logic_tests COMMAND lib_logic_tests)
 endif()
 

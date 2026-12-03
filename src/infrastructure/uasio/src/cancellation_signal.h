@@ -7,6 +7,15 @@
 #include <vector>
 #include <functional>
 
+// Qt defines "emit" as a macro, which would mangle the asio-compatible
+// cancellation_signal::emit() member below. Hide it while parsing this header
+// and restore it afterwards so Qt sources keep working.
+#ifdef emit
+#  pragma push_macro("emit")
+#  undef emit
+#  define UASIO_CANCELLATION_RESTORE_EMIT
+#endif
+
 namespace uasio {
 
 /// 取消操作的类型枚举
@@ -165,5 +174,10 @@ inline void cancellation_slot::clear() {
 }
 
 } // namespace uasio
+
+#ifdef UASIO_CANCELLATION_RESTORE_EMIT
+#  pragma pop_macro("emit")
+#  undef UASIO_CANCELLATION_RESTORE_EMIT
+#endif
 
 #endif // UASIO_CANCELLATION_SIGNAL_H 

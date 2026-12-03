@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,21 +9,22 @@
 #include <QReadWriteLock>
 #include <QMap>
 
-#include "message.pb.h"
+#include "protodata.h"
+#include "remote_service.h"
 #include "common/commonstruct.h"
 #include "zrpc.h"
 #include <ipc/proto/chan.h>
 
-class RemoteServiceImpl : public RemoteService
+class RemoteServiceImpl : public pb_lite::RemoteService
 {
 public:
     RemoteServiceImpl() = default;
     ~RemoteServiceImpl() override = default;
 
-    virtual void proto_msg(::google::protobuf::RpcController* controller,
-                           const ::ProtoData* request,
-                           ::ProtoData* response,
-                           ::google::protobuf::Closure* done) override;
+    virtual void proto_msg(pb_lite::RpcController* controller,
+                           const pb_lite::ProtoData* request,
+                           pb_lite::ProtoData* response,
+                           pb_lite::Closure* done) override;
 
 };
 

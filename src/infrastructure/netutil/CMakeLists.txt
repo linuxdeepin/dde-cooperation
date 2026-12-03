@@ -55,7 +55,7 @@ file(GLOB_RECURSE LIB_SOURCE_FILES "include/*.cpp" "src/*.cpp")
 add_library(${PROJECT_NAME} STATIC ${LIB_HEADER_FILES} ${LIB_INLINE_FILES} ${LIB_SOURCE_FILES})
 set_target_properties(${PROJECT_NAME} PROPERTIES COMPILE_FLAGS "${PEDANTIC_COMPILE_FLAGS}" FOLDER "libraries")
 target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(${PROJECT_NAME} ${LINKLIBS} asio)
+target_link_libraries(${PROJECT_NAME} ${LINKLIBS} uasio)
 
 if(FPIC)
   set_target_properties(${PROJECT_NAME} PROPERTIES POSITION_INDEPENDENT_CODE ON)

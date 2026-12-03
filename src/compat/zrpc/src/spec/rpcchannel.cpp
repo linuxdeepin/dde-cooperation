@@ -1,11 +1,9 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <memory>
-#include <google/protobuf/service.h>
-#include <google/protobuf/message.h>
-#include <google/protobuf/descriptor.h>
+#include "service_base.h"
 #include "netaddress.h"
 #include "errorcode.h"
 #include "rpcchannel.h"
@@ -32,11 +30,11 @@ ZRpcChannel::~ZRpcChannel()
         m_clientlong = nullptr;
 }
 
-void ZRpcChannel::CallMethod(const google::protobuf::MethodDescriptor *method,
-                             google::protobuf::RpcController *controller,
-                             const google::protobuf::Message *request,
-                             google::protobuf::Message *response,
-                             google::protobuf::Closure *done) {
+void ZRpcChannel::CallMethod(const std::string &method_full_name,
+                             pb_lite::RpcController *controller,
+                             const pb_lite::Message *request,
+                             pb_lite::Message *response,
+                             pb_lite::Closure *done) {
 
     SpecDataStruct pb_struct;
     ZRpcController *rpc_controller = dynamic_cast<ZRpcController *>(controller);
@@ -60,7 +58,7 @@ void ZRpcChannel::CallMethod(const google::protobuf::MethodDescriptor *method,
     // rpc_controller->SetLocalAddr(m_client->getLocalAddr());
     // rpc_controller->SetPeerAddr(m_client->getPeerAddr());
 
-    pb_struct.service_full_name = method->full_name();
+    pb_struct.service_full_name = method_full_name;
     // DLOG << "call service_name = " << pb_struct.service_full_name;
     if (!request->SerializeToString(&(pb_struct.pb_data))) {
         ELOG << "serialize send package error";

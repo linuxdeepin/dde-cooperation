@@ -1,3 +1,6 @@
+// This .proto file is retained as protocol documentation only.
+// The actual serialization and RPC dispatch are implemented by the
+// self-built pb_lite module in src/compat/protobuf-lite/.
 syntax = "proto3";
 option cc_generic_services = true;
 

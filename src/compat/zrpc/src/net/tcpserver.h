@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -6,7 +6,7 @@
 #define ZRPC_TCPSERVER_H
 
 #include <map>
-#include <google/protobuf/service.h>
+#include "service_base.h"
 #include "netaddress.h"
 #include "tcpconnection.h"
 #include "abstractcodec.h"
@@ -32,7 +32,7 @@ public:
 
     void exit();
 
-    bool registerService(std::shared_ptr<google::protobuf::Service> service);
+    bool registerService(std::shared_ptr<pb_lite::Service> service);
 
     void setCallBackFunc(const CallBackFunc &callback);
 

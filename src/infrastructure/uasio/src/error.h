@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -75,6 +75,8 @@ public:
             return "未指定的SSL错误";
         case 28:
             return "解密失败";
+        case 29:
+            return "操作超时";
         default:
             return "未知错误";
         }
@@ -95,66 +97,109 @@ inline error_code make_error_code(int e) {
     return error_code(e, error_category());
 }
 
+// 兼容将已构造的 error_code 再传入 make_error_code 的代码
+inline error_code make_error_code(const error_code& e) {
+    return e;
+}
+
 // 定义常见错误
+namespace ssl {
+const std::error_category& ssl_category();
+enum class error;
+} // namespace ssl
+
 namespace error {
     // 操作已取消
-    static const int operation_aborted = 1;
+    static const error_code operation_aborted = make_error_code(1);
     // 连接已关闭
-    static const int connection_closed = 2;
+    static const error_code connection_closed = make_error_code(2);
     // 连接重置
-    static const int connection_reset = 3;
+    static const error_code connection_reset = make_error_code(3);
     // 连接中断
-    static const int connection_aborted = 4;
+    static const error_code connection_aborted = make_error_code(4);
     // 没有可用的缓冲区空间
-    static const int no_buffer_space = 5;
+    static const error_code no_buffer_space = make_error_code(5);
     // 已连接
-    static const int already_connected = 6;
+    static const error_code already_connected = make_error_code(6);
     // 未连接
-    static const int not_connected = 7;
+    static const error_code not_connected = make_error_code(7);
     // 连接被拒绝
-    static const int connection_refused = 8;
+    static const error_code connection_refused = make_error_code(8);
     // 网络不可达
-    static const int network_unreachable = 9;
+    static const error_code network_unreachable = make_error_code(9);
     // 主机不可达
-    static const int host_unreachable = 10;
+    static const error_code host_unreachable = make_error_code(10);
     // 访问被拒绝
-    static const int access_denied = 11;
+    static const error_code access_denied = make_error_code(11);
     // 错误的地址
-    static const int bad_address = 12;
+    static const error_code bad_address = make_error_code(12);
     // 操作正在进行中
-    static const int operation_in_progress = 13;
+    static const error_code operation_in_progress = make_error_code(13);
     // 错误的文件描述符
-    static const int bad_file_descriptor = 14;
+    static const error_code bad_file_descriptor = make_error_code(14);
     // 再次尝试
-    static const int try_again = 15;
+    static const error_code try_again = make_error_code(15);
     // 管道破裂
-    static const int broken_pipe = 16;
+    static const error_code broken_pipe = make_error_code(16);
     // 文件结束
-    static const int eof = 17;
+    static const error_code eof = make_error_code(17);
     // 无效参数
-    static const int invalid_argument = 18;
+    static const error_code invalid_argument = make_error_code(18);
     // 地址已在使用
-    static const int address_in_use = 19;
+    static const error_code address_in_use = make_error_code(19);
     // 操作将阻塞
-    static const int would_block = 20;
+    static const error_code would_block = make_error_code(20);
     // 内部错误
-    static const int internal_error = 21;
+    static const error_code internal_error = make_error_code(21);
     // 证书未找到
-    static const int certificate_not_found = 22;
+    static const error_code certificate_not_found = make_error_code(22);
     // 流被截断
-    static const int stream_truncated = 23;
+    static const error_code stream_truncated = make_error_code(23);
     // 证书验证失败
-    static const int certificate_verification_failed = 24;
+    static const error_code certificate_verification_failed = make_error_code(24);
     // 协议错误
-    static const int protocol_error = 25;
+    static const error_code protocol_error = make_error_code(25);
     // 握手失败
-    static const int handshake_failed = 26;
+    static const error_code handshake_failed = make_error_code(26);
     // 未指定的SSL错误
-    static const int unspecified_ssl_error = 27;
+    static const error_code unspecified_ssl_error = make_error_code(27);
     // 解密失败
-    static const int decryption_failed = 28;
+    static const error_code decryption_failed = make_error_code(28);
+    // 操作超时
+    static const error_code timed_out = make_error_code(29);
+
+    inline const std::error_category& get_ssl_category() {
+        return ssl::ssl_category();
+    }
+}
+
+namespace ssl {
+inline bool operator==(const std::error_code& ec, error e) {
+    return ec.category() == ssl_category() && ec.value() == static_cast<int>(e);
+}
+inline bool operator!=(const std::error_code& ec, error e) {
+    return !(ec == e);
+}
+} // namespace ssl
+
+inline const std::error_category& get_ssl_category() {
+    return ssl::ssl_category();
 }
 
 } // namespace uasio
+
+// Compatibility with asio's error-code constants, which are plain integers.
+inline bool operator==(const std::error_code& ec, int value) {
+    return ec.value() == value;
+}
+inline bool operator!=(const std::error_code& ec, int value) {
+    return ec.value() != value;
+}
+inline bool operator==(int value, const std::error_code& ec) {
+    return ec.value() == value;
+}
+inline bool operator!=(int value, const std::error_code& ec) {
+    return ec.value() != value;
+}
 
 #endif // UASIO_ERROR_H 

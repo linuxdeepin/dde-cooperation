@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -6,7 +6,7 @@
 #define COMSHARE_H
 
 #include "common/constant.h"
-#include "message.pb.h"
+#include "protodata.h"
 #include <co/co.h>
 #include <co/json.h>
 

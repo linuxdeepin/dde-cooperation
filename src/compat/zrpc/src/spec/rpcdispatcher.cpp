@@ -1,10 +1,8 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <google/protobuf/message.h>
-#include <google/protobuf/service.h>
-#include <google/protobuf/descriptor.h>
+#include "service_base.h"
 #include <sstream>
 
 #include "abstractdispatcher.h"
@@ -67,9 +65,8 @@ void ZRpcDispacther::dispatch(AbstractData *data, TcpConnection *conn) {
 
     service_ptr service = (*it).second;
 
-    const google::protobuf::MethodDescriptor *method = service->GetDescriptor()->FindMethodByName(
-        method_name);
-    if (!method) {
+    pb_lite::Message *request = service->NewRequest(method_name);
+    if (!request) {
         reply_pk.err_code = ERROR_METHOD_NOT_FOUND;
         std::stringstream ss;
         ss << "not found method_name:[" << method_name << "]";
@@ -78,14 +75,12 @@ void ZRpcDispacther::dispatch(AbstractData *data, TcpConnection *conn) {
         conn->getCodec()->encode(conn->getOutBuffer(), dynamic_cast<AbstractData *>(&reply_pk));
         return;
     }
-
-    google::protobuf::Message *request = service->GetRequestPrototype(method).New();
-    // DLOG << reply_pk.msg_req << "|request.name = " << request->GetDescriptor()->full_name();
+    // DLOG << reply_pk.msg_req << "|request.name = " << method_name;
 
     if (!request->ParseFromString(tmp->pb_data)) {
         reply_pk.err_code = ERROR_FAILED_SERIALIZE;
         std::stringstream ss;
-        ss << "faild to parse request data, request.name:[" << request->GetDescriptor()->full_name()
+        ss << "faild to parse request data, request.name:[" << method_name
            << "]";
         reply_pk.err_info = ss.str();
         ELOG << reply_pk.msg_req << "|" << ss.str();
@@ -98,9 +93,9 @@ void ZRpcDispacther::dispatch(AbstractData *data, TcpConnection *conn) {
     // LOG << reply_pk.msg_req << "|Get client request data:" << request->ShortDebugString();
     // LOG << "============================================================";
 
-    google::protobuf::Message *response = service->GetResponsePrototype(method).New();
+    pb_lite::Message *response = service->NewResponse(method_name);
 
-    // DLOG << reply_pk.msg_req << "|response.name = " << response->GetDescriptor()->full_name();
+    // DLOG << reply_pk.msg_req << "|response.name = " << method_name;
 
     ZRpcController rpc_controller;
     rpc_controller.SetMsgReq(reply_pk.msg_req);
@@ -110,7 +105,7 @@ void ZRpcDispacther::dispatch(AbstractData *data, TcpConnection *conn) {
     std::function<void()> reply_package_func = []() {};
 
     ZRpcClosure closure(reply_package_func);
-    service->CallMethod(method, &rpc_controller, request, response, &closure);
+    service->CallMethod(method_name, &rpc_controller, request, response, &closure);
 
     // DLOG << "Call [" << reply_pk.service_full_name << "] succ, now send reply package";
 
@@ -153,7 +148,7 @@ bool ZRpcDispacther::parseServiceFullName(const std::string &full_name,
 }
 
 void ZRpcDispacther::registerService(service_ptr service) {
-    std::string service_name = service->GetDescriptor()->full_name();
+    std::string service_name = service->ServiceName();
     m_service_map[service_name] = service;
     // LOG << "succ register service[" << service_name << "]!";
 }

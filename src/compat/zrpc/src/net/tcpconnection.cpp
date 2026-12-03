@@ -9,6 +9,7 @@
 #include "specodec.h"
 #include "specdata.h"
 #include "co/co.h"
+#include "co/co/sock.h"
 
 #include "co/time.h"
 

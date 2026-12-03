@@ -54,7 +54,16 @@ void HTTPClient::onDisconnected()
     // Receive HTTP response body
     if (_response.IsPendingBody())
     {
-        onReceivedResponse(_response);
+        // A connection closed in the middle of a body is only a valid end of
+        // response when the body is delimited by the connection itself. If the
+        // peer announced Content-Length and fewer bytes arrived, the transfer
+        // was truncated and must be reported as an error instead of being
+        // handed to the caller as a successful response.
+        if (_response.body_length_provided()
+            && _response.body_size() < _response.body_length())
+            onReceivedResponseError(_response, "Response body truncated!");
+        else
+            onReceivedResponse(_response);
         _response.Clear();
         return;
     }

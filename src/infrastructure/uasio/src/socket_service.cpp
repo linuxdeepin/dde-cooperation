@@ -1,10 +1,11 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "socket_service.h"
 #include <cstring>
 #include <iostream>
+#include <thread>
 
 #ifdef _WIN32
     #include <winsock2.h>
@@ -23,6 +24,7 @@
     #include <unistd.h>
     #include <fcntl.h>
     #include <errno.h>
+    #include <poll.h>
     #define SOCKET_ERROR (-1)
     #define SOCKET_WOULD_BLOCK EWOULDBLOCK
     #define SOCKET_IN_PROGRESS EINPROGRESS
@@ -31,6 +33,28 @@
 #endif
 
 namespace uasio {
+
+#if !defined(UASIO_HAS_EPOLL_REACTOR)
+// Wait until the socket is ready for the requested event. Used to turn the
+// non-blocking file descriptors created by this service into asio-equivalent
+// asynchronous readiness notifications on platforms without the epoll reactor.
+static int wait_for_socket_ready(int fd, short events)
+{
+#ifdef _WIN32
+    WSAPOLLFD pfd;
+    pfd.fd = fd;
+    pfd.events = events;
+    pfd.revents = 0;
+    return ::WSAPoll(&pfd, 1, 100);
+#else
+    struct pollfd pfd;
+    pfd.fd = fd;
+    pfd.events = events;
+    pfd.revents = 0;
+    return ::poll(&pfd, 1, 100);
+#endif
+}
+#endif
 
 // 将地址族转换为系统定义
 static int to_native_family(uasio::address_family family)
@@ -308,32 +332,15 @@ void socket_service::async_send(int socket_fd, const void* data, std::size_t siz
         return;
     }
     
-    // 发送正在进行中，需要等待完成
-    // 为简化实现，这里将完整数据保存在 lambda 中
-    auto wrapper = [data, size, handler = std::move(handler)](const uasio::error_code&  ec) mutable {
+    // 发送缓冲区已满，等待可写事件后重试
+    auto wrapper = [this, socket_fd, data, size, handler = std::move(handler)](const uasio::error_code&  ec) mutable {
         if (ec) {
             handler(ec, 0);
             return;
         }
         
         uasio::error_code send_ec;
-        std::size_t bytes_sent = ::send(
-            /* socket_fd */ -1, // lambda 无法获取 socket_fd，需要在实际实现中改进
-            reinterpret_cast<const char*>(data),
-            size,
-            0
-        );
-        
-        if (bytes_sent == SOCKET_ERROR) {
-#ifdef _WIN32
-            int error = WSAGetLastError();
-            send_ec = uasio::make_error_code(error);
-#else
-            send_ec = uasio::make_error_code(uasio::error::connection_aborted);
-#endif
-            bytes_sent = 0;
-        }
-        
+        std::size_t bytes_sent = send(socket_fd, data, size, send_ec);
         handler(send_ec, bytes_sent);
     };
     
@@ -360,8 +367,10 @@ std::size_t socket_service::receive(int socket_fd, void* data, std::size_t max_s
 #endif
         return 0;
     } else if (result == 0) {
-        // 连接已关闭
-        ec = uasio::make_error_code(uasio::error::connection_closed);
+        // Orderly shutdown: recv() == 0 is EOF, matching asio. Reporting a
+        // distinct "connection closed" error makes every normal peer FIN look
+        // like a failure to callers that filter asio::error::eof.
+        ec = uasio::make_error_code(uasio::error::eof);
         return 0;
     }
     
@@ -383,35 +392,15 @@ void socket_service::async_receive(int socket_fd, void* data, std::size_t max_si
         return;
     }
     
-    // 接收正在进行中，需要等待完成
-    // 为简化实现，这里将完整数据保存在 lambda 中
-    auto wrapper = [data, max_size, handler = std::move(handler)](const uasio::error_code&  ec) mutable {
+    // 没有可用数据，等待可读事件后重试
+    auto wrapper = [this, socket_fd, data, max_size, handler = std::move(handler)](const uasio::error_code&  ec) mutable {
         if (ec) {
             handler(ec, 0);
             return;
         }
         
         uasio::error_code recv_ec;
-        std::size_t bytes_received = ::recv(
-            /* socket_fd */ -1, // lambda 无法获取 socket_fd，需要在实际实现中改进
-            reinterpret_cast<char*>(data),
-            max_size,
-            0
-        );
-        
-        if (bytes_received == SOCKET_ERROR) {
-#ifdef _WIN32
-            int error = WSAGetLastError();
-            recv_ec = uasio::make_error_code(error);
-#else
-            recv_ec = uasio::make_error_code(uasio::error::connection_aborted);
-#endif
-            bytes_received = 0;
-        } else if (bytes_received == 0) {
-            // 连接已关闭
-            recv_ec = uasio::make_error_code(uasio::error::connection_closed);
-        }
-        
+        std::size_t bytes_received = receive(socket_fd, data, max_size, recv_ec);
         handler(recv_ec, bytes_received);
     };
     
@@ -486,11 +475,38 @@ bool socket_service::set_non_blocking(int socket_fd, uasio::error_code&  ec)
 void socket_service::start_async_operation(int socket_fd, int events, 
                                         std::function<void(const error_code&)>&& handler)
 {
-    // 为简化实现，直接使用 post 模拟异步操作完成
-    // 在实际实现中，应该使用 epoll/select/IOCP 等方式等待事件
-    io_context_.post([handler = std::move(handler)]() {
-        handler(uasio::error_code());
-    });
+#if defined(UASIO_HAS_EPOLL_REACTOR)
+    // Sockets owned by this service are non-blocking. Register the wait with
+    // the io_context's epoll reactor; the completion handler is posted back to
+    // the io_context thread.
+    const int flags = (events == FD_READ) ? io_context::wait_read : io_context::wait_write;
+    io_context_.start_async_wait(socket_fd, flags,
+        [handler = std::move(handler)](bool aborted) mutable {
+            handler(aborted ? uasio::make_error_code(uasio::error::operation_aborted)
+                            : uasio::error_code());
+        });
+#else
+    // Sockets owned by this service are non-blocking, so wait for readiness on
+    // a helper thread and complete the handler on the io_context thread.
+    io_context* ioc = &io_context_;
+    const short poll_events = (events == FD_READ) ? POLLIN : POLLOUT;
+    std::thread([ioc, socket_fd, poll_events, handler = std::move(handler)]() mutable {
+        uasio::error_code ec;
+        for (;;) {
+            int result = wait_for_socket_ready(socket_fd, poll_events);
+            if (result < 0) {
+                ec = uasio::make_error_code(uasio::error::operation_aborted);
+                break;
+            }
+            if (result == 0)
+                continue; // timeout, keep waiting
+            break;
+        }
+        ioc->post([handler = std::move(handler), ec]() mutable {
+            handler(ec);
+        });
+    }).detach();
+#endif
 }
 
 bool socket_service::is_socket_valid(int socket_fd) const
@@ -654,28 +670,15 @@ bool tcp_acceptor::acceptor_service::accept(int acceptor_fd, socket& socket, uas
         return false;
     }
     
-    // 打开 socket
-    uasio::socket_type type = uasio::socket_type::stream;
-    uasio::address_family family = (client_addr.ss_family == AF_INET) ? 
-                          uasio::address_family::ipv4 : uasio::address_family::ipv6;
-    
-    // 在实际实现中，应该将已接受的套接字赋值给 socket 对象
-    // 为简化，这里我们创建一个新的套接字并关闭已接受的套接字
-    if (!socket.service_->open(family, type, socket.socket_fd_, ec)) {
-        close_socket(client_fd, ec);
-        return false;
-    }
+    // 采用已接受的连接描述符（保留服务端分配的 socket 服务）
+    socket.socket_fd_ = client_fd;
+    socket.connected_ = true;
     
     // 设置为非阻塞模式
     if (!socket.service_->set_non_blocking(socket.socket_fd_, ec)) {
         close_socket(client_fd, ec);
-        socket.close(ec);
-        return false;
-    }
-    
-    if (client_fd == -1) {
-        close_socket(client_fd, ec);
-        ec = uasio::make_error_code(uasio::error::bad_address);
+        socket.socket_fd_ = -1;
+        socket.connected_ = false;
         return false;
     }
     
@@ -757,16 +760,48 @@ bool tcp_acceptor::acceptor_service::set_non_blocking(int acceptor_fd, uasio::er
 void tcp_acceptor::acceptor_service::start_async_operation(int acceptor_fd, socket& socket,
                                                         std::function<void(const error_code&)>&& handler)
 {
-    // 为简化实现，直接使用 post 模拟异步操作完成
-    // 在实际实现中，应该使用 epoll/select/IOCP 等方式等待事件
-    io_context_.post([this, acceptor_fd, &socket, handler = std::move(handler)]() mutable {
-        uasio::error_code ec;
-        if (accept(acceptor_fd, socket, ec)) {
-            handler(uasio::error_code());
-        } else {
-            handler(ec);
+#if defined(UASIO_HAS_EPOLL_REACTOR)
+    // Wait for a pending connection through the io_context reactor, then
+    // accept it on the io_context thread.
+    io_context_.start_async_wait(acceptor_fd, io_context::wait_read,
+        [this, acceptor_fd, &socket, handler = std::move(handler)](bool aborted) mutable {
+            if (aborted) {
+                handler(uasio::make_error_code(uasio::error::operation_aborted));
+                return;
+            }
+            uasio::error_code ec;
+            if (accept(acceptor_fd, socket, ec)) {
+                handler(uasio::error_code());
+            } else {
+                handler(ec);
+            }
+        });
+#else
+    // Wait for a pending connection on a helper thread, then accept it on the
+    // io_context thread.
+    io_context* ioc = &io_context_;
+    std::thread([ioc, this, acceptor_fd, &socket, handler = std::move(handler)]() mutable {
+        for (;;) {
+            int result = wait_for_socket_ready(acceptor_fd, POLLIN);
+            if (result < 0) {
+                uasio::error_code ec = uasio::make_error_code(uasio::error::operation_aborted);
+                ioc->post([handler = std::move(handler), ec]() mutable { handler(ec); });
+                return;
+            }
+            if (result == 0)
+                continue;
+            break;
         }
-    });
+        ioc->post([this, acceptor_fd, &socket, handler = std::move(handler)]() mutable {
+            uasio::error_code ec;
+            if (accept(acceptor_fd, socket, ec)) {
+                handler(uasio::error_code());
+            } else {
+                handler(ec);
+            }
+        });
+    }).detach();
+#endif
 }
 
 bool tcp_acceptor::acceptor_service::is_acceptor_valid(int acceptor_fd) const

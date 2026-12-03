@@ -72,8 +72,8 @@ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_ROOT_DIR}/cmake)
 #
 ##=======
 
-# header-only libraries: jwt, picojson
-include_directories(${PROJECT_ROOT_DIR}/3rdparty/include)
+# header-only libraries: picojson (self-implemented)
+include_directories(${PROJECT_ROOT_DIR}/src/infrastructure/json)
 
 # header: openssl
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -99,7 +99,7 @@ include_directories("${PROJECT_ROOT_DIR}/3rdparty")
 add_subdirectory("${PROJECT_ROOT_DIR}/src/infrastructure" "${CMAKE_BINARY_DIR}/infrastructure")
 
 
-include_directories("${PROJECT_ROOT_DIR}/3rdparty/asio")
+include_directories("${PROJECT_ROOT_DIR}/src/infrastructure/uasio/src")
 include_directories("${PROJECT_ROOT_DIR}/src/infrastructure/basekit/include")
 include_directories("${PROJECT_ROOT_DIR}/src/infrastructure/logging/include")
 include_directories("${PROJECT_ROOT_DIR}/src/infrastructure/netutil/include")

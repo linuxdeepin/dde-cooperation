@@ -34,6 +34,19 @@ public:
     HTTPSServer& operator=(const HTTPSServer&) = delete;
     HTTPSServer& operator=(HTTPSServer&&) = delete;
 
+    //! Start the server
+    /*!
+        HTTP responses are a small header record followed by the body. With
+        Nagle enabled the peer's delayed ACK can hold the body back for ~40 ms
+        per response, which dominates small-file transfers. Disable Nagle
+        before accepting sessions.
+    */
+    bool Start() override
+    {
+        SetupNoDelay(true);
+        return SSLServer::Start();
+    }
+
     //! Get the static content cache
     BaseKit::FileCache& cache() noexcept { return _cache; }
     const BaseKit::FileCache& cache() const noexcept { return _cache; }

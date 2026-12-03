@@ -69,7 +69,7 @@ target_compile_definitions(dt_tests PRIVATE
     APP_VERSION_MAJOR=1 APP_VERSION_MINOR=2 APP_VERSION_PATCH=6 APP_VERSION="1.2.6")
 target_include_directories(dt_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src ${CD}
-    ${CMAKE_SOURCE_DIR}/3rdparty/include)
+    ${CMAKE_SOURCE_DIR}/src/infrastructure/json)
 target_link_libraries(dt_tests PRIVATE
     GTest::GTest
     Qt6::Core Qt6::Widgets Qt6::Gui Qt6::Network Qt6::DBus Qt6::Svg Qt6::Test

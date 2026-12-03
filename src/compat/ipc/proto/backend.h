@@ -2,11 +2,12 @@
 // DO NOT EDIT. All changes will be undone.
 #pragma once
 
-#include "co/rpc.h"
+#include "co/json.h"
+#include "co/stl.h"
 
 namespace ipc {
 
-class Backend : public rpc::Service {
+class Backend {
   public:
     typedef std::function<void(co::Json&, co::Json&)> Fun;
 
@@ -199,7 +200,7 @@ struct ConfigParam {
     void from_json(const co::Json& _x_) {
         app = _x_.get("app").as_c_str();
         do {
-            auto& _unamed_v1 = _x_.get("ao");
+            auto _unamed_v1 = _x_.get("ao");
             for (uint32 i = 0; i < _unamed_v1.array_size(); ++i) {
                 _unamed_s1 _unamed_v2;
                 _unamed_v2.from_json(_unamed_v1[i]);
@@ -235,7 +236,7 @@ struct TransFilesParam {
         targetSession = _x_.get("targetSession").as_c_str();
         id = (int32)_x_.get("id").as_int64();
         do {
-            auto& _unamed_v1 = _x_.get("paths");
+            auto _unamed_v1 = _x_.get("paths");
             for (uint32 i = 0; i < _unamed_v1.array_size(); ++i) {
                 paths.push_back(_unamed_v1[i].as_c_str());
             }
@@ -336,7 +337,7 @@ struct FsDeleteParam {
         session = _x_.get("session").as_c_str();
         id = (int32)_x_.get("id").as_int64();
         do {
-            auto& _unamed_v1 = _x_.get("paths");
+            auto _unamed_v1 = _x_.get("paths");
             for (uint32 i = 0; i < _unamed_v1.array_size(); ++i) {
                 paths.push_back(_unamed_v1[i].as_c_str());
             }

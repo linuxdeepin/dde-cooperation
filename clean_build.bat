@@ -41,7 +41,6 @@ if "%BUILD_ARCH%"=="x86" (
     set B_QT_MSVC=msvc2019_64
     set "OPENSSL_ROOT_DIR=C:\Program Files\OpenSSL-Win64"
 )
-set B_BONJOUR=%~dp0\3rdparty\ext\BonjourSDK
 
 set savedir=%cd%
 cd /d %~dp0
@@ -103,11 +102,9 @@ REM Set architecture-specific variables
 if "%BUILD_ARCH%"=="x86" (
     set OPENSSL_CRYPTO=libcrypto-3.dll
     set OPENSSL_SSL=libssl-3.dll
-    set BONJOUR_FILE=Bonjour.msi
 ) else (
     set OPENSSL_CRYPTO=libcrypto-3-x64.dll
     set OPENSSL_SSL=libssl-3-x64.dll
-    set BONJOUR_FILE=Bonjour64.msi
 )
 
 echo OpenSSL DLLs: %OPENSSL_CRYPTO%, %OPENSSL_SSL%
@@ -117,7 +114,6 @@ if exist output\%B_BUILD_TYPE% (
     del output\%COO_PROJECT%\%B_BUILD_TYPE%\quazip* > NUL
     copy "%OPENSSL_ROOT_DIR%\%OPENSSL_CRYPTO%" output\%COO_PROJECT%\%B_BUILD_TYPE%\ > NUL
     copy "%OPENSSL_ROOT_DIR%\%OPENSSL_SSL%" output\%COO_PROJECT%\%B_BUILD_TYPE%\ > NUL
-    copy "%B_BONJOUR%\%BONJOUR_FILE%" output\%COO_PROJECT%\%B_BUILD_TYPE%\ > NUL
 
     copy output\%B_BUILD_TYPE%\quazip* output\%DT_PROJECT%\%B_BUILD_TYPE%\ > NUL
 
@@ -157,7 +153,6 @@ set B_BUILD_TYPE=
 set B_QT_ROOT=
 set B_QT_VER=
 set B_QT_MSVC=
-set B_BONJOUR=
 set B_QT_FULLPATH=
 set savedir=
 set cmake_gen=
