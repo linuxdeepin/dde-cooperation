@@ -138,7 +138,6 @@ jobs:
           cmake_gen: ${{ matrix.cmake_gen }}
           COO_PROJECT: dde-cooperation
           DT_PROJECT: data-transfer
-          BONJOUR_SDK: ${{ github.workspace }}\source\3rdparty\ext\BonjourSDK
           VCPKG_INSTALLED: ${{ github.workspace }}\vcpkg\installed\${{ matrix.vcpkg_triplet }}
         run: |
           REM Use Visual Studio 2022 Enterprise (pre-installed on Windows 2022 runner)
@@ -195,11 +194,9 @@ jobs:
           if "%build_arch%"=="x86" (
               set OPENSSL_CRYPTO=libcrypto-3.dll
               set OPENSSL_SSL=libssl-3.dll
-              set BONJOUR_FILE=Bonjour.msi
           ) else (
               set OPENSSL_CRYPTO=libcrypto-3-x64.dll
               set OPENSSL_SSL=libssl-3-x64.dll
-              set BONJOUR_FILE=Bonjour64.msi
           )
 
           REM Create output directories if they don't exist
@@ -224,13 +221,6 @@ jobs:
               copy "%VCPKG_INSTALLED%\bin\%OPENSSL_SSL%" output\%COO_PROJECT%\%BUILD_TYPE%\
           ) else (
               echo WARNING: OpenSSL DLL not found in vcpkg: %VCPKG_INSTALLED%\bin\%OPENSSL_SSL%
-          )
-
-          REM Copy Bonjour SDK
-          if exist "%BONJOUR_SDK%\%BONJOUR_FILE%" (
-              copy "%BONJOUR_SDK%\%BONJOUR_FILE%" output\%COO_PROJECT%\%BUILD_TYPE%\
-          ) else (
-              echo WARNING: Bonjour file not found: %BONJOUR_SDK%\%BONJOUR_FILE%
           )
 
           REM Copy files for data-transfer

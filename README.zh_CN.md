@@ -10,9 +10,10 @@
 
 ## 依赖项
 - Qt 5.15+(Core, Gui, Network, Widgets)
-- Protocol Buffers 3.0+
-- ASIO网络库
-- QuaZIP压缩库
+- OpenSSL(TLS)
+- zlib
+- QuaZIP(已内置于 src/lib/data-transfer/quazip)
+- 自研兼容库(uasio、pb_lite、co、mDNS)已内置在源码树中
 
 ## 安装指南
 ### Linux系统
