@@ -21,7 +21,7 @@ if (WIN32)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${DEPLOY_OUTPUT_DIRECTORY})
 else()
     # set (CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-    # Disable the coroutine in coost.
+    # Disable the coroutine in the legacy co compatibility layer.
     add_definitions(-D DISABLE_GO)
 endif()
 

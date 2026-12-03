@@ -51,10 +51,10 @@ tags = ["architecture", "modules", "design"]
 - Progress tracking
 
 ### Network Communication
-- Uses ASIO for cross-platform networking
+- Uses the self-developed uasio event loop (asio-compatible API) for cross-platform networking
 - Custom protocol for device communication
 
 ## Dependencies
 - Qt ${QT_VERSION_MAJOR} (Core, Network, GUI)
-- ASIO network library
-- System logging libraries
+- uasio (bundled in src/infrastructure/uasio)
+- OpenSSL and system logging libraries

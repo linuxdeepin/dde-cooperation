@@ -10,9 +10,10 @@ A cross-platform data transfer and device cooperation solution developed by Deep
 
 ## Dependencies
 - Qt 5.15+ (Core, Gui, Network, Widgets)
-- Protocol Buffers 3.0+
-- ASIO network library
-- QuaZIP for archive operations
+- OpenSSL (TLS)
+- zlib
+- QuaZIP (bundled in src/lib/data-transfer/quazip)
+- Self-developed compatibility libraries (uasio, pb_lite, co, mDNS) are bundled in the source tree
 
 ## Installation
 ### Linux
