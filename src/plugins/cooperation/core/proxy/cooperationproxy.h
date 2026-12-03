@@ -62,7 +62,7 @@ private:
     CooperationTransDialog *cooperationDialog();
 
     void showTransResult(bool success, const QString &msg);
-    void updateProgress(int value, const QString &msg);
+    void updateProgress(int value, const QString &msg, const QString &filename = QString());
 
 private:
     FrontendService *frontendIpcSer { nullptr };
