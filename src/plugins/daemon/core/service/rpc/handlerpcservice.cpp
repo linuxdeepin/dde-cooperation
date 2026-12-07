@@ -216,8 +216,17 @@ void HandleRpcService::handlePairCred(co::Json &info, const QString &connPeer)
     }
     const QString cred(info.get("cred").as_c_str());
     if (cred.isEmpty()) {
-        // 对端拒绝配对时以空凭据回执；take 已完成，在途状态随之清理，发起方 UI 超时兜底
-        ELOG << "pairing rejected by peer " << connPeer.toStdString() << ", pending state cleared";
+        // 对端用户拒绝配对：清理在途状态，并下发连接失败，让发起方界面结束等待
+        DaemonConfig::instance()->clearPairCred(connPeer);
+        WLOG << "pairing with " << connPeer.toStdString() << " rejected by peer";
+        co::Json req = {
+            { "id", 0 },
+            { "result", 0 },
+            { "msg", "dde-cooperation" },
+            { "isself", true },
+        };
+        req.add_member("api", "Frontend.cbConnect");
+        SendIpcService::instance()->handleSendToClient("dde-cooperation", req.str().c_str());
         return;
     }
     DaemonConfig::instance()->setPairCred(connPeer, cred);
