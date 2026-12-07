@@ -201,6 +201,11 @@
         <source>Receiving files from &quot;%1&quot;</source>
         <translation>正在接收“%1”投送的文件</translation>
     </message>
+    <message>
+        <location filename="../../src/plugins/cooperation/core/proxy/cooperationproxy.cpp" line="385"/>
+        <source>&quot;%1&quot; (%2) requests to pair with this device. Accept?</source>
+        <translation>“%1”（%2）要求與本裝置配對，是否接受？</translation>
+    </message>
 </context>
 <context>
     <name>cooperation_core::CooperationSearchEdit</name>
@@ -850,6 +855,11 @@
         <location filename="../../src/plugins/cooperation/daemon/maincontroller/maincontroller.cpp" line="235"/>
         <source>File sent successfully</source>
         <translation>檔案投送成功</translation>
+    </message>
+    <message>
+        <location filename="../../src/plugins/cooperation/daemon/maincontroller/maincontroller.cpp" line="202"/>
+        <source>&quot;%1&quot; requests to pair with this device</source>
+        <translation>“%1”要求與本裝置配對</translation>
     </message>
 </context>
 </TS>
