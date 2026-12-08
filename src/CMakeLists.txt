@@ -1,5 +1,5 @@
 
-# it causes barrier build failed on MSVC, so only enable it for src
+# it causes the legacy barrier build to fail on MSVC, so only enable it for src
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 # some base common libraries
