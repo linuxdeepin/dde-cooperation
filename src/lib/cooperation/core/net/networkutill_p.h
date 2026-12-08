@@ -30,7 +30,7 @@ public:
     QString getConfirmTargetAddress() const;
 
     // Select the tunnel peer when no cooperation is active. A different peer
-    // already using the tunnel is never replaced, so an active barrier
+    // already using the tunnel is never replaced, so an active cooperation
     // session keeps working.
     bool ensureTunnelPeer(const QString &ip);
 

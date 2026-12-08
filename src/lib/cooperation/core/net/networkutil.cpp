@@ -50,7 +50,7 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
     });
     // Only loopback targets are exposed. The peer can never ask us to dial an
     // arbitrary host or port.
-    tunnelManager->registerService(QStringLiteral("barrier"), QStringLiteral("127.0.0.1"),
+    tunnelManager->registerService(QStringLiteral("cooperation"), QStringLiteral("127.0.0.1"),
                                    UNI_SHARE_SERVER_PORT);
     connect(sessionManager, &SessionManager::tunnelMessageReceived,
             tunnelManager, &TunnelManager::onTunnelMessage, Qt::QueuedConnection);
@@ -90,7 +90,7 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
             ApplyMessage req, res;
             req.from_json(json_value);
             res.flag = DO_DONE;
-            WLOG << "msg_cb: " << json_value;
+            DLOG << "msg_cb: " << json_value;
             // response my device info.
             res.nick = q->deviceInfoStr().toStdString();
             *res_msg = res.as_json().serialize();
@@ -153,15 +153,15 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
                                           Q_ARG(QString, info));
         }
             return true;
-        case APPLY_BARRIER_READY: {
-            DLOG << "Handling APPLY_BARRIER_READY message";
+        case APPLY_MESH_READY: {
+            DLOG << "Handling APPLY_MESH_READY message";
             ApplyMessage req, res;
             req.from_json(json_value);
             res.flag = DO_DONE;
             *res_msg = res.as_json().serialize();
 
             q->metaObject()->invokeMethod(ShareHelper::instance(),
-                                          "handleBarrierReady",
+                                          "handleMeshReady",
                                           Qt::QueuedConnection,
                                           Q_ARG(QString, QString::fromStdString(req.host)));
         }
@@ -963,16 +963,16 @@ void NetworkUtil::replyShareRequest(bool agree, const QString &selfprint, const 
     }
 }
 
-void NetworkUtil::sendBarrierReady(const QString &ip)
+void NetworkUtil::sendMeshReady(const QString &ip)
 {
-    DLOG << "Sending barrier ready to:" << ip.toStdString();
+    DLOG << "Sending cooperation ready to:" << ip.toStdString();
     ApplyMessage msg;
     msg.flag = DO_DONE;
     msg.host = CooperationUtil::localIPAddress().toStdString();
     msg.port = UNI_SHARE_SERVER_PORT;
     msg.tunnel = true;
     QString jsonMsg = msg.as_json().serialize().c_str();
-    d->sessionManager->sendRpcRequest(ip, APPLY_BARRIER_READY, jsonMsg);
+    d->sessionManager->sendRpcRequest(ip, APPLY_MESH_READY, jsonMsg);
 }
 
 void NetworkUtil::setTunnelPeer(const QString &ip)
@@ -1062,7 +1062,7 @@ void NetworkUtil::doSendFiles(const QStringList &fileList, const QString &target
         DLOG << "Confirm target address matches, sending files via session manager";
         int ranport = deepin_cross::CommonUitls::getAvailablePort();
         // Use the reverse tunnel only when the receiver accepted it, and only
-        // for the peer that currently owns the tunnel (an active barrier
+        // for the peer that currently owns the tunnel (an active cooperation
         // session with another device stays untouched).
         const bool useTunnel = d->peerTransTunnel.load() && d->ensureTunnelPeer(targetIp);
         d->sessionManager->sendFiles(d->confirmTargetAddress, ranport, fileList, useTunnel);

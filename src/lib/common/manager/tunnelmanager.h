@@ -50,7 +50,7 @@ public:
     // B side: listen on 127.0.0.1 and forward every accepted connection to the
     // peer's service. Returns the bound port, or 0 on failure.
     // One forward per service, several services can be active at the same
-    // time (barrier plus concurrent file transfers).
+    // time (cooperation plus concurrent file transfers).
     quint16 startLocalForward(const QString &serviceId);
     void stopLocalForward(const QString &serviceId);
     void stopLocalForward();

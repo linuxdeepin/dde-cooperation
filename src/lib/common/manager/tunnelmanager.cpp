@@ -200,7 +200,7 @@ quint32 TunnelManager::nextStreamId()
 {
     // Stream ids are chosen by the initiating side but live in a namespace
     // shared by both peers. A counter starting at 1 on each side collides as
-    // soon as both initiate a stream (barrier plus a reverse file transfer),
+    // soon as both initiate a stream (cooperation plus a reverse file transfer),
     // so pick a random id and skip ids already known locally.
     for (;;) {
         const quint32 id = QRandomGenerator::global()->generate();
@@ -278,7 +278,7 @@ void TunnelManager::setupSocket(Stream *stream)
             return;
 
         if (!stream->ready && stream->dialer) {
-            // The barrier server may still be starting up. Retry while the
+            // The cooperation server may still be starting up. Retry while the
             // overall connect timeout is running instead of failing at once.
             if (stream->dialAttempts < kDialAttempts) {
                 stream->dialAttempts++;

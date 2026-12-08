@@ -30,7 +30,7 @@ public Q_SLOTS:
 
     //client
     void handleConnectResult(int result, const QString &clientprint = "");
-    void handleBarrierReady(const QString &ip);
+    void handleMeshReady(const QString &ip);
     void handleDisConnectResult(const QString &devName);
     void handleCancelCooperApply();
     void handleNetworkDismiss(const QString &msg);

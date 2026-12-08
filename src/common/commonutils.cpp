@@ -183,35 +183,30 @@ void CommonUitls::shutdownLog()
 
 QString CommonUitls::elidedText(const QString &text, Qt::TextElideMode mode, int maxLength)
 {
-    qInfo() << "elidedText text:" << text << "mode:" << mode << "maxLength:" << maxLength;
-    if (text.length() <= maxLength) {
-        qInfo() << "text length <= maxLength";
+    qDebug() << "elidedText text:" << text << "mode:" << mode << "maxLength:" << maxLength;
+    if (text.length() <= maxLength)
         return text;
-    }
 
     QString tmpText(text);
     switch (mode) {
     case Qt::ElideLeft:
-        qInfo() << "ElideLeft";
         tmpText = tmpText.right(maxLength);
         tmpText.insert(0, "...");
         break;
     case Qt::ElideMiddle: {
-        qInfo() << "ElideMiddle";
         int charsToRemove = tmpText.length() - maxLength + 3;   // 3 represents the length of "..."
         int startRemoveIndex = (tmpText.length() - charsToRemove) / 2;
         tmpText.remove(startRemoveIndex, charsToRemove);
         tmpText.insert(startRemoveIndex, "...");
     } break;
     case Qt::ElideRight:
-        qInfo() << "ElideRight";
         tmpText = tmpText.left(maxLength) + "...";
         break;
     default:
         break;
     }
 
-    qInfo() << "elidedText result:" << tmpText;
+    qDebug() << "elidedText result:" << tmpText;
     return tmpText;
 }
 

@@ -48,7 +48,7 @@ public:
     void cancelApply(const QString &type, const QString &targetIp);
 
     // reverse tunnel
-    void sendBarrierReady(const QString &ip);
+    void sendMeshReady(const QString &ip);
     void setTunnelPeer(const QString &ip);
     quint16 startTunnelForward(const QString &serviceId);
     void stopTunnels();

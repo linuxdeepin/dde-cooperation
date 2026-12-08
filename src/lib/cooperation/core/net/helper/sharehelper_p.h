@@ -30,10 +30,10 @@ public:
     void notifyMessage(const QString &body, const QStringList &actions, int expireTimeout);
     void reportConnectionData();
 
-    // barrier client startup: direct first, tunnel fallback
-    void startClientBarrier();
-    void probeBarrierServer(const QString &ip, int attemptsLeft);
-    void startTunnelBarrier(const QString &ip);
+    // cooperation client startup: direct first, tunnel fallback
+    void startMeshClient();
+    void probeMeshServer(const QString &ip, int attemptsLeft);
+    void startMeshTunnel(const QString &ip);
 
 public Q_SLOTS:
     void onActionTriggered(const QString &action);
@@ -51,11 +51,11 @@ public:
     bool isTimeout { false };
 
     QTimer confirmTimer;
-    QTimer barrierReadyTimer;
+    QTimer meshReadyTimer;
 
     // 对端是否支持反向隧道（来自 APPLY_SHARE 的第四个字段）
     bool peerSupportsTunnel { false };
-    // 当前 barrier 隧道使用的本地端口，0 表示直连
+    // 当前协同隧道使用的本地端口，0 表示直连
     quint16 tunnelPort { 0 };
     bool useTunnel { false };
 

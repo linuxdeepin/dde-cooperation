@@ -87,18 +87,18 @@ void ShareHelperPrivate::initConnect()
     confirmTimer.setSingleShot(true);
     connect(&confirmTimer, &QTimer::timeout, q, &ShareHelper::onVerifyTimeout);
 
-    // The peer normally announces BARRIER_READY right after its server starts.
+    // The peer normally announces MESH_READY right after its server starts.
     // If it is an older build, fall back to the direct connection.
-    barrierReadyTimer.setInterval(8 * 1000);
-    barrierReadyTimer.setSingleShot(true);
-    connect(&barrierReadyTimer, &QTimer::timeout, this, [this] {
+    meshReadyTimer.setInterval(8 * 1000);
+    meshReadyTimer.setSingleShot(true);
+    connect(&meshReadyTimer, &QTimer::timeout, this, [this] {
         if (!isRecvMode || !targetDeviceInfo
             || targetDeviceInfo->connectStatus() != DeviceInfo::Connected)
             return;
-        WLOG << "BARRIER_READY timeout, fallback to direct barrier connection";
+        WLOG << "cooperation ready timeout, falling back to a direct connection";
         tunnelPort = 0;
         useTunnel = false;
-        startClientBarrier();
+        startMeshClient();
     });
 
     connect(taskDialog(), &CooperationTaskDialog::retryConnected, q, [this] { q->connectToDevice(targetDeviceInfo); });
@@ -115,7 +115,7 @@ void ShareHelperPrivate::cancelShareApply()
 {
     DLOG << "Canceling share application";
     taskDialog()->hide();
-    barrierReadyTimer.stop();
+    meshReadyTimer.stop();
     NetworkUtil::instance()->stopTunnels();
     NetworkUtil::instance()->setTunnelPeer(QString());
     tunnelPort = 0;
@@ -141,7 +141,7 @@ void ShareHelperPrivate::notifyMessage(const QString &body, const QStringList &a
 void ShareHelperPrivate::stopCooperation()
 {
     DLOG << "Stopping cooperation";
-    barrierReadyTimer.stop();
+    meshReadyTimer.stop();
     NetworkUtil::instance()->stopTunnels();
     NetworkUtil::instance()->setTunnelPeer(QString());
     tunnelPort = 0;
@@ -216,20 +216,21 @@ void ShareHelperPrivate::onActionTriggered(const QString &action)
         NetworkUtil::instance()->replyShareRequest(false, selfFingerPrint, senderDeviceIp);
     } else if (action == NotifyAcceptAction) {
         DLOG << "Action is NotifyAcceptAction";
+        if (recvServerPrint.isEmpty()) {
+            ELOG << "refusing collaboration without the server fingerprint";
+            NetworkUtil::instance()->replyShareRequest(false, selfFingerPrint, senderDeviceIp);
+            return;
+        }
         NetworkUtil::instance()->replyShareRequest(true, selfFingerPrint, senderDeviceIp, true);
 
         auto client = ShareCooperationServiceManager::instance()->client();
-        // remove "--disable-crypto" if receive server has fingerprint.
-        bool enable = !recvServerPrint.isEmpty();
-        client->setEnableCrypto(enable);
-        if (enable) {
-            DLOG << "Crypto enabled, writing trust print";
-            // write server's fingerprint into trust server file.
-            SslCertConf::ins()->writeTrustPrint(true, recvServerPrint.toStdString());
-        }
+        // Encrypted transport is mandatory; never fall back to plaintext.
+        client->setEnableCrypto(true);
+        DLOG << "Writing server trust print";
+        SslCertConf::ins()->writeTrustPrint(true, recvServerPrint.toStdString());
         client->setClientTargetIp(senderDeviceIp);
 
-        // This is the receive side: allow the peer to open the barrier tunnel.
+        // This is the receive side: allow the peer to open the cooperation tunnel.
         NetworkUtil::instance()->setTunnelPeer(senderDeviceIp);
         tunnelPort = 0;
         useTunnel = false;
@@ -264,12 +265,12 @@ void ShareHelperPrivate::onActionTriggered(const QString &action)
         if (!on) {
             q->switchPeripheralShared(false);
         } else if (peerSupportsTunnel) {
-            // Wait for the peer's barriers server. The fallback timer keeps
-            // compatibility with older peers that never send BARRIER_READY.
-            DLOG << "Waiting for peer barrier server ready";
-            barrierReadyTimer.start();
+            // Wait for the peer's cooperation server. The fallback timer keeps
+            // compatibility with older peers that never send MESH_READY.
+            DLOG << "Waiting for the peer cooperation server";
+            meshReadyTimer.start();
         } else {
-            DLOG << "Peer does not support tunnel, starting direct barrier client";
+            DLOG << "Peer does not support the tunnel, starting the direct cooperation client";
             q->switchPeripheralShared(true);
         }
     } else {
@@ -283,8 +284,8 @@ ShareHelper::ShareHelper(QObject *parent)
       d(new ShareHelperPrivate(this))
 {
     DLOG << "ShareHelper constructor";
-    // the certificate profile will set to barrier using.
-    std::string profile = ShareCooperationServiceManager::instance()->barrierProfile().toStdString();
+    // the certificate profile will be set to the cooperation one.
+    std::string profile = ShareCooperationServiceManager::instance()->meshProfile().toStdString();
     SslCertConf::ins()->generateCertificate(profile);
     d->selfFingerPrint = QString::fromStdString(SslCertConf::ins()->getFingerPrint());
 }
@@ -365,7 +366,7 @@ void ShareHelper::disconnectToDevice(const DeviceInfoPointer info)
 {
     NetworkUtil::instance()->sendDisconnectShareEvents(info->ipAddress());
 
-    d->barrierReadyTimer.stop();
+    d->meshReadyTimer.stop();
     NetworkUtil::instance()->stopTunnels();
     NetworkUtil::instance()->setTunnelPeer(QString());
     d->tunnelPort = 0;
@@ -427,8 +428,8 @@ void ShareHelper::notifyConnectRequest(const QString &info)
     DLOG << "Received connection request:" << info.toStdString();
 
     bool isCooperating = NetworkUtil::instance()->isCurrentlyCooperating();
-    // After accepting, the barrier client may still be waiting for the peer's
-    // BARRIER_READY/probe (no barrier process yet), so isCurrentlyCooperating()
+    // After accepting, the cooperation client may still be waiting for the peer's
+    // MESH_READY/probe (no cooperation process yet), so isCurrentlyCooperating()
     // alone does not cover the whole accepted session.
     const bool receivingSessionActive = d->isRecvMode && d->targetDeviceInfo
             && d->targetDeviceInfo->connectStatus() == DeviceInfo::Connected;
@@ -457,7 +458,7 @@ void ShareHelper::notifyConnectRequest(const QString &info)
     d->peerSupportsTunnel = false;
     d->tunnelPort = 0;
     d->useTunnel = false;
-    d->barrierReadyTimer.stop();
+    d->meshReadyTimer.stop();
     // A stale tunnel from an abnormally ended session must not be reused.
     NetworkUtil::instance()->stopTunnels();
     NetworkUtil::instance()->setTunnelPeer(QString());
@@ -482,6 +483,16 @@ void ShareHelper::notifyConnectRequest(const QString &info)
 
     if (infoList.size() >= 3) {
         d->recvServerPrint = infoList[2];
+    }
+
+    if (d->recvServerPrint.isEmpty()) {
+        ELOG << "rejecting collaboration request without a server fingerprint";
+        NetworkUtil::instance()->replyShareRequest(false, d->selfFingerPrint, d->senderDeviceIp);
+        d->senderDeviceIp.clear();
+        d->targetDevName.clear();
+        d->recvServerPrint.clear();
+        d->isRecvMode = false;
+        return;
     }
 
     if (infoList.size() >= 4) {
@@ -525,22 +536,27 @@ void ShareHelper::handleConnectResult(int result, const QString &clientprint)
         DLOG << "Connection result: SHARE_CONNECT_COMFIRM";
         auto server = ShareCooperationServiceManager::instance()->server();
 
-        bool crypto = !clientprint.isEmpty();
-        DLOG << "Crypto enabled:" << crypto;
-        // remove "--disable-crypto" if receive client has fingerprint.
-        server->setEnableCrypto(crypto);
-        if (crypto) {
-            DLOG << "Crypto enabled, writing trust print";
-            // write its fingerprint into trust client file.
-            SslCertConf::ins()->writeTrustPrint(false, clientprint.toStdString());
+        if (clientprint.isEmpty()) {
+            ELOG << "refusing collaboration without the client fingerprint";
+            static QString title(tr("Unable to collaborate"));
+            static QString msg(tr("The peer did not provide a security fingerprint"));
+            d->taskDialog()->switchFailPage(title, msg, false);
+            d->taskDialog()->show();
+            d->targetDeviceInfo.reset();
+            return;
         }
 
+        // Encrypted transport is mandatory; never fall back to plaintext.
+        server->setEnableCrypto(true);
+        DLOG << "Writing client trust print";
+        SslCertConf::ins()->writeTrustPrint(false, clientprint.toStdString());
+
         //启动 ShareCooperationServic
-        DLOG << "Starting barrier server";
-        auto started = server->restartBarrier();
+        DLOG << "Starting cooperation server";
+        auto started = server->restartMesh();
         if (!started) {
-            WLOG << "Failed to start barrier server!";
-            DLOG << "Failed to start barrier server";
+            WLOG << "Failed to start the cooperation server!";
+            DLOG << "Failed to start the cooperation server";
             static QString title(tr("Unable to collaborate"));
             static QString msg(tr("Failed to run process!"));
             d->taskDialog()->switchFailPage(title, msg, false);
@@ -549,21 +565,13 @@ void ShareHelper::handleConnectResult(int result, const QString &clientprint)
             return;
         }
 
-        // Tell the peer that the barrier server is up. It will probe the port
+        // Tell the peer that the cooperation server is up. It will probe the port
         // first and only fall back to the reverse tunnel when it is blocked.
         NetworkUtil::instance()->setTunnelPeer(d->targetDeviceInfo->ipAddress());
-        const QString barrierTarget = d->targetDeviceInfo->ipAddress();
-        QTimer::singleShot(200, this, [barrierTarget] {
-            NetworkUtil::instance()->sendBarrierReady(barrierTarget);
+        const QString meshTarget = d->targetDeviceInfo->ipAddress();
+        QTimer::singleShot(200, this, [meshTarget] {
+            NetworkUtil::instance()->sendMeshReady(meshTarget);
         });
-#ifdef ENABLE_COMPAT
-        // the server has started, notify remote client connect
-        if (!crypto) {
-            DLOG << "Crypto disabled, sending compat start share";
-            // only for old protocol which disabled crypto
-            NetworkUtil::instance()->compatSendStartShare(d->targetDeviceInfo->ipAddress());
-        }
-#endif
 
         // 上报埋点数据
         DLOG << "Reporting connection data";
@@ -609,31 +617,40 @@ void ShareHelper::handleConnectResult(int result, const QString &clientprint)
     }
 }
 
-void ShareHelper::handleBarrierReady(const QString &ip)
+void ShareHelper::handleMeshReady(const QString &ip)
 {
-    DLOG << "Barrier server ready from:" << ip.toStdString();
-    if (!d->isRecvMode || !d->targetDeviceInfo)
+    DLOG << "Cooperation server ready from:" << ip.toStdString();
+    if (!d->isRecvMode || !d->targetDeviceInfo) {
+        WLOG << "ignore cooperation ready from" << ip.toStdString()
+             << ": receive session is not active";
         return;
-    if (d->targetDeviceInfo->connectStatus() != DeviceInfo::Connected)
+    }
+    if (d->targetDeviceInfo->connectStatus() != DeviceInfo::Connected) {
+        WLOG << "ignore cooperation ready from" << ip.toStdString()
+             << ": target device is not connected";
         return;
-    if (!d->senderDeviceIp.isEmpty() && d->senderDeviceIp != ip)
+    }
+    if (!d->senderDeviceIp.isEmpty() && d->senderDeviceIp != ip) {
+        WLOG << "ignore cooperation ready from" << ip.toStdString() << ": expected"
+             << d->senderDeviceIp.toStdString();
         return;
+    }
 
-    d->barrierReadyTimer.stop();
+    d->meshReadyTimer.stop();
     d->senderDeviceIp = ip;
     NetworkUtil::instance()->setTunnelPeer(ip);
 
     auto on = CooperationUtil::deviceInfo().value(AppSettings::PeripheralShareKey).toBool();
     if (!on) {
-        DLOG << "Peripheral sharing is disabled, ignore barrier ready";
+        WLOG << "peripheral sharing is disabled, ignore cooperation ready";
         return;
     }
 
-    // A delayed BARRIER_READY must not restart a barrier client that the 8s
+    // A delayed MESH_READY must not restart a cooperation client that the 8s
     // fallback already started (direct) or that is already tunnelled.
     auto client = ShareCooperationServiceManager::instance()->client();
     if (client && client->isRunning()) {
-        DLOG << "Barrier client is already running, ignore barrier ready";
+        WLOG << "cooperation client is already running, ignore cooperation ready";
         return;
     }
 
@@ -641,50 +658,58 @@ void ShareHelper::handleBarrierReady(const QString &ip)
     // to verify the direct path.
     if (qEnvironmentVariableIsSet("DDE_COOPERATION_FORCE_TUNNEL")) {
         DLOG << "Force tunnel mode";
-        d->startTunnelBarrier(ip);
+        d->startMeshTunnel(ip);
         return;
     }
     if (qEnvironmentVariableIsSet("DDE_COOPERATION_DISABLE_TUNNEL")) {
         DLOG << "Tunnel disabled, using direct mode";
         d->tunnelPort = 0;
         d->useTunnel = false;
-        d->startClientBarrier();
+        d->startMeshClient();
         return;
     }
 
-    // Give the peer a short window to bind its barrier port. The probe is
+    // Give the peer a short window to bind its cooperation port. The probe is
     // repeated so a slow server start does not force an unnecessary tunnel.
-    d->probeBarrierServer(ip, 3);
+    d->probeMeshServer(ip, 3);
 }
 
-void ShareHelperPrivate::startClientBarrier()
+void ShareHelperPrivate::startMeshClient()
 {
-    if (!isRecvMode)
+    if (!isRecvMode) {
+        WLOG << "cannot start cooperation client: receive session is not active";
         return;
+    }
 
     auto on = CooperationUtil::deviceInfo().value(AppSettings::PeripheralShareKey).toBool();
     if (!on) {
-        DLOG << "Peripheral sharing is disabled, skip starting barrier client";
+        WLOG << "peripheral sharing is disabled, skip starting cooperation client";
         return;
     }
 
     auto client = ShareCooperationServiceManager::instance()->client();
-    if (client.isNull())
+    if (client.isNull()) {
+        WLOG << "cannot start cooperation client: service is unavailable";
         return;
+    }
 
     if (tunnelPort > 0) {
         client->setClientTarget(QStringLiteral("127.0.0.1"), tunnelPort);
     } else {
-        if (senderDeviceIp.isEmpty())
+        if (senderDeviceIp.isEmpty()) {
+            WLOG << "cannot start cooperation client: server address is empty";
             return;
+        }
         client->setClientTargetIp(senderDeviceIp);
     }
 
-    DLOG << "Starting barrier client, tunnel port:" << tunnelPort;
-    client->startBarrier();
+    WLOG << "starting cooperation client, target" << (tunnelPort > 0 ? "127.0.0.1"
+                                                                : senderDeviceIp.toStdString())
+         << "port" << (tunnelPort > 0 ? tunnelPort : UNI_SHARE_SERVER_PORT);
+    client->startMesh();
 }
 
-void ShareHelperPrivate::probeBarrierServer(const QString &ip, int attemptsLeft)
+void ShareHelperPrivate::probeMeshServer(const QString &ip, int attemptsLeft)
 {
     auto *socket = new QTcpSocket(this);
     auto finished = std::make_shared<bool>(false);
@@ -700,29 +725,31 @@ void ShareHelperPrivate::probeBarrierServer(const QString &ip, int attemptsLeft)
     connect(socket, &QTcpSocket::connected, this, [this, finish] {
         if (!finish())
             return;
-        DLOG << "Barrier server is directly reachable";
+        WLOG << "cooperation server is directly reachable";
         tunnelPort = 0;
         useTunnel = false;
-        startClientBarrier();
+        startMeshClient();
     });
 
     // Error handling function
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 15, 0))
     connect(socket, &QTcpSocket::errorOccurred, this,
-            [this, ip, attemptsLeft, finish](QAbstractSocket::SocketError error) {
+            [this, ip, attemptsLeft, socket, finish](QAbstractSocket::SocketError error) {
 #else
     connect(socket, QOverload<QAbstractSocket::SocketError>::of(&QAbstractSocket::error), this,
-            [this, ip, attemptsLeft, finish](QAbstractSocket::SocketError error) {
+            [this, ip, attemptsLeft, socket, finish](QAbstractSocket::SocketError error) {
 #endif
         Q_UNUSED(error)
         if (!finish())
             return;
+        WLOG << "cooperation probe failed for" << ip.toStdString() << "attempts left"
+             << attemptsLeft << ":" << socket->errorString().toStdString();
         if (attemptsLeft > 1) {
             QTimer::singleShot(300, this, [this, ip, attemptsLeft] {
-                probeBarrierServer(ip, attemptsLeft - 1);
+                probeMeshServer(ip, attemptsLeft - 1);
             });
         } else {
-            startTunnelBarrier(ip);
+            startMeshTunnel(ip);
         }
     });
 
@@ -730,20 +757,22 @@ void ShareHelperPrivate::probeBarrierServer(const QString &ip, int attemptsLeft)
         if (!finish())
             return;
         socket->abort();
+        WLOG << "cooperation probe timed out for" << ip.toStdString() << "attempts left"
+             << attemptsLeft;
         if (attemptsLeft > 1) {
             QTimer::singleShot(300, this, [this, ip, attemptsLeft] {
-                probeBarrierServer(ip, attemptsLeft - 1);
+                probeMeshServer(ip, attemptsLeft - 1);
             });
         } else {
-            startTunnelBarrier(ip);
+            startMeshTunnel(ip);
         }
     });
 
-    DLOG << "Probing barrier server:" << ip.toStdString() << "attempts left:" << attemptsLeft;
+    DLOG << "Probing cooperation server:" << ip.toStdString() << "attempts left:" << attemptsLeft;
     socket->connectToHost(ip, UNI_SHARE_SERVER_PORT);
 }
 
-void ShareHelperPrivate::startTunnelBarrier(const QString &ip)
+void ShareHelperPrivate::startMeshTunnel(const QString &ip)
 {
     if (!isRecvMode || !targetDeviceInfo
         || targetDeviceInfo->connectStatus() != DeviceInfo::Connected) {
@@ -759,20 +788,20 @@ void ShareHelperPrivate::startTunnelBarrier(const QString &ip)
     }
 
     NetworkUtil::instance()->setTunnelPeer(ip);
-    const quint16 port = NetworkUtil::instance()->startTunnelForward(QStringLiteral("barrier"));
+    const quint16 port = NetworkUtil::instance()->startTunnelForward(QStringLiteral("cooperation"));
     if (port == 0) {
-        WLOG << "Failed to start barrier tunnel";
+        WLOG << "Failed to start the cooperation tunnel";
         tunnelPort = 0;
         useTunnel = false;
         notifyMessage(tr("Unable to establish a connection to the remote device"), {}, 5 * 1000);
-        startClientBarrier();
+        startMeshClient();
         return;
     }
 
     tunnelPort = port;
     useTunnel = true;
-    DLOG << "Barrier tunnel is ready on 127.0.0.1:" << port;
-    startClientBarrier();
+    DLOG << "Cooperation tunnel is ready on 127.0.0.1:" << port;
+    startMeshClient();
 }
 
 void ShareHelper::handleDisConnectResult(const QString &devName)
@@ -784,7 +813,7 @@ void ShareHelper::handleDisConnectResult(const QString &devName)
     }
 
     DLOG << "Stopping cooperation service";
-    d->barrierReadyTimer.stop();
+    d->meshReadyTimer.stop();
     NetworkUtil::instance()->stopTunnels();
     NetworkUtil::instance()->setTunnelPeer(QString());
     d->tunnelPort = 0;
@@ -886,7 +915,7 @@ void ShareHelper::onShareExcepted(int type, const QString &remote)
     switch (type) {
     case EX_NETWORK_PINGOUT: {
         DLOG << "Exception type: EX_NETWORK_PINGOUT";
-        d->barrierReadyTimer.stop();
+        d->meshReadyTimer.stop();
         NetworkUtil::instance()->stopTunnels();
         NetworkUtil::instance()->setTunnelPeer(QString());
         d->tunnelPort = 0;
@@ -936,24 +965,24 @@ bool ShareHelper::switchPeripheralShared(bool on)
 
     if (on) {
         if (!d->isRecvMode) {
-            DLOG << "Not the receive side, skip starting barrier client";
+            DLOG << "Not the receive side, skip starting cooperation client";
             return false;
         }
 
         // Re-enable the tunnel if the user toggled peripheral sharing off and
         // on while the direct path is known to be blocked.
         if (d->tunnelPort == 0 && d->useTunnel && !d->senderDeviceIp.isEmpty()) {
-            d->startTunnelBarrier(d->senderDeviceIp);
+            d->startMeshTunnel(d->senderDeviceIp);
             return true;
         }
 
-        d->startClientBarrier();
+        d->startMeshClient();
         return true;
     }
 
-    DLOG << "Stopping barrier";
-    d->barrierReadyTimer.stop();
-    client->stopBarrier();
+    DLOG << "Stopping cooperation";
+    d->meshReadyTimer.stop();
+    client->stopMesh();
     NetworkUtil::instance()->stopTunnels();
     d->tunnelPort = 0;
     return true;
