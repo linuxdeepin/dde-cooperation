@@ -13,6 +13,7 @@
 #include <openssl/x509.h>
 #include <openssl/bio.h>
 #include <cstring>
+#include <cstdio>
 #include <atomic>
 #include <deque>
 #include <functional>
@@ -390,6 +391,14 @@ public:
         return waiters;
     }
     
+    // Serializes every SSL_* call with its BIO drain. The barrier sessions use
+    // one stream from several threads (a reader plus input/clipboard/keepalive
+    // writers) and an SSL object is not safe for concurrent use: an SSL_read
+    // that needs to write (TLS 1.3 post-handshake messages) can interleave TLS
+    // records with an SSL_write and corrupt the stream on both ends. Blocking
+    // socket waits happen outside this lock.
+    std::mutex ssl_mutex;
+
 private:
     // 将OpenSSL错误码转换为SSL错误
     error_code convert_ssl_error(int ssl_error) const {
@@ -430,6 +439,10 @@ private:
             }
         } else {
             // 有特定OpenSSL错误
+            char text[256] = {};
+            ERR_error_string_n(err, text, sizeof(text));
+            std::fprintf(stderr, "[uasio] ssl error: %s (ssl_error=%d)\n", text,
+                         ssl_error);
             return uasio::make_error_code(uasio::error::unspecified_ssl_error);
         }
     }
@@ -709,23 +722,26 @@ inline void stream<Stream>::shutdown(error_code& ec) {
     }
     
     for (;;) {
-        ec.clear();
-        impl_->shutdown(ec);
+        {
+            std::lock_guard<std::mutex> lock(impl_->ssl_mutex);
+            ec.clear();
+            impl_->shutdown(ec);
 
-        error_code flush_ec = flush_encrypted_sync();
-        if (flush_ec) {
-            ec = flush_ec;
-            return;
+            error_code flush_ec = flush_encrypted_sync();
+            if (flush_ec) {
+                ec = flush_ec;
+                return;
+            }
+
+            if (!ec)
+                return;
+
+            if (!wants_io(ec))
+                return;
+
+            if (ec == uasio::make_error_code(uasio::error::would_block))
+                continue;
         }
-
-        if (!ec)
-            return;
-
-        if (!wants_io(ec))
-            return;
-
-        if (ec == uasio::make_error_code(uasio::error::would_block))
-            continue;
 
         char inbuf[encrypted_buffer_size];
         error_code read_ec;
@@ -739,6 +755,7 @@ inline void stream<Stream>::shutdown(error_code& ec) {
             return;
         }
 
+        std::lock_guard<std::mutex> lock(impl_->ssl_mutex);
         error_code bio_ec;
         impl_->write_encrypted_data(inbuf, bytes_received, bio_ec);
         if (bio_ec) {
@@ -822,23 +839,26 @@ inline std::size_t stream<Stream>::write_some(const void* data, std::size_t size
     }
     
     for (;;) {
-        ec.clear();
-        std::size_t bytes_written = impl_->write(data, size, ec);
+        {
+            std::lock_guard<std::mutex> lock(impl_->ssl_mutex);
+            ec.clear();
+            std::size_t bytes_written = impl_->write(data, size, ec);
 
-        error_code flush_ec = flush_encrypted_sync();
-        if (flush_ec) {
-            ec = flush_ec;
-            return 0;
+            error_code flush_ec = flush_encrypted_sync();
+            if (flush_ec) {
+                ec = flush_ec;
+                return 0;
+            }
+
+            if (!ec)
+                return bytes_written;
+
+            if (!wants_io(ec))
+                return 0;
+
+            if (ec == uasio::make_error_code(uasio::error::would_block))
+                continue;
         }
-
-        if (!ec)
-            return bytes_written;
-
-        if (!wants_io(ec))
-            return 0;
-
-        if (ec == uasio::make_error_code(uasio::error::would_block))
-            continue;
 
         char inbuf[encrypted_buffer_size];
         error_code read_ec;
@@ -852,6 +872,7 @@ inline std::size_t stream<Stream>::write_some(const void* data, std::size_t size
             return 0;
         }
 
+        std::lock_guard<std::mutex> lock(impl_->ssl_mutex);
         error_code bio_ec;
         impl_->write_encrypted_data(inbuf, bytes_received, bio_ec);
         if (bio_ec) {
@@ -946,23 +967,26 @@ inline std::size_t stream<Stream>::read_some(void* data, std::size_t max_size, e
     }
     
     for (;;) {
-        ec.clear();
-        std::size_t bytes_read = impl_->read(data, max_size, ec);
+        {
+            std::lock_guard<std::mutex> lock(impl_->ssl_mutex);
+            ec.clear();
+            std::size_t bytes_read = impl_->read(data, max_size, ec);
 
-        error_code flush_ec = flush_encrypted_sync();
-        if (flush_ec) {
-            ec = flush_ec;
-            return 0;
+            error_code flush_ec = flush_encrypted_sync();
+            if (flush_ec) {
+                ec = flush_ec;
+                return 0;
+            }
+
+            if (!ec)
+                return bytes_read;
+
+            if (!wants_io(ec))
+                return 0;
+
+            if (ec == uasio::make_error_code(uasio::error::would_block))
+                continue;
         }
-
-        if (!ec)
-            return bytes_read;
-
-        if (!wants_io(ec))
-            return 0;
-
-        if (ec == uasio::make_error_code(uasio::error::would_block))
-            continue;
 
         char inbuf[encrypted_buffer_size];
         error_code read_ec;
@@ -976,6 +1000,7 @@ inline std::size_t stream<Stream>::read_some(void* data, std::size_t max_size, e
             return 0;
         }
 
+        std::lock_guard<std::mutex> lock(impl_->ssl_mutex);
         error_code bio_ec;
         impl_->write_encrypted_data(inbuf, bytes_received, bio_ec);
         if (bio_ec) {

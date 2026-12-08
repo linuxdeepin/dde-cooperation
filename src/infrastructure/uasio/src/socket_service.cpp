@@ -34,6 +34,17 @@
 
 namespace uasio {
 
+namespace {
+
+// See socket.cpp: never let a disconnected peer raise SIGPIPE.
+#ifdef MSG_NOSIGNAL
+constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+constexpr int kSendFlags = 0;
+#endif
+
+} // namespace
+
 #if !defined(UASIO_HAS_EPOLL_REACTOR)
 // Wait until the socket is ready for the requested event. Used to turn the
 // non-blocking file descriptors created by this service into asio-equivalent
@@ -295,7 +306,7 @@ void socket_service::async_connect(int socket_fd, const uasio::endpoint& endpoin
 
 std::size_t socket_service::send(int socket_fd, const void* data, std::size_t size, uasio::error_code&  ec)
 {
-    int result = ::send(socket_fd, reinterpret_cast<const char*>(data), size, 0);
+    int result = ::send(socket_fd, reinterpret_cast<const char*>(data), size, kSendFlags);
     if (result == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
@@ -823,8 +834,7 @@ std::size_t socket_service::send_to(int socket_fd, const void* data, std::size_t
     
     ssize_t bytes_sent = ::sendto(socket_fd, 
                                 static_cast<const char*>(data), 
-                                size, 
-                                0, 
+                                size, kSendFlags, 
                                 reinterpret_cast<struct sockaddr*>(&addr), 
                                 addrlen);
     

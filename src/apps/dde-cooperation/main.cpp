@@ -103,6 +103,8 @@ int main(int argc, char *argv[])
     // 安全退出
 #ifndef _WIN32
     signal(SIGQUIT, appExitHandler);
+    // A closed peer socket must not terminate the daemon.
+    signal(SIGPIPE, SIG_IGN);
 #endif
     signal(SIGINT, appExitHandler);
     signal(SIGTERM, appExitHandler);
