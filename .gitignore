@@ -32,3 +32,6 @@ modules/*
 !modules/CMakeLists.txt
 !modules/*.cmake
 !modules/sslconf
+
+# Session relay state
+.relay/
