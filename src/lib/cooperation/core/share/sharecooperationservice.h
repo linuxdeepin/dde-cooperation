@@ -6,17 +6,21 @@
 #define SHARECOOPERATIONSERVICE_H
 
 #include <QObject>
-#include <QProcess>
-#include <QSettings>
-#include <QTextStream>
+#include <QString>
 #include "discover/deviceinfo.h"
 
 #include <common/constant.h>
 
-typedef enum barrier_type_t {
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+
+typedef enum mesh_type_t {
     Server = 555,
     Client = 666
-} BarrierType;
+} MeshType;
 
 struct ShareServerConfig
 {
@@ -47,6 +51,34 @@ struct ShareServerConfig
 };
 
 class CooConfig;
+class QTextStream;
+
+namespace deskmesh {
+class IBackend;
+class IInputInjector;
+class IInputCapture;
+class IInputGrabber;
+class IClipboard;
+class IScreenLayout;
+} // namespace deskmesh
+
+namespace coop {
+namespace share {
+namespace mesh {
+class ClientSession;
+class ServerSession;
+struct ClientSessionOptions;
+struct ServerSessionOptions;
+struct ServerConfig;
+struct ScreenRect;
+struct TlsProfile;
+} // namespace mesh
+} // namespace share
+} // namespace coop
+
+// In-process Protocol 1.6 cooperation endpoint. It preserves the historical
+// public API (startMesh/stopMesh) but runs the sessions inside this process
+// instead of spawning the legacy barrier binaries.
 class ShareCooperationService : public QObject
 {
     Q_OBJECT
@@ -55,8 +87,8 @@ class ShareCooperationService : public QObject
 public:
     ~ShareCooperationService() override;
 
-    void setBarrierType(BarrierType type);
-    BarrierType barrierType() const;
+    void setMeshType(MeshType type);
+    MeshType meshType() const;
 
     void setServerConfig(const DeviceInfoPointer selfDevice, const DeviceInfoPointer targetDevice);
     bool setServerConfig(const ShareServerConfig &config);
@@ -65,52 +97,87 @@ public:
     void setClientTarget(const QString &ip, int port);
 
     void setEnableCrypto(bool enable);
-    void setBarrierProfile(const QString &dir);
+    void setMeshProfile(const QString &dir);
 
     bool isRunning();
-    void terminateAllBarriers();
+    bool isClientConnected() const;
+    bool isSessionConnected() const;
+    QString sessionError() const;
+    void terminateLegacyProcesses();
+
+    // Integration-test hooks. port == 0 asks the OS for an ephemeral port.
+    void setListenPort(int port);
+    int listenPort() const;
+    int serverPort() const;
 
 public slots:
-    bool restartBarrier();
-    bool startBarrier();
-    void stopBarrier();
-
-protected slots:
-    void barrierFinished(int exitCode, QProcess::ExitStatus);
-    void appendLogRaw(const QString &text, bool error);
-    void logOutput();
-    void logError();
+    bool restartMesh();
+    bool startMesh();
+    void stopMesh();
 
 private:
     explicit ShareCooperationService(QObject *parent = nullptr);
 
 protected:
     CooConfig &cooConfig() { return *_cooConfig; }
-    QProcess *barrierProcess() { return _pBarrier; }
-    void setBarrierProcess(QProcess *p) { _pBarrier = p; }
 
     QString configFilename();
     QString address();
-    QString appPath(const QString &name);
 
-    bool clientArgs(QStringList &args, QString &app);
-    bool serverArgs(QStringList &args, QString &app);
     bool checkParam(const ShareServerConfig &config);
     void setScreen(const ShareServerConfig &config, QTextStream *stream);
     void setScreenLink(const ShareServerConfig &config, QTextStream *stream);
     void setScreenOptions(const ShareServerConfig &config, QTextStream *stream);
+
 private:
+    struct InputPump;
+
+    bool startServer(std::string *error);
+    bool startClient(std::string *error);
+    void stopSessions();
+    void startInputForwarding(coop::share::mesh::ServerSession *session,
+                              const coop::share::mesh::ServerConfig &config,
+                              const std::string &localName,
+                              const coop::share::mesh::ScreenRect &localRect);
+    void stopInputForwarding();
+    void setSessionError(const QString &error);
+    void createBackend();
+    void destroyBackend();
+    void localScreenGeometry(int &x, int &y, int &width, int &height);
+
     CooConfig *_cooConfig { nullptr };
-    QProcess *_pBarrier { nullptr };
-    BarrierType _brrierType;
-    QString _barrierConfig;
+    MeshType _meshType { MeshType::Server };
+
+    // Serializes start/stop. State handlers only take _sessionMutex.
+    std::mutex _lifecycleMutex;
+    mutable std::mutex _sessionMutex;
+    std::unique_ptr<deskmesh::IBackend> _backend;
+    std::unique_ptr<deskmesh::IInputInjector> _injector;
+    std::unique_ptr<deskmesh::IInputCapture> _capture;
+    deskmesh::IInputGrabber *_grabber { nullptr };
+    std::unique_ptr<deskmesh::IClipboard> _clipboard;
+    std::unique_ptr<deskmesh::IScreenLayout> _screenLayout;
+
+    std::unique_ptr<coop::share::mesh::ClientSession> _clientSession;
+    std::unique_ptr<coop::share::mesh::ServerSession> _serverSession;
+    std::shared_ptr<InputPump> _inputPump;
+    std::mutex _pumpMutex;
+    std::thread _clientStartThread;
+
+    std::atomic<bool> _expectedRunning { false };
+    std::atomic<bool> _sessionRunning { false };
+    QString _lastError;
 
     // Runtime-only client target. The tunnel port is ephemeral and must not
     // be persisted into QSettings.
     QString _clientTargetIp;
     int _clientTargetPort { UNI_SHARE_SERVER_PORT };
 
-    bool _expectedRunning = false;
+    int _listenPort { -1 };
+    QString _serverConfigText;
+    std::shared_ptr<coop::share::mesh::ServerConfig> _serverConfig;
+    ShareServerConfig _shareServerConfig;
+    bool _hasServerConfig { false };
 };
 
 #endif   // SHARECOOPERATIONSERVICE_H

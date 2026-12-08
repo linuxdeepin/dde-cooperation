@@ -26,7 +26,7 @@ public:
     bool startServer(const QString &msg);
     bool stopServer();
 
-    QString barrierProfile();
+    QString meshProfile();
 
 signals:
     void startShareServer(const QString msg);

@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023-2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -15,11 +15,11 @@ ShareCooperationServiceManager::ShareCooperationServiceManager(QObject *parent)
 {
     DLOG << "ShareCooperationServiceManager constructor";
     _client.reset(new ShareCooperationService);
-    _client->setBarrierType(BarrierType::Client);
-    _client->setBarrierProfile(barrierProfile());
+    _client->setMeshType(MeshType::Client);
+    _client->setMeshProfile(meshProfile());
     _server.reset(new ShareCooperationService);
-    _server->setBarrierType(BarrierType::Server);
-    _server->setBarrierProfile(barrierProfile());
+    _server->setMeshType(MeshType::Server);
+    _server->setMeshProfile(meshProfile());
     connect(this, &ShareCooperationServiceManager::startShareServer, this, &ShareCooperationServiceManager::handleStartShareSever, Qt::QueuedConnection);
     connect(this, &ShareCooperationServiceManager::stopShareServer, this, &ShareCooperationServiceManager::handleStopShareSever, Qt::QueuedConnection);
     DLOG << "ShareCooperationServiceManager initialized";
@@ -52,8 +52,11 @@ QSharedPointer<ShareCooperationService> ShareCooperationServiceManager::server()
 
 void ShareCooperationServiceManager::stop()
 {
-    _client->stopBarrier();
+    _client->stopMesh();
     _client->setClientTargetIp(""); // reset client by serverIp
+    // Sessions live in this process now, so stop the server synchronously
+    // instead of relying on a queued slot that may never run during shutdown.
+    _server->stopMesh();
     emit stopShareServer();
     DLOG << "Stop signal emitted";
 }
@@ -80,7 +83,7 @@ void ShareCooperationServiceManager::handleStartShareSever(const QString msg)
     }
 
     DLOG << "Handling share server start with message:" << msg.toStdString();
-    bool ok = _server->restartBarrier();
+    bool ok = _server->restartMesh();
     emit startServerResult(ok, msg);
 }
 
@@ -92,12 +95,12 @@ void ShareCooperationServiceManager::handleStopShareSever()
     }
     
     DLOG << "Stopping share server";
-    _server->stopBarrier();
+    _server->stopMesh();
 }
 
-QString ShareCooperationServiceManager::barrierProfile()
+QString ShareCooperationServiceManager::meshProfile()
 {
     QString profileDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-    DLOG << "Barrier profile directory:" << profileDir.toStdString();
+    DLOG << "Cooperation profile directory:" << profileDir.toStdString();
     return profileDir;
 }

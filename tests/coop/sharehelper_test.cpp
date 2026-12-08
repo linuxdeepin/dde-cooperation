@@ -381,13 +381,15 @@ TEST_F(ShareHelperTest, NotifyConnectRequestValidSetsState)
     EXPECT_TRUE(helper->d->isRecvMode);
 }
 
-// notifyConnectRequest: 合法 info 但无指纹 → recvServerPrint 保持空
+// notifyConnectRequest: 无指纹 → 拒绝明文协作, 不进入接收模式
 TEST_F(ShareHelperTest, NotifyConnectRequestValidNoFingerprint)
 {
     ShareHelperStubScope s;
     helper->notifyConnectRequest("10.0.0.75,dev75");
-    EXPECT_EQ(helper->d->senderDeviceIp, "10.0.0.75");
+    EXPECT_TRUE(helper->d->senderDeviceIp.isEmpty());
+    EXPECT_TRUE(helper->d->targetDevName.isEmpty());
     EXPECT_TRUE(helper->d->recvServerPrint.isEmpty());
+    EXPECT_FALSE(helper->d->isRecvMode);
 }
 
 // notifyConnectRequest: 正在协同中 → busy 回复 (replyShareRequestBusy 已 stub)
@@ -402,16 +404,31 @@ TEST_F(ShareHelperTest, NotifyConnectRequestWhenCooperating)
     EXPECT_FALSE(helper->d->isRecvMode);
 }
 
-// ===== handleConnectResult: SHARE_CONNECT_COMFIRM → restartBarrier 失败 → 失败页 =====
+// ===== handleConnectResult: SHARE_CONNECT_COMFIRM 无指纹 → 失败页, 不启动 =====
 
 TEST_F(ShareHelperTest, HandleConnectResultComfirmBarrierFail)
 {
     ShareHelperStubScope s;
+    auto server = ShareCooperationServiceManager::instance()->server();
+    server->stopMesh();
     helper->d->targetDeviceInfo = makeConnectedDev("10.0.0.80", "dev80");
-    // 空 clientprint → crypto=false; restartBarrier 在测试环境返回 false
+    // 空 clientprint 必须 fail-closed, 不允许降级到明文。
     EXPECT_NO_FATAL_FAILURE(helper->handleConnectResult(SHARE_CONNECT_COMFIRM, ""));
-    // 失败路径: targetDeviceInfo 被重置
+    // 失败路径: targetDeviceInfo 被重置, 服务端未启动
     EXPECT_EQ(helper->d->targetDeviceInfo, nullptr);
+    EXPECT_FALSE(server->isRunning());
+}
+
+TEST_F(ShareHelperTest, NotifyAcceptWithoutFingerprintDoesNotStartClient)
+{
+    ShareHelperStubScope s;
+    auto client = ShareCooperationServiceManager::instance()->client();
+    client->stopMesh();
+    helper->d->senderDeviceIp = "10.0.0.77";
+    helper->d->recvServerPrint.clear();
+    helper->d->isReplied = false;
+    EXPECT_NO_FATAL_FAILURE(helper->d->onActionTriggered(QStringLiteral("accept")));
+    EXPECT_FALSE(client->isRunning());
 }
 
 // handleConnectResult: isTimeout=true → 早返回
@@ -446,15 +463,15 @@ TEST_F(ShareHelperTest, ButtonClickedDisconnectButtonNoCrash)
     EXPECT_NO_FATAL_FAILURE(ShareHelper::buttonClicked("disconnect-button", info));
 }
 
-// ===== switchPeripheralShared(false) → stopBarrier, 返回 true =====
+// ===== switchPeripheralShared(false) → stopMesh, 返回 true =====
 
 TEST_F(ShareHelperTest, SwitchPeripheralSharedFalseReturnsTrue)
 {
-    // client 非空 → on=false → stopBarrier() → 返回 true
+    // client 非空 → on=false → stopMesh() → 返回 true
     EXPECT_TRUE(helper->switchPeripheralShared(false));
 }
 
-// switchPeripheralShared(true) → startBarrier (在测试环境可能返回 false)
+// switchPeripheralShared(true) → startMesh (在测试环境可能返回 false)
 TEST_F(ShareHelperTest, SwitchPeripheralSharedTrueReturnsBool)
 {
     EXPECT_NO_FATAL_FAILURE({ bool v = helper->switchPeripheralShared(true); (void)v; });

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -10,13 +10,9 @@
 #include <QtNetwork>
 
 #if defined(Q_OS_WIN)
-const char CooConfig::m_BarriersName[] = "barriers.exe";
-const char CooConfig::m_BarriercName[] = "barrierc.exe";
-const char CooConfig::m_ConfigName[] = "barrier.sgc";
+const char CooConfig::m_ConfigName[] = "cooperation.sgc";
 #else
-const char CooConfig::m_BarriersName[] = "barriers";
-const char CooConfig::m_BarriercName[] = "barrierc";
-const char CooConfig::m_ConfigName[] = ".barrier.conf"; // default config name under profile()
+const char CooConfig::m_ConfigName[] = ".cooperation.conf"; // default config name under profile()
 #endif
 
 static const char *logLevelNames[] = {
@@ -75,16 +71,6 @@ const QString &CooConfig::networkInterface() const
 int CooConfig::logLevel() const
 {
     return m_LogLevel;
-}
-
-QString CooConfig::barrierProgramDir() const
-{
-    QString libexec = QString(EXECUTABLE_PROG_DIR);
-    if (libexec.isEmpty()) {
-        // barrier binaries should be in the same dir.
-        return QCoreApplication::applicationDirPath() + "/";
-    }
-    return libexec + "/";
 }
 
 QString CooConfig::logLevelText() const
@@ -158,18 +144,6 @@ void CooConfig::setLogLevel(int i)
 {
     DLOG << "Setting log level:" << i;
     m_LogLevel = i;
-}
-
-QString CooConfig::barriersName() const
-{
-    DLOG << "Getting barriers name:" << m_BarriersName;
-    return m_BarriersName;
-}
-
-QString CooConfig::barriercName() const
-{
-    DLOG << "Getting barrierc name:" << m_BarriercName;
-    return m_BarriercName;
 }
 
 QString CooConfig::configName() const

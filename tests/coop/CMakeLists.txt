@@ -80,7 +80,7 @@ add_executable(coop_tests ${COOP_SRC}
     ${CMAKE_CURRENT_SOURCE_DIR}/discover_safe_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/session_core/session_integration_test.cpp)
 target_compile_options(coop_tests PRIVATE -fno-access-control -fprofile-arcs -ftest-coverage)
-target_compile_definitions(coop_tests PRIVATE EXECUTABLE_PROG_DIR="${CMAKE_BINARY_DIR}" ENABLE_PHONE=1)
+target_compile_definitions(coop_tests PRIVATE ENABLE_PHONE=1)
 target_include_directories(coop_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src ${CD}
     ${CMAKE_SOURCE_DIR}/src/lib/common
@@ -93,7 +93,8 @@ target_link_libraries(coop_tests PRIVATE
     Qt6::Core Qt6::Widgets Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::DBus Qt6::Test
     Dtk6::Core Dtk6::Gui Dtk6::Widget
     mdns slotipc
-    logging sessionmanager sslconf basekit fmt proto httpweb session)
+    logging sessionmanager sslconf basekit fmt proto httpweb session
+    coop-mesh)
 if(QRENCODE_LIBRARY)
     target_link_libraries(coop_tests PRIVATE ${QRENCODE_LIBRARY})
 endif()
