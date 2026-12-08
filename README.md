@@ -7,6 +7,14 @@ A cross-platform data transfer and device cooperation solution developed by Deep
 - Secure transfer protocol with encryption support
 - Cross-platform compatibility (Linux, Windows, macOS)
 - Qt-based GUI with material design
+- In-process cross-device keyboard/mouse sharing and clipboard sync, compatible with Barrier Protocol 1.6 (Linux/Windows)
+
+See [Barrier replacement design and operation notes](docs/barrier-replacement.md) for
+the sharing architecture, security model and known limitations. Windows build and
+T10 verification steps are in
+[docs/barrier-replacement-windows.md](docs/barrier-replacement-windows.md); the
+two-machine acceptance matrix is in
+[docs/barrier-replacement-acceptance.md](docs/barrier-replacement-acceptance.md).
 
 ## Dependencies
 - Qt 5.15+ (Core, Gui, Network, Widgets)
