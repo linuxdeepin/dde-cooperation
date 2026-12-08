@@ -1,3 +1,9 @@
+dde-cooperation (1.2.12) unstable; urgency=medium
+
+  * i18n(cooperation): add pt_BR desktop entry translation
+
+ -- re2zero <yangwu@uniontech.com>  Tue, 08 Dec 2026 19:51:39 +0800
+
 dde-cooperation (1.2.11) unstable; urgency=medium
 
   * v1.2.11 release.
