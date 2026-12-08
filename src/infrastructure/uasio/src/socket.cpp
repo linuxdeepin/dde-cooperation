@@ -24,6 +24,19 @@
 
 namespace uasio {
 
+namespace {
+
+// A peer that has already disconnected must not terminate the process with
+// SIGPIPE; MSG_NOSIGNAL turns the write into EPIPE on Linux. _WIN32 has no
+// SIGPIPE, so the flag is simply absent there.
+#ifdef MSG_NOSIGNAL
+constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+constexpr int kSendFlags = 0;
+#endif
+
+} // namespace
+
 // Block the calling thread until the socket is ready. uasio opens all sockets
 // in non-blocking mode internally; synchronous operations emulate asio's
 // default blocking-socket behaviour with this helper.
@@ -540,13 +553,13 @@ std::size_t socket::send(const void* data, std::size_t size, error_code& ec)
         return 0;
     }
 
-    ssize_t bytes_sent = ::send(socket_fd_, data, size, 0);
+    ssize_t bytes_sent = ::send(socket_fd_, data, size, kSendFlags);
     while (bytes_sent == -1 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
         if (!wait_socket_ready(socket_fd_, POLLOUT)) {
             ec = std::make_error_code(std::errc::broken_pipe);
             return 0;
         }
-        bytes_sent = ::send(socket_fd_, data, size, 0);
+        bytes_sent = ::send(socket_fd_, data, size, kSendFlags);
     }
     if (bytes_sent == -1) {
         ec = std::make_error_code(std::errc::broken_pipe);
@@ -621,7 +634,7 @@ std::size_t socket::send_to(const void* data, std::size_t size,
         inet_pton(AF_INET6, endpoint.address().to_string().c_str(), &addr_in6->sin6_addr);
     }
 
-    ssize_t bytes_sent = ::sendto(socket_fd_, data, size, 0,
+    ssize_t bytes_sent = ::sendto(socket_fd_, data, size, kSendFlags,
                                 reinterpret_cast<sockaddr*>(&addr),
                                 endpoint.address().is_ipv4() ? sizeof(sockaddr_in) : sizeof(sockaddr_in6));
 
@@ -872,12 +885,26 @@ bool tcp_acceptor::accept(socket& socket, error_code& ec)
         ec = std::make_error_code(std::errc::not_connected);
         return false;
     }
-    
-    if (service_) {
-        return service_->accept(acceptor_fd_, socket, ec);
-    } else {
+
+    if (!service_) {
         ec = std::make_error_code(std::errc::not_connected);
         return false;
+    }
+
+    // Synchronous accept must emulate asio's blocking-socket behaviour even
+    // though uasio keeps the listening socket in non-blocking mode.
+    const auto inProgress = uasio::make_error_code(uasio::error::operation_in_progress);
+    const auto wouldBlock = uasio::make_error_code(uasio::error::would_block);
+    for (;;) {
+        ec.clear();
+        if (service_->accept(acceptor_fd_, socket, ec))
+            return true;
+        if (ec != inProgress && ec != wouldBlock)
+            return false;
+        if (!wait_socket_ready(acceptor_fd_, POLLIN)) {
+            ec = std::make_error_code(std::errc::connection_aborted);
+            return false;
+        }
     }
 }
 

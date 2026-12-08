@@ -32,6 +32,10 @@ void context::set_verify_mode(verify_mode v, error_code& ec) {
     impl_->set_verify_mode(v, ec);
 }
 
+void context::set_verify_callback(verify_callback_fn callback) {
+    impl_->set_verify_callback(callback);
+}
+
 void context::set_verify_depth(int depth, error_code& ec) {
     impl_->set_verify_depth(depth, ec);
 }

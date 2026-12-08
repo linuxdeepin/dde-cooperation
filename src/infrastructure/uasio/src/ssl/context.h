@@ -189,7 +189,17 @@ public:
     template <typename VerifyCallback>
     void set_verify_callback(VerifyCallback callback) {
         // 在具体实现中完成
+        (void)callback;
     }
+
+    /**
+     * @brief 设置 OpenSSL 验证回调（函数指针重载）
+     *
+     * 与 asio 不同，uasio 需要显式支持 OpenSSL 的
+     * int (*)(int, X509_STORE_CTX*) 回调，用于自签证书 + 指纹校验场景。
+     */
+    using verify_callback_fn = int (*)(int, X509_STORE_CTX*);
+    void set_verify_callback(verify_callback_fn callback);
 
     // ------------------------------------------------------------------
     // asio-compatible convenience overloads: asio omits the trailing

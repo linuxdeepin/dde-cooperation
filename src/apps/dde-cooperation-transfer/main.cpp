@@ -98,6 +98,10 @@ int main(int argc, char *argv[])
 
     signal(SIGINT, appExitHandler);
     signal(SIGTERM, appExitHandler);
+#ifndef _WIN32
+    // A closed peer socket must not terminate the daemon.
+    signal(SIGPIPE, SIG_IGN);
+#endif
     qInfo() << "Entering application event loop";
     int ret = app.exec();
 

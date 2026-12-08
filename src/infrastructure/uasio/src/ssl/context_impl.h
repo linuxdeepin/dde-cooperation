@@ -104,8 +104,15 @@ public:
             mode |= SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
         if ((static_cast<int>(v) & static_cast<int>(verify_mode::client_once)) != 0)
             mode |= SSL_VERIFY_CLIENT_ONCE;
-            
-        SSL_CTX_set_verify(ssl_ctx_, mode, nullptr);
+
+        verify_mode_int_ = mode;
+        SSL_CTX_set_verify(ssl_ctx_, mode, verify_callback_);
+    }
+
+    // 设置 OpenSSL 验证回调（自签证书场景由调用方做指纹校验）
+    void set_verify_callback(int (*callback)(int, X509_STORE_CTX*)) {
+        verify_callback_ = callback;
+        SSL_CTX_set_verify(ssl_ctx_, verify_mode_int_, verify_callback_);
     }
     
     // 设置验证深度
@@ -428,6 +435,10 @@ private:
     
     // SSL上下文
     SSL_CTX* ssl_ctx_;
+
+    // 验证模式/回调（供自签证书 + 应用层指纹校验使用）
+    int verify_mode_int_ = SSL_VERIFY_NONE;
+    int (*verify_callback_)(int, X509_STORE_CTX*) = nullptr;
     
     // 密码回调
     password_callback_type password_callback_;

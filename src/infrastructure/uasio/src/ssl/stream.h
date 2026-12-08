@@ -81,6 +81,13 @@ public:
     const next_layer_type& next_layer() const;
 
     /**
+     * @brief 获取底层 OpenSSL SSL 对象（用于吊销检查/证书指纹等）
+     * @return SSL 对象指针，未初始化时为 nullptr
+     */
+    SSL* native_handle() noexcept { return impl_ ? impl_->native_handle() : nullptr; }
+    const SSL* native_handle() const noexcept { return impl_ ? impl_->native_handle() : nullptr; }
+
+    /**
      * @brief 获取执行器
      * @return 底层流的执行器
      */
