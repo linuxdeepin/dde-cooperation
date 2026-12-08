@@ -1,0 +1,329 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 23066c5..1c2d88c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -38,6 +38,7 @@ set(TREELAND_PROTOCOL_DDE_XML_FILES
+   dde/treeland-active-notify-unstable-v1.xml
+   dde/treeland-region-watch-unstable-v1.xml
+   dde/treeland-activation-token-unstable-v1.xml
++  dde/treeland-cooperation-unstable-v1.xml
+ )
+ 
+ # Internal protocol XML files (Treeland-specific, not for general app developers)
+diff --git a/dde/treeland-cooperation-unstable-v1.xml b/dde/treeland-cooperation-unstable-v1.xml
+new file mode 100644
+index 0000000..3cb2e25
+--- /dev/null
++++ b/dde/treeland-cooperation-unstable-v1.xml
+@@ -0,0 +1,311 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="treeland_cooperation_unstable_v1">
++  <copyright><![CDATA[
++    SPDX-FileCopyrightText: 2026 UnionTech Software Technology Co., Ltd.
++    SPDX-License-Identifier: MIT
++  ]]></copyright>
++
++  <description summary="input cooperation between treeland and trusted clients">
++    This protocol lets a trusted cooperation client (dde-cooperation) monitor
++    pointer edge crossings, take an exclusive input grab on a seat, and
++    receive the grabbed input events while local delivery is suppressed.
++
++    It exists because Wayland has no standard protocol for global input
++    capture or input grab, yet barrier-style edge switching needs both:
++    while the pointer is local the client must learn when it reaches a
++    configured screen edge; after switching to a remote screen every key,
++    button, wheel and motion event must be forwarded to the remote machine
++    and no longer delivered to local clients.
++
++    The protocol is intentionally small and stateful:
++
++    - Before grab, only edge events are sent. Keystrokes and buttons are
++      never exposed to a client that has not grabbed.
++    - While grabbed, the compositor freezes the local cursor (optionally
++      hides it), suppresses delivery to local clients, and mirrors motion,
++      button, axis, key and modifier events to the capture object.
++    - Ungrab restores cursor visibility and position and releases keys and
++      buttons that were already down before the grab, so local applications
++      cannot get stuck with a modifier held.
++
++    Only one capture per seat may be grabbed at a time.
++
++    Warning! The protocol described in this file is not fully stable.
++    Backward-incompatible changes should be avoided but are not guaranteed;
++    any backward-incompatible change must bump the version number in the
++    protocol and interface names and reset the interface version.
++  </description>
++
++  <interface name="treeland_cooperation_manager_v1" version="1">
++    <description summary="global cooperation input manager">
++      The treeland_cooperation_manager_v1 interface is a global object used
++      to create per-seat cooperation capture objects.
++
++      A client must be connected through a wp_security_context_v1 whose
++      app_id is "dde-cooperation". create_capture raises a permission_denied
++      protocol error otherwise.
++
++      The manager is a privileged global: it is not intended for general
++      applications, and the compositor may refuse to advertise it when the
++      cooperation feature is disabled by policy.
++    </description>
++
++    <enum name="error">
++      <description summary="manager errors"/>
++
++      <entry name="permission_denied" value="0"
++             summary="the client is not a trusted cooperation client"/>
++      <entry name="seat_busy" value="1"
++             summary="the seat already has a grabbed capture object"/>
++      <entry name="invalid_argument" value="2"
++             summary="a request argument is invalid"/>
++    </enum>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the cooperation manager">
++        This informs the compositor that the manager object will no longer
++        be used. Existing capture objects created through this interface are
++        not destroyed automatically; clients should destroy them first.
++      </description>
++    </request>
++
++    <request name="create_capture">
++      <description summary="create a cooperation capture object for a seat">
++        Create a cooperation capture object bound to the named seat.
++
++        seat_name must match the name advertised by wl_seat.name (usually
++        "seat0"). Passing an unknown name raises invalid_argument.
++
++        The seat starts ungrabbed and only reports edge crossings until
++        grab is requested.
++
++        The compositor raises permission_denied if the client did not
++        connect through a security context with app_id "dde-cooperation".
++      </description>
++
++      <arg name="id" type="new_id" interface="treeland_cooperation_capture_v1"/>
++      <arg name="seat_name" type="string" summary="wl_seat name to bind"/>
++    </request>
++  </interface>
++
++  <interface name="treeland_cooperation_capture_v1" version="1">
++    <description summary="per-seat cooperation capture and grab object">
++      A capture object reports pointer edge crossings while ungrabbed and
++      mirrors input events while grabbed.
++
++      All coordinates are in the compositor layout coordinate space
++      (logical pixels). The compositor currently supports a single primary
++      output; multi-output layouts are a follow-up.
++    </description>
++
++    <enum name="edge">
++      <description summary="screen edge that was entered"/>
++
++      <entry name="none" value="0" summary="no edge (never sent)"/>
++      <entry name="left" value="1" summary="left edge"/>
++      <entry name="right" value="2" summary="right edge"/>
++      <entry name="top" value="3" summary="top edge"/>
++      <entry name="bottom" value="4" summary="bottom edge"/>
++    </enum>
++
++    <enum name="grab_state" bitfield="false">
++      <description summary="state of the exclusive input grab"/>
++
++      <entry name="ungrabbed" value="0" summary="input is delivered locally"/>
++      <entry name="grabbed" value="1" summary="input is forwarded to this client"/>
++      <entry name="lost" value="2"
++             summary="the compositor revoked the grab (session lock, VT switch, ...)"/>
++    </enum>
++
++    <request name="set_edges">
++      <description summary="configure screen edge detection">
++        Configure the edge bands used for edge switching.
++
++        edges is a bit mask: 1 = left, 2 = right, 4 = top, 8 = bottom.
++        A zero mask disables edge events. thickness is the band width in
++        layout pixels. corner_size is the size of the corner exclusion
++        square at each end of an edge; a coordinated corner does not
++        trigger an edge. Both values must be non-negative; thickness must
++        be greater than zero when any edge is enabled.
++
++        The configuration applies immediately and may be changed while
++        ungrabbed. Calling set_edges while grabbed is a protocol error.
++      </description>
++
++      <arg name="edges" type="uint" summary="edge bit mask"/>
++      <arg name="thickness" type="int" summary="band thickness in layout pixels"/>
++      <arg name="corner_size" type="int" summary="corner exclusion size in layout pixels"/>
++    </request>
++
++    <request name="grab">
++      <description summary="enter exclusive input grab">
++        Enter grab mode. The compositor suppresses delivery of pointer,
++        button, axis and keyboard events to local clients and forwards them
++        to this capture object instead.
++
++        If hide_cursor is non-zero the local cursor is hidden. If
++        preserve_focus is non-zero the compositor keeps the keyboard focus
++        surface unchanged (it is unchanged in both cases currently; the
++        flag is reserved for platforms that must take focus to grab).
++
++        center_x/center_y may be used to pin the local cursor to a stable
++        point while grabbed; a negative coordinate means the center of the
++        primary output. The local cursor freezes at this point for the
++        duration of the grab, and ungrab places it at the requested return
++        point.
++
++        Only one capture per seat may be grabbed. A second grab raises
++        seat_busy. Calling grab while already grabbed is a protocol error.
++      </description>
++
++      <arg name="hide_cursor" type="int" summary="hide the local cursor"/>
++      <arg name="preserve_focus" type="int" summary="reserved: preserve keyboard focus"/>
++      <arg name="center_x" type="int" summary="grab anchor x, negative for output center"/>
++      <arg name="center_y" type="int" summary="grab anchor y, negative for output center"/>
++    </request>
++
++    <request name="ungrab">
++      <description summary="leave exclusive input grab">
++        Leave grab mode. The compositor restores local delivery and cursor
++        visibility, releases keys and buttons that were already down before
++        grab, and warps the local cursor to return_x/return_y.
++
++        Edge detection is suppressed until the pointer leaves the edge band
++        around the return point, so a switch cannot immediately retrigger.
++
++        Calling ungrab while ungrabbed is a no-op.
++      </description>
++
++      <arg name="return_x" type="int" summary="cursor x after ungrab"/>
++      <arg name="return_y" type="int" summary="cursor y after ungrab"/>
++    </request>
++
++    <request name="warp_pointer">
++      <description summary="warp the local pointer">
++        Move the local pointer to the given layout coordinates.
++
++        While grabbed this is used by the client to recenter the local
++        sentinel; the resulting warp does not produce a forwarded motion
++        event. While ungrabbed it is a plain cursor warp and may generate
++        a normal motion event.
++      </description>
++
++      <arg name="x" type="int" summary="layout x"/>
++      <arg name="y" type="int" summary="layout y"/>
++    </request>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the capture object">
++        Destroy the capture object. If it is grabbed, the compositor
++        performs the ungrab cleanup first.
++      </description>
++    </request>
++
++    <event name="edge">
++      <description summary="the pointer entered a configured edge band">
++        Sent once each time the pointer enters a configured edge band while
++        ungrabbed. x/y are the layout coordinates of the pointer at entry;
++        time is the compositor timestamp in milliseconds.
++      </description>
++
++      <arg name="edge" type="uint" enum="edge" summary="entered edge"/>
++      <arg name="x" type="int" summary="layout x"/>
++      <arg name="y" type="int" summary="layout y"/>
++      <arg name="time" type="uint" summary="timestamp in milliseconds"/>
++    </event>
++
++    <event name="motion">
++      <description summary="pointer motion while grabbed">
++        Sent while grabbed for every pointer motion. dx/dy are the
++        accelerated relative deltas matching local cursor motion; x/y are
++        the (frozen) layout coordinates of the grab anchor.
++
++        The client must accumulate dx/dy to drive the remote cursor. The
++        compositor does not move the local cursor while grabbed.
++      </description>
++
++      <arg name="time" type="uint" summary="timestamp in milliseconds"/>
++      <arg name="x" type="int" summary="anchor layout x"/>
++      <arg name="y" type="int" summary="anchor layout y"/>
++      <arg name="dx" type="int" summary="relative x delta"/>
++      <arg name="dy" type="int" summary="relative y delta"/>
++    </event>
++
++    <event name="button">
++      <description summary="pointer button while grabbed">
++        button uses the Linux evdev numbering (BTN_LEFT = 0x110,
++        BTN_RIGHT = 0x111, BTN_MIDDLE = 0x112, side buttons follow).
++        state is 1 for pressed and 0 for released, matching
++        wl_pointer.button state.
++      </description>
++
++      <arg name="time" type="uint" summary="timestamp in milliseconds"/>
++      <arg name="button" type="uint" summary="evdev button code"/>
++      <arg name="state" type="uint" summary="1 = pressed, 0 = released"/>
++    </event>
++
++    <event name="axis">
++      <description summary="pointer axis while grabbed">
++        axis is 0 for vertical and 1 for horizontal scrolling. value is
++        expressed in 120ths of a wheel detent, positive in the Wayland
++        scroll direction. discrete is the compositor's discrete step
++        count, or zero for smooth scrolling.
++      </description>
++
++      <arg name="time" type="uint" summary="timestamp in milliseconds"/>
++      <arg name="axis" type="uint" summary="0 = vertical, 1 = horizontal"/>
++      <arg name="value" type="int" summary="scroll value in 120ths of a detent"/>
++      <arg name="discrete" type="int" summary="discrete steps, zero if smooth"/>
++    </event>
++
++    <event name="key">
++      <description summary="keyboard key while grabbed">
++        keycode is the Linux evdev keycode. keysym is the level-0 XKB
++        keysym for the key (modifiers are reported separately through the
++        modifiers event and must be applied by the client). state is 1 for
++        pressed and 0 for released, matching wl_keyboard.key state.
++
++        Auto-repeat is reported as additional pressed events with the same
++        keycode; the client may coalesce or forward them.
++      </description>
++
++      <arg name="time" type="uint" summary="timestamp in milliseconds"/>
++      <arg name="keycode" type="uint" summary="evdev keycode"/>
++      <arg name="state" type="uint" summary="1 = pressed, 0 = released"/>
++      <arg name="keysym" type="uint" summary="level-0 XKB keysym"/>
++    </event>
++
++    <event name="modifiers">
++      <description summary="keyboard modifiers while grabbed">
++        Semantic modifier state at the time of the event.
++
++        modifiers uses the deskmesh ModifierFlag bits: 1 = Shift,
++        2 = Control, 4 = Alt, 8 = Super, 16 = Meta, 32 = AltGr.
++        locked uses the deskmesh LockState bits: 1 = Caps Lock,
++        2 = Num Lock, 4 = Scroll Lock. group is the active keyboard
++        group.
++
++        The compositor adjusts the modifier bit of the key being reported
++        so a press/release of Shift, Control, Alt or Super is reflected
++        deterministically even though the XKB state is updated after the
++        key event. Sent while grabbed whenever the state changes and once
++        immediately after grab.
++      </description>
++
++      <arg name="modifiers" type="uint" summary="ModifierFlag bits"/>
++      <arg name="locked" type="uint" summary="LockState bits"/>
++      <arg name="group" type="uint" summary="keyboard group"/>
++    </event>
++
++    <event name="grab_state">
++      <description summary="exclusive grab state changed">
++        Sent after grab succeeds, after ungrab completes, and when the
++        compositor revokes the grab (session lock, VT switch, client
++        teardown). After a lost event the client must stop forwarding input
++        and wait for a new grab.
++      </description>
++
++      <arg name="state" type="uint" enum="grab_state" summary="new grab state"/>
++    </event>
++  </interface>
++</protocol>
