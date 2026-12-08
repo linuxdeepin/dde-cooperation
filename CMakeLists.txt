@@ -130,9 +130,6 @@ include(translation-generate)
 # header-only libraries: picojson (self-implemented)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src/infrastructure/json)
 
-# Modules
-add_subdirectory("modules")
-
 option(DOTEST "option for test" OFF)
 option(BUILD_HTTPWEB_BENCH "build the httpweb transfer benchmark" OFF)
 
@@ -142,6 +139,11 @@ if(DOTEST)
     # 配合 tools/coverage/gcov_flush_shim.c 实现运行真实程序采集覆盖率。
     # 必须在 add_subdirectory(src) 之前, 让源码中的测试隔离宏也生效。
     add_compile_definitions(ENABLE_AUTO_UNIT_TEST)
+    # 产品二进制没有插桩也会引用 __gcov_dump()，显式链接运行时避免未定义符号。
+    # 用 link_libraries 保证库排在目标文件之后，静态库符号才会被解析。
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        link_libraries(gcov)
+    endif()
 endif()
 
 if(MSVC)
@@ -150,6 +152,7 @@ endif()
 add_subdirectory(src)
 
 if(DOTEST)
+    enable_testing()
     add_subdirectory(tests)
 endif()
 

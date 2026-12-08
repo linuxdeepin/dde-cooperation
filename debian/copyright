@@ -23,15 +23,6 @@ Comment:
  On Debian systems, the complete text of the GNU Lesser General
  Public License can be found in "/usr/share/common-licenses/LGPL-3".
 
-Files: 3rdparty/barrier/*
-Copyright:  2018 Debauchee Open Source Group
-		    2012-2016 Symless Ltd.
-			2008-2014 Nick Bolton
-			2002-2014 Chris Schoeneman
-License: GPL with openssl exception
-This program is released under the GPL with the additional exemption
-that compiling, linking, and/or using OpenSSL is allowed.
-
 Files: src/lib/data-transfer/quazip/*
 Copyright: 2005-2014 Sergey A. Tachenov
 License: LGPL-2.1-or-later

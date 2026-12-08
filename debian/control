@@ -22,6 +22,8 @@ Build-Depends:
  libxrandr-dev,
  libxrender-dev,
  libxkbcommon-dev,
+ libwayland-dev,
+ libwayland-bin,
  libx11-dev,
  libice-dev,
  libsm-dev,
