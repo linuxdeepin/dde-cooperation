@@ -62,7 +62,7 @@ bool ProtoEndpoint::asyncRequest(const std::string &target, const proto::OriginM
     std::future<proto::OriginMessage> futureResponse;
     {
         // Do not reset pending requests here. Several independent RPCs (for
-        // example a barrier update and a transfer request) can be in flight at
+        // example a cooperation update and a transfer request) can be in flight at
         // the same time; clearing the table would make their responses
         // impossible to match.
         std::lock_guard<std::mutex> locker(_send_lock);

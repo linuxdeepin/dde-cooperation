@@ -298,8 +298,8 @@ TEST(TunnelManagerTest, BothSidesCanInitiateStreams)
     TunnelManager b;
     a.setPeer(QStringLiteral("B"));
     b.setPeer(QStringLiteral("A"));
-    // A hosts the barrier web service, B hosts a file transfer service.
-    a.registerService(QStringLiteral("barrier"), QStringLiteral("127.0.0.1"), echoA.serverPort());
+    // A hosts the cooperation web service, B hosts a file transfer service.
+    a.registerService(QStringLiteral("cooperation"), QStringLiteral("127.0.0.1"), echoA.serverPort());
     b.registerService(QStringLiteral("transfer"), QStringLiteral("127.0.0.1"), echoB.serverPort());
 
     a.setSendHandler([&b](const QString &, int mask, const QByteArray &payload) {
@@ -309,17 +309,17 @@ TEST(TunnelManagerTest, BothSidesCanInitiateStreams)
         a.onTunnelMessage(mask, payload, QStringLiteral("B"));
     });
 
-    // B opens the barrier stream first, as in an A -> B collaboration.
-    const quint16 barrierPort = b.startLocalForward(QStringLiteral("barrier"));
-    ASSERT_NE(barrierPort, 0);
-    QTcpSocket barrierClient;
-    barrierClient.connectToHost(QHostAddress::LocalHost, barrierPort);
+    // B opens the cooperation stream first, as in an A -> B collaboration.
+    const quint16 meshPort = b.startLocalForward(QStringLiteral("cooperation"));
+    ASSERT_NE(meshPort, 0);
+    QTcpSocket meshClient;
+    meshClient.connectToHost(QHostAddress::LocalHost, meshPort);
     ASSERT_TRUE(waitFor([&] {
-        return barrierClient.state() == QAbstractSocket::ConnectedState;
+        return meshClient.state() == QAbstractSocket::ConnectedState;
     }));
-    barrierClient.write(QByteArrayLiteral("barrier"));
-    ASSERT_TRUE(waitFor([&] { return barrierClient.bytesAvailable() >= 7; }));
-    EXPECT_EQ(barrierClient.readAll(), QByteArrayLiteral("barrier"));
+    meshClient.write(QByteArrayLiteral("cooperation"));
+    ASSERT_TRUE(waitFor([&] { return meshClient.bytesAvailable() >= 9; }));
+    EXPECT_EQ(meshClient.readAll(), QByteArrayLiteral("cooperation"));
 
     // While that stream is still open, A opens the transfer stream, as in a
     // B -> A file transfer. Both sides used to allocate stream id 1 here and
@@ -336,9 +336,9 @@ TEST(TunnelManagerTest, BothSidesCanInitiateStreams)
     EXPECT_EQ(transferClient.readAll(), QByteArrayLiteral("transfer"));
 
     // The first stream must survive the second one being opened.
-    barrierClient.write(QByteArrayLiteral("still-alive"));
-    ASSERT_TRUE(waitFor([&] { return barrierClient.bytesAvailable() >= 11; }));
-    EXPECT_EQ(barrierClient.readAll(), QByteArrayLiteral("still-alive"));
+    meshClient.write(QByteArrayLiteral("still-alive"));
+    ASSERT_TRUE(waitFor([&] { return meshClient.bytesAvailable() >= 11; }));
+    EXPECT_EQ(meshClient.readAll(), QByteArrayLiteral("still-alive"));
 
     b.stopAll();
     a.stopAll();

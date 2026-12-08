@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2024 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -181,6 +181,12 @@ void QRCodeWidget::initUI()
 void QRCodeWidget::setQRcodeInfo(const QString &info)
 {
     DLOG << "Setting QR code info:" << info.toStdString();
+    if (info.isEmpty()) {
+        // No phone pairing info yet; nothing to encode and no failure to
+        // report.
+        qrCode->clear();
+        return;
+    }
     QPixmap qrImage = generateQRCode(info, 7);
     qrCode->setPixmap(qrImage);
 }
