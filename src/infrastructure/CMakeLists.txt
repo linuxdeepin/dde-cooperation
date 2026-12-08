@@ -20,6 +20,11 @@ include("asio.cmake")
 add_subdirectory(fmt)
 add_subdirectory(basekit)
 
+# self-developed desktop input/clipboard abstraction (static, in-process)
+if (NOT ANDROID)
+add_subdirectory(deskmesh)
+endif()
+
 if (NOT ANDROID)
 add_subdirectory(logging)
 endif()
