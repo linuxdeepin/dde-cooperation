@@ -15,6 +15,9 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 # Self-developed mDNS module
 add_subdirectory(discover/mdns)
 
+# Protocol 1.6 cooperation module (static, in-process)
+add_subdirectory(share/mesh)
+
 # 插件相关的固定内容，或者公共头文件源文件，添加到这里。
 FILE(GLOB PLUGIN_FILES
     "${CMAKE_SOURCE_DIR}/src/base/baseutils.h"
@@ -132,9 +135,6 @@ add_library(${PROJECT_NAME}
 
 include(GNUInstallDirs)
 
-# 使用定义的辅助程序执行目录
-target_compile_definitions(${PROJECT_NAME} PRIVATE EXECUTABLE_PROG_DIR="${EXECUTABLE_INSTALL_DIR}")
-
 if(BUILD_SHARED_LIBS)
     target_compile_definitions(${PROJECT_NAME} PRIVATE QT_BUILD_SHARED)
     set_target_properties(${PROJECT_NAME} PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION 0)
@@ -159,6 +159,7 @@ target_link_libraries(${PROJECT_NAME}
     Qt${QT_VERSION_MAJOR}::Network
     Qt${QT_VERSION_MAJOR}::Concurrent
     mdns
+    coop-mesh
 )
 
 if(ENABLE_SLOTIPC)

@@ -8,39 +8,60 @@
 #include "lib/cooperation/core/share/sharecooperationservice.h"
 #include "lib/cooperation/core/share/sharecooperationservicemanager.h"
 #include "lib/cooperation/core/discover/deviceinfo.h"
+#include "sslcertconf.h"
+
+#include <chrono>
+#include <functional>
+#include <thread>
+
+namespace {
+
+bool waitUntil(const std::function<bool()> &predicate, int timeoutMs = 5000)
+{
+    const auto deadline = std::chrono::steady_clock::now()
+            + std::chrono::milliseconds(timeoutMs);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (predicate())
+            return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return predicate();
+}
+
+} // namespace
 
 using ::ShareCooperationService;
 using ::ShareCooperationServiceManager;
-using ::BarrierType;
+using ::MeshType;
 using ::ShareServerConfig;
 using ::DeviceInfoPointer;
 using cooperation_core::DeviceInfo;
 
 // ============ ShareCooperationService ============
-// Manager 构造时:client()->setBarrierType(Client),server()->setBarrierType(Server)。
+// Manager 构造时:client()->setMeshType(Client),server()->setMeshType(Server)。
 // 单例由 Manager 持有 QSharedPointer,经 client()/server() 取得。
 
-// getter:client 实例为 Client,server 实例为 Server(覆盖 barrierType + Manager 装配)。
+// getter:client 实例为 Client,server 实例为 Server(覆盖 meshType + Manager 装配)。
 TEST(ShareCooperationServiceTest, ClientInstanceIsClientType)
 {
-    EXPECT_EQ(ShareCooperationServiceManager::instance()->client()->barrierType(), BarrierType::Client);
+    EXPECT_EQ(ShareCooperationServiceManager::instance()->client()->meshType(), MeshType::Client);
 }
 
 TEST(ShareCooperationServiceTest, ServerInstanceIsServerType)
 {
-    EXPECT_EQ(ShareCooperationServiceManager::instance()->server()->barrierType(), BarrierType::Server);
+    EXPECT_EQ(ShareCooperationServiceManager::instance()->server()->meshType(), MeshType::Server);
 }
 
-// setBarrierType 往返(注意:内部会调 terminateAllBarriers 跑 pkill,同步快速返回)。
-TEST(ShareCooperationServiceTest, SetBarrierTypeRoundTrip)
+// setMeshType 往返(注意:内部会调 terminateLegacyProcesses 跑 pkill,同步快速返回)。
+TEST(ShareCooperationServiceTest, SetMeshTypeRoundTrip)
 {
     auto svc = ShareCooperationServiceManager::instance()->server();
-    svc->setBarrierType(BarrierType::Server);
-    EXPECT_EQ(svc->barrierType(), BarrierType::Server);
-    svc->setBarrierType(BarrierType::Client);
-    EXPECT_EQ(svc->barrierType(), BarrierType::Client);
-    svc->setBarrierType(BarrierType::Server);  // 还原,保持 server 实例语义
-    EXPECT_EQ(svc->barrierType(), BarrierType::Server);
+    svc->setMeshType(MeshType::Server);
+    EXPECT_EQ(svc->meshType(), MeshType::Server);
+    svc->setMeshType(MeshType::Client);
+    EXPECT_EQ(svc->meshType(), MeshType::Client);
+    svc->setMeshType(MeshType::Server);  // 还原,保持 server 实例语义
+    EXPECT_EQ(svc->meshType(), MeshType::Server);
 }
 
 // 无进程时 isRunning() 必为 false。
@@ -64,13 +85,13 @@ TEST(ShareCooperationServiceTest, SetEnableCryptoDoesNotCrash)
     SUCCEED();
 }
 
-// setBarrierProfile 传入不存在的深层子目录,触发 pdir.exists()==false → mkpath 分支。
-TEST(ShareCooperationServiceTest, SetBarrierProfileCreatesNonExistentDir)
+// setMeshProfile 传入不存在的深层子目录,触发 pdir.exists()==false → mkpath 分支。
+TEST(ShareCooperationServiceTest, SetMeshProfileCreatesNonExistentDir)
 {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     QString deep = tmp.path() + "/sub/deep";  // 不存在
-    ShareCooperationServiceManager::instance()->server()->setBarrierProfile(deep);
+    ShareCooperationServiceManager::instance()->server()->setMeshProfile(deep);
     EXPECT_TRUE(QDir(deep).exists());
 }
 
@@ -96,7 +117,7 @@ TEST(ShareCooperationServiceTest, SetServerConfigServerValidWritesFileReturnsTru
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     auto svc = ShareCooperationServiceManager::instance()->server();
-    svc->setBarrierProfile(tmp.path());  // 保证 configFilename 落在可写临时目录
+    svc->setMeshProfile(tmp.path());  // 保证 configFilename 落在可写临时目录
     ShareServerConfig cfg;
     cfg.screen_left = "10.0.0.1";
     cfg.screen_right = "10.0.0.2";
@@ -109,22 +130,100 @@ TEST(ShareCooperationServiceTest, SetServerConfigFromDevicesDoesNotCrash)
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     auto svc = ShareCooperationServiceManager::instance()->server();
-    svc->setBarrierProfile(tmp.path());
+    svc->setMeshProfile(tmp.path());
     DeviceInfoPointer self(new DeviceInfo("10.0.0.1", "Self"));
     DeviceInfoPointer target(new DeviceInfo("10.0.0.2", "Target"));
     EXPECT_NO_FATAL_FAILURE(svc->setServerConfig(self, target));
 }
 
-// stopBarrier 无进程时走 terminateAllBarriers(pkill) 分支。
-TEST(ShareCooperationServiceTest, StopBarrierNoProcessDoesNotCrash)
+// stopMesh 无进程时走 terminateLegacyProcesses(pkill) 分支。
+TEST(ShareCooperationServiceTest, StopMeshNoProcessDoesNotCrash)
 {
-    EXPECT_NO_FATAL_FAILURE(ShareCooperationServiceManager::instance()->server()->stopBarrier());
+    EXPECT_NO_FATAL_FAILURE(ShareCooperationServiceManager::instance()->server()->stopMesh());
 }
 
-// terminateAllBarriers 在无 barrier 进程时同步快速返回。
-TEST(ShareCooperationServiceTest, TerminateAllBarriersDoesNotCrash)
+// terminateLegacyProcesses 在无遗留 barrier 进程时同步快速返回。
+TEST(ShareCooperationServiceTest, TerminateLegacyProcessesDoesNotCrash)
 {
-    EXPECT_NO_FATAL_FAILURE(ShareCooperationServiceManager::instance()->server()->terminateAllBarriers());
+    EXPECT_NO_FATAL_FAILURE(ShareCooperationServiceManager::instance()->server()->terminateLegacyProcesses());
+}
+
+// In-process end-to-end: the server service listens on an ephemeral port and
+// the client service completes TLS + Protocol 1.6 without spawning a legacy barrier process.
+TEST(ShareCooperationServiceTest, InProcessLoopbackConnectsAndStops)
+{
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+
+    ASSERT_TRUE(SslCertConf::ins()->generateCertificate(tmp.path().toStdString()));
+    const std::string fingerprint = SslCertConf::ins()->getFingerPrint();
+    ASSERT_FALSE(fingerprint.empty());
+    SslCertConf::ins()->writeTrustPrint(true, fingerprint);
+    SslCertConf::ins()->writeTrustPrint(false, fingerprint);
+
+    auto server = ShareCooperationServiceManager::instance()->server();
+    auto client = ShareCooperationServiceManager::instance()->client();
+    server->setMeshProfile(tmp.path());
+    client->setMeshProfile(tmp.path());
+    server->setEnableCrypto(true);
+    client->setEnableCrypto(true);
+
+    ShareServerConfig config;
+    config.server_screen = "local";
+    config.client_screen = "remote";
+    config.screen_left = "local";
+    config.screen_right = "remote";
+    ASSERT_TRUE(server->setServerConfig(config));
+
+    server->setListenPort(0);
+    ASSERT_TRUE(server->startMesh()) << server->sessionError().toStdString();
+    const int port = server->serverPort();
+    ASSERT_GT(port, 0);
+    EXPECT_TRUE(server->isRunning());
+
+    client->setClientTarget(QStringLiteral("127.0.0.1"), port);
+    ASSERT_TRUE(client->startMesh()) << client->sessionError().toStdString();
+
+    EXPECT_TRUE(waitUntil([&]() { return server->isClientConnected(); }))
+            << server->sessionError().toStdString();
+    EXPECT_TRUE(waitUntil([&]() { return client->isSessionConnected(); }))
+            << client->sessionError().toStdString();
+    EXPECT_TRUE(server->isRunning());
+    EXPECT_TRUE(client->isRunning());
+
+    client->stopMesh();
+    server->stopMesh();
+    EXPECT_FALSE(client->isRunning());
+    EXPECT_FALSE(server->isRunning());
+}
+
+TEST(ShareCooperationServiceTest, StartClientWithoutTargetReturnsFalse)
+{
+    auto client = ShareCooperationServiceManager::instance()->client();
+    client->setEnableCrypto(true);
+    client->setClientTargetIp(QString());
+    EXPECT_FALSE(client->startMesh());
+    EXPECT_FALSE(client->isRunning());
+}
+
+TEST(ShareCooperationServiceTest, RejectsStartWhenCryptoDisabled)
+{
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+
+    auto server = ShareCooperationServiceManager::instance()->server();
+    server->setMeshProfile(tmp.path());
+    server->setEnableCrypto(false);
+
+    ShareServerConfig config;
+    config.screen_left = "local";
+    config.screen_right = "remote";
+    ASSERT_TRUE(server->setServerConfig(config));
+
+    EXPECT_FALSE(server->startMesh());
+    EXPECT_FALSE(server->isRunning());
+    EXPECT_NE(server->sessionError().toStdString().find("TLS is required"), std::string::npos);
+    server->setEnableCrypto(true);
 }
 
 // ============ ShareCooperationServiceManager ============
@@ -144,13 +243,13 @@ TEST(ShareCooperationServiceManagerTest, ServerReturnsNonNull)
     EXPECT_NE(ShareCooperationServiceManager::instance()->server(), nullptr);
 }
 
-TEST(ShareCooperationServiceManagerTest, BarrierProfileReturnsNonEmpty)
+TEST(ShareCooperationServiceManagerTest, MeshProfileReturnsNonEmpty)
 {
-    EXPECT_FALSE(ShareCooperationServiceManager::instance()->barrierProfile().isEmpty());
+    EXPECT_FALSE(ShareCooperationServiceManager::instance()->meshProfile().isEmpty());
 }
 
-// stop():同步执行 client->stopBarrier + setClientTargetIp("") + emit stopShareServer(queued)。
-// 紧接 processEvents 触发排队槽 handleStopShareSever → _server->stopBarrier(pkill,无进程安全)。
+// stop():同步执行 client->stopMesh + setClientTargetIp("") + emit stopShareServer(queued)。
+// 紧接 processEvents 触发排队槽 handleStopShareSever → _server->stopMesh(pkill,无进程安全)。
 // 关键:此测试必须排在 StartServer 测试之前,否则 pending 的 startShareServer 会被一并触发。
 TEST(ShareCooperationServiceManagerTest, StopAndProcessEventsCoverHandleStopShareSever)
 {

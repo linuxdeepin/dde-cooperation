@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -26,9 +26,6 @@ public:
     int logLevel() const;
     QString logLevelText() const;
 
-    QString barriersName() const;
-    QString barriercName() const;
-    QString barrierProgramDir() const;
     QString configName() const;
 
     QString profileDir() const;
@@ -60,8 +57,6 @@ private:
 
     bool m_CryptoEnabled;
 
-    static const char m_BarriersName[];
-    static const char m_BarriercName[];
     static const char m_ConfigName[];
 };
 

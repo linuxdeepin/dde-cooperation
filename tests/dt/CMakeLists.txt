@@ -65,7 +65,6 @@ add_executable(dt_tests ${DT_SRC}
     ${CMAKE_CURRENT_SOURCE_DIR}/upload_test.cpp)
 target_compile_options(dt_tests PRIVATE -fno-access-control -fprofile-arcs -ftest-coverage)
 target_compile_definitions(dt_tests PRIVATE
-    EXECUTABLE_PROG_DIR="${CMAKE_BINARY_DIR}"
     APP_VERSION_MAJOR=1 APP_VERSION_MINOR=2 APP_VERSION_PATCH=6 APP_VERSION="1.2.6")
 target_include_directories(dt_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src ${CD}
