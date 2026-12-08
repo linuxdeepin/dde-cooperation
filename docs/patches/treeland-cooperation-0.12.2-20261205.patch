@@ -1,0 +1,1372 @@
+diff --git a/src/session/sessionseatmanager.cpp b/src/session/sessionseatmanager.cpp
+index df5943b..e7864fc 100644
+--- a/src/session/sessionseatmanager.cpp
++++ b/src/session/sessionseatmanager.cpp
+@@ -20,6 +20,7 @@
+ #include <wtextinputv3_p.h>
+ #include <wvirtualkeyboardv1_p.h>
+ #include <wvirtualpointerv1_p.h>
++#include <wcooperationmanagerv1_p.h>
+ #include <winputdevice.h>
+ #include <wscoplistener.h>
+ 
+@@ -33,6 +34,20 @@ SessionSeatManager::SessionSeatManager(Session *session)
+     m_pointerGestures = new WPointerGesturesV1;
+     session->attachInterface(m_pointerGestures);
+     createInputMethodProtocols();
++
++    // The lock screen must never be mirrored to a cooperation peer. Logind
++    // lock/unlock is also emitted for VT switches; revoke the grab on lock and
++    // allow a fresh grab only after the session is unlocked again.
++    QObject::connect(session, &Session::lock, this, [](Session *) {
++        WCooperationManagerV1::setSessionLocked(true);
++    });
++    QObject::connect(session, &Session::unlock, this, [](Session *) {
++        WCooperationManagerV1::setSessionLocked(false);
++    });
++    // A new session always starts unlocked and clears any state left over by
++    // a previous session that ended while locked.
++    WCooperationManagerV1::setSessionLocked(false);
++
+     auto *hardware = WaylandServer::instance()->seatManager();
+     const auto names = hardware->configuredSeatNames();
+     for (const auto &name : names) {
+@@ -90,6 +105,8 @@ void SessionSeatManager::addSeat(WSeat *seat, bool fallback)
+     seat->setEventFilter(session()->desktop()->inputChannel()->filter());
+     session()->attachInterface(seat);
+     m_seats.append(seat);
++    if (m_cooperationManager)
++        m_cooperationManager->addSeat(seat);
+     if (fallback || !m_fallback)
+         m_fallback = seat;
+ 
+@@ -112,6 +129,8 @@ void SessionSeatManager::removeSeat(WSeat *seat)
+     if (m_candidatePanels)
+         m_candidatePanels->setInputMethodHelper(m_helpers.isEmpty() ? nullptr : m_helpers.first());
+ 
++    if (m_cooperationManager)
++        m_cooperationManager->removeSeat(seat);
+     m_seats.removeAll(seat);
+     if (m_fallback == seat)
+         m_fallback = m_seats.isEmpty() ? nullptr : m_seats.first();
+@@ -137,6 +156,9 @@ void SessionSeatManager::createInputMethodProtocols()
+ 
+     m_virtualPointerManager = new WVirtualPointerManagerV1;
+     session()->attachInterface(m_virtualPointerManager);
++
++    m_cooperationManager = new WCooperationManagerV1;
++    session()->attachInterface(m_cooperationManager);
+     connect(m_virtualPointerManager, &WVirtualPointerManagerV1::newVirtualPointer,
+             this, [this] (wlr_virtual_pointer_v1 *virtualPointer,
+                           wlr_seat *suggestedSeat,
+diff --git a/src/session/sessionseatmanager.h b/src/session/sessionseatmanager.h
+index 7bb9a52..d9e136e 100644
+--- a/src/session/sessionseatmanager.h
++++ b/src/session/sessionseatmanager.h
+@@ -18,6 +18,7 @@ class WSeat;
+ class WPointerGesturesV1;
+ class WInputDevice;
+ class WVirtualPointerManagerV1;
++class WCooperationManagerV1;
+ WAYLIB_SERVER_END_NAMESPACE
+ 
+ class SessionSeatManager : public SessionComponent
+@@ -41,6 +42,7 @@ private:
+ private:
+     WAYLIB_SERVER_NAMESPACE::WPointerGesturesV1 *m_pointerGestures = nullptr;
+     WAYLIB_SERVER_NAMESPACE::WVirtualPointerManagerV1 *m_virtualPointerManager = nullptr;
++    WAYLIB_SERVER_NAMESPACE::WCooperationManagerV1 *m_cooperationManager = nullptr;
+     WAYLIB_SERVER_NAMESPACE::WInputMethodHelper::Protocols m_inputMethodProtocols;
+     QList<QPointer<WAYLIB_SERVER_NAMESPACE::WSeat>> m_seats;
+     QList<WAYLIB_SERVER_NAMESPACE::WInputDevice *> m_virtualPointers;
+diff --git a/waylib/src/server/CMakeLists.txt b/waylib/src/server/CMakeLists.txt
+index e883b99..2e4131b 100644
+--- a/waylib/src/server/CMakeLists.txt
++++ b/waylib/src/server/CMakeLists.txt
+@@ -100,6 +100,13 @@ ws_generate(
+     security-context-v1-protocol
+ )
+ 
++ws_generate(
++    server
++    wayland-protocols
++    ${TREELAND_PROTOCOLS_DATA_DIR}/treeland-cooperation-unstable-v1.xml
++    treeland-cooperation-unstable-v1-protocol
++)
++
+ ws_generate(
+     server
+     wayland-protocols
+@@ -175,6 +182,7 @@ set(SOURCES
+     ${WAYLAND_PROTOCOLS_OUTPUTDIR}/security-context-v1-protocol.c
+     ${WAYLAND_PROTOCOLS_OUTPUTDIR}/xdg-shell-protocol.c
+     ${WAYLAND_PROTOCOLS_OUTPUTDIR}/ext-background-effect-v1-protocol.c
++    ${WAYLAND_PROTOCOLS_OUTPUTDIR}/treeland-cooperation-unstable-v1-protocol.c
+ 
+     utils/wtools.cpp
+     utils/wthreadutils.cpp
+@@ -208,6 +216,7 @@ set(SOURCES
+     protocols/private/wtextinputv3.cpp
+     protocols/private/wvirtualkeyboardv1.cpp
+     protocols/private/wvirtualpointerv1.cpp
++    protocols/private/wcooperationmanagerv1.cpp
+     protocols/wcursorshapemanagerv1.cpp
+     protocols/wpointerconstraintsv1.cpp
+     protocols/wpointergesturesv1.cpp
+@@ -380,6 +389,7 @@ set(PRIVATE_HEADERS
+     protocols/private/wtextinputv3_p.h
+     protocols/private/wvirtualkeyboardv1_p.h
+     protocols/private/wvirtualpointerv1_p.h
++    protocols/private/wcooperationmanagerv1_p.h
+     protocols/private/wsecuritycontextmanager_p.h
+ )
+ 
+@@ -543,6 +553,7 @@ if(TREELAND_INSTALL_DEV)
+         protocols/private/wtextinputv3_p.h
+         protocols/private/wvirtualkeyboardv1_p.h
+         protocols/private/wvirtualpointerv1_p.h
++        protocols/private/wcooperationmanagerv1_p.h
+         DESTINATION ${WAYLIB_INCLUDE_INSTALL_DIR}
+     )
+ 
+diff --git a/waylib/src/server/kernel/wcursor.cpp b/waylib/src/server/kernel/wcursor.cpp
+index 9e3bb7e..db1d2f1 100644
+--- a/waylib/src/server/kernel/wcursor.cpp
++++ b/waylib/src/server/kernel/wcursor.cpp
+@@ -12,6 +12,7 @@
+ #include "winputdevice.h"
+ #include "wimagebuffer.h"
+ #include "wseat.h"
++#include "../protocols/private/wcooperationmanagerv1_p.h"
+ #include "woutput.h"
+ #include "woutputlayout.h"
+ #include "wserver.h"
+@@ -78,6 +79,13 @@ void WCursorPrivate::sendLeaveEvent(WInputDevice *device)
+ void WCursorPrivate::on_motion(wlr_pointer_motion_event *event)
+ {
+     auto *device = &event->pointer->base;
++    if (Q_LIKELY(seat)
++        && WCooperationManagerV1::filterPointerMotion(
++                seat, WInputDevice::fromHandle(device),
++                QPointF(event->delta_x, event->delta_y), event->time_msec)) {
++        return;
++    }
++
+     const QPointF oldPos = q_func()->position();
+     const QPointF delta(event->delta_x, event->delta_y);
+ 
+@@ -88,6 +96,7 @@ void WCursorPrivate::on_motion(wlr_pointer_motion_event *event)
+     if (Q_LIKELY(seat)) {
+         Q_EMIT seat->relativePointerMotion(event->time_msec, delta,
+                                            QPointF(event->unaccel_dx, event->unaccel_dy));
++        WCooperationManagerV1::checkEdges(seat, q_func()->position(), event->time_msec);
+     }
+ }
+ 
+@@ -100,18 +109,28 @@ void WCursorPrivate::on_motion_absolute(wlr_pointer_motion_absolute_event *event
+                                          event->x, event->y, &lx, &ly);
+     const QPointF rawDelta(lx - oldPos.x(), ly - oldPos.y());
+ 
++    if (Q_LIKELY(seat)
++        && WCooperationManagerV1::filterPointerMotion(
++                seat, WInputDevice::fromHandle(device), rawDelta, event->time_msec)) {
++        return;
++    }
++
+     if (!applyPointerConstraint(device, oldPos, rawDelta))
+         processCursorMotion(device, event->time_msec);
+ 
+     // Same as on_motion: send the raw position-delta as relative motion.
+     if (Q_LIKELY(seat)) {
+         Q_EMIT seat->relativePointerMotion(event->time_msec, rawDelta, rawDelta);
++        WCooperationManagerV1::checkEdges(seat, q_func()->position(), event->time_msec);
+     }
+ }
+ 
+ void WCursorPrivate::on_button(wlr_pointer_button_event *event)
+ {
+     auto *device = &event->pointer->base;
++    if (Q_LIKELY(seat) && WCooperationManagerV1::filterPointerButton(seat, event))
++        return;
++
+     button = WCursor::fromNativeButton(event->button);
+ 
+     QString stateStr = (event->state == WL_POINTER_BUTTON_STATE_RELEASED) ? "released" : "pressed";
+@@ -135,6 +154,8 @@ void WCursorPrivate::on_button(wlr_pointer_button_event *event)
+ void WCursorPrivate::on_axis(wlr_pointer_axis_event *event)
+ {
+     auto *device = &event->pointer->base;
++    if (Q_LIKELY(seat) && WCooperationManagerV1::filterPointerAxis(seat, event))
++        return;
+ 
+     if (auto inputDevice = WInputDevice::fromHandle(device)) {
+         if (auto deviceSeat = inputDevice->seat()) {
+diff --git a/waylib/src/server/kernel/wseat.cpp b/waylib/src/server/kernel/wseat.cpp
+index f3be88b..7fc36e3 100644
+--- a/waylib/src/server/kernel/wseat.cpp
++++ b/waylib/src/server/kernel/wseat.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: Apache-2.0 OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+ 
+ #include "wseat.h"
++#include "../protocols/private/wcooperationmanagerv1_p.h"
+ #include "wpointergesturesv1.h"
+ #include "wcursor.h"
+ #include "winputdevice.h"
+@@ -72,7 +73,7 @@ public:
+         pendingEvents.reserve(2);
+ 
+         m_repeatTimer.callOnTimeout([&](){
+-            if (!focusWindow || !m_repeatKey) {
++            if (!m_repeatKey) {
+                 return;
+             }
+             auto *device = WInputDevice::from(m_repeatKey->device());
+@@ -99,6 +100,19 @@ public:
+             evPress.setTimestamp(m_repeatKey->timestamp());
+             evRelease.setTimestamp(m_repeatKey->timestamp());
+             const QPointer<WSeat> seatGuard(q_func());
++            // The cooperation capture takes repeat events over the wire even
++            // when no local window has focus, so check it before bailing out.
++            const bool consumed = WCooperationManagerV1::filterKeyRepeat(
++                    q_func(), device, m_repeatKey->nativeScanCode(),
++                    static_cast<uint32_t>(m_repeatKey->timestamp()), true);
++            if (consumed)
++                return;
++            if (!focusWindow) {
++                // Nothing local can consume the repeat.
++                m_repeatTimer.stop();
++                m_repeatKey.reset();
++                return;
++            }
+             handleKeyEvent(evPress);
+             if (seatGuard && focusWindow)
+                 handleKeyEvent(evRelease);
+@@ -635,6 +649,26 @@ void WSeatPrivate::on_keyboard_key(wlr_keyboard_key_event *event, WInputDevice *
+                 text, false, 1, device->qtDevice());
+     e.setTimestamp(event->time_msec);
+ 
++    // Track repeat state before the cooperation filter can consume the key.
++    // Otherwise a grabbed key press never starts the repeat timer and the
++    // capture side sees no repeat events at all.
++    if (et == QEvent::KeyPress && xkb_keymap_key_repeats(keyboard->keymap, code)) {
++        if (m_repeatKey) {
++            m_repeatTimer.stop();
++        }
++        m_repeatKey = std::make_unique<QKeyEvent>(et, qtkey, modifiers, code, event->keycode, wlr_keyboard_get_modifiers(keyboard),
++            text, false, 1, device->qtDevice());
++        m_repeatKey->setTimestamp(event->time_msec);
++        m_repeatTimer.setInterval(keyboard->repeat_info.delay);
++        m_repeatTimer.start();
++    } else if (et == QEvent::KeyRelease && m_repeatKey && m_repeatKey->nativeScanCode() == code) {
++        m_repeatTimer.stop();
++        m_repeatKey.reset();
++    }
++
++    if (WCooperationManagerV1::filterKey(q_func(), device, event))
++        return;
++
+     if (focusWindow) {
+         const QPointer<WSeat> seatGuard(q_func());
+         const QPointer<WInputDevice> deviceGuard(device);
+@@ -642,19 +676,6 @@ void WSeatPrivate::on_keyboard_key(wlr_keyboard_key_event *event, WInputDevice *
+         // Dispatch may have switched desktops or destroyed this seat/device.
+         if (!seatGuard || !deviceGuard || !focusWindow || deviceGuard->seat() != seatGuard)
+             return;
+-        if (et == QEvent::KeyPress && xkb_keymap_key_repeats(keyboard->keymap, code)) {
+-            if (m_repeatKey) {
+-                m_repeatTimer.stop();
+-            }
+-            m_repeatKey = std::make_unique<QKeyEvent>(et, qtkey, modifiers, code, event->keycode, wlr_keyboard_get_modifiers(keyboard),
+-                text, false, 1, device->qtDevice());
+-            m_repeatKey->setTimestamp(event->time_msec);
+-            m_repeatTimer.setInterval(keyboard->repeat_info.delay);
+-            m_repeatTimer.start();
+-        } else if (et == QEvent::KeyRelease && m_repeatKey && m_repeatKey->nativeScanCode() == code) {
+-            m_repeatTimer.stop();
+-            m_repeatKey.reset();
+-        }
+     } else {
+         if (et == QEvent::KeyPress && qt_sendShortcutOverrideEvent((QObject*)qGuiApp,
+                                         e.timestamp(), e.key(), e.modifiers(),
+@@ -1230,6 +1251,13 @@ void WSeat::addFilteredKey(uint32_t keycode)
+     d->filteredKeys.insert(keycode);
+ }
+ 
++void WSeat::stopKeyRepeat()
++{
++    W_D(WSeat);
++    d->m_repeatTimer.stop();
++    d->m_repeatKey.reset();
++}
++
+ void WSeat::removeFilteredKey(uint32_t keycode)
+ {
+     W_D(WSeat);
+diff --git a/waylib/src/server/kernel/wseat.h b/waylib/src/server/kernel/wseat.h
+index 5b5ead0..700ee84 100644
+--- a/waylib/src/server/kernel/wseat.h
++++ b/waylib/src/server/kernel/wseat.h
+@@ -96,6 +96,7 @@ public:
+     WSurface *keyboardFocusSurface() const;
+     void clearKeyboardFocusSurface();
+ 
++    void stopKeyRepeat();
+     void addFilteredKey(uint32_t keycode);
+     void removeFilteredKey(uint32_t keycode);
+     void clearFilteredKeys();
+diff --git a/waylib/src/server/protocols/private/wcooperationmanagerv1.cpp b/waylib/src/server/protocols/private/wcooperationmanagerv1.cpp
+new file mode 100644
+index 0000000..9a19da4
+--- /dev/null
++++ b/waylib/src/server/protocols/private/wcooperationmanagerv1.cpp
+@@ -0,0 +1,968 @@
++// Copyright (C) 2026 UnionTech Software Technology Co., Ltd.
++// SPDX-License-Identifier: Apache-2.0 OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++#include "wcooperationmanagerv1_p.h"
++
++#include "private/wglobal_p.h"
++#include "wcursor.h"
++#include "winputdevice.h"
++#include "woutputlayout.h"
++#include "wscoplistener.h"
++#include "wseat.h"
++#include "wsocket.h"
++#include "wayliblogging.h"
++
++#include "treeland-cooperation-unstable-v1-protocol.h"
++
++#include <wlr_all.h>
++
++#include <QByteArray>
++#include <QDateTime>
++#include <QHash>
++#include <QPointer>
++#include <QSet>
++#include <QtMath>
++#include <xkbcommon/xkbcommon.h>
++
++#include <algorithm>
++#include <cstring>
++#include <utility>
++
++WAYLIB_SERVER_BEGIN_NAMESPACE
++
++class WCooperationCapture;
++
++namespace {
++QHash<WSeat *, WCooperationCapture *> &captureMap();
++QHash<QString, QPointer<WSeat>> &seatMap();
++} // namespace
++
++class Q_DECL_HIDDEN WCooperationManagerV1Private : public WObjectPrivate
++{
++    W_DECLARE_PUBLIC(WCooperationManagerV1)
++public:
++    explicit WCooperationManagerV1Private(WCooperationManagerV1 *qq)
++        : WObjectPrivate(qq)
++    { }
++
++    wl_global *global = nullptr;
++};
++
++namespace {
++
++constexpr uint32_t kModifierShift = 1u;
++constexpr uint32_t kModifierControl = 2u;
++constexpr uint32_t kModifierAlt = 4u;
++constexpr uint32_t kModifierSuper = 8u;
++constexpr uint32_t kModifierMeta = 16u;
++constexpr uint32_t kModifierAltGr = 32u;
++
++constexpr uint32_t kLockCaps = 1u;
++constexpr uint32_t kLockNum = 2u;
++constexpr uint32_t kLockScroll = 4u;
++
++constexpr int kEdgeSuppressMargin = 2;
++
++enum Edge : uint32_t {
++    EdgeNone = 0,
++    EdgeLeft = 1,
++    EdgeRight = 2,
++    EdgeTop = 3,
++    EdgeBottom = 4,
++};
++
++uint32_t semanticModifiers(xkb_state *state)
++{
++    if (!state)
++        return 0;
++
++    uint32_t modifiers = 0;
++    if (xkb_state_mod_name_is_active(state, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_EFFECTIVE) > 0)
++        modifiers |= kModifierShift;
++    if (xkb_state_mod_name_is_active(state, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0)
++        modifiers |= kModifierControl;
++    if (xkb_state_mod_name_is_active(state, XKB_MOD_NAME_ALT, XKB_STATE_MODS_EFFECTIVE) > 0)
++        modifiers |= kModifierAlt;
++    if (xkb_state_mod_name_is_active(state, XKB_MOD_NAME_LOGO, XKB_STATE_MODS_EFFECTIVE) > 0)
++        modifiers |= kModifierSuper;
++    if (xkb_state_mod_name_is_active(state, "Meta", XKB_STATE_MODS_EFFECTIVE) > 0)
++        modifiers |= kModifierMeta;
++    if (xkb_state_mod_name_is_active(state, "LevelThree", XKB_STATE_MODS_EFFECTIVE) > 0)
++        modifiers |= kModifierAltGr;
++    return modifiers;
++}
++
++uint32_t semanticLocks(xkb_state *state)
++{
++    if (!state)
++        return 0;
++
++    uint32_t locks = 0;
++    if (xkb_state_mod_name_is_active(state, XKB_MOD_NAME_CAPS, XKB_STATE_MODS_LOCKED) > 0)
++        locks |= kLockCaps;
++    if (xkb_state_mod_name_is_active(state, XKB_MOD_NAME_NUM, XKB_STATE_MODS_LOCKED) > 0)
++        locks |= kLockNum;
++    // Scroll Lock has no portable xkbcommon name; accept the common aliases.
++    if (xkb_state_mod_name_is_active(state, "Scroll Lock", XKB_STATE_MODS_LOCKED) > 0
++        || xkb_state_mod_name_is_active(state, "Mod3", XKB_STATE_MODS_LOCKED) > 0) {
++        locks |= kLockScroll;
++    }
++    return locks;
++}
++
++uint32_t modifierBitForKeysym(xkb_keysym_t sym)
++{
++    switch (sym) {
++    case XKB_KEY_Shift_L:
++    case XKB_KEY_Shift_R:
++        return kModifierShift;
++    case XKB_KEY_Control_L:
++    case XKB_KEY_Control_R:
++        return kModifierControl;
++    case XKB_KEY_Alt_L:
++    case XKB_KEY_Alt_R:
++        return kModifierAlt;
++    case XKB_KEY_Meta_L:
++    case XKB_KEY_Meta_R:
++        return kModifierMeta;
++    case XKB_KEY_Super_L:
++    case XKB_KEY_Super_R:
++        return kModifierSuper;
++    case XKB_KEY_ISO_Level3_Shift:
++        return kModifierAltGr;
++    default:
++        return 0;
++    }
++}
++
++bool isVirtualDevice(WInputDevice *device)
++{
++    // Headless test compositors have no physical input devices; allow the
++    // headless E2E harness to drive the capture through virtual devices.
++    // Never enabled in a product session.
++    static const bool captureVirtual =
++            !qgetenv("TREELAND_COOPERATION_CAPTURE_VIRTUAL").isEmpty();
++    return device && device->isVirtual() && !captureVirtual;
++}
++
++wlr_box outputBox(WCursor *cursor)
++{
++    wlr_box box{};
++    if (!cursor)
++        return box;
++
++    if (auto *layout = cursor->layout())
++        wlr_output_layout_get_box(layout->handle(), nullptr, &box);
++    return box;
++}
++
++int clampX(const wlr_box &box, int x)
++{
++    if (box.width <= 0)
++        return x;
++    return std::clamp(x, box.x, box.x + box.width - 1);
++}
++
++int clampY(const wlr_box &box, int y)
++{
++    if (box.height <= 0)
++        return y;
++    return std::clamp(y, box.y, box.y + box.height - 1);
++}
++
++} // namespace
++
++class Q_DECL_HIDDEN WCooperationCapture : public QObject
++{
++public:
++    explicit WCooperationCapture(WSeat *seat)
++        : QObject(nullptr)
++        , seat(seat)
++    { }
++
++    WSeat *seat = nullptr;
++    wl_resource *resource = nullptr;
++
++    uint32_t edges = 0;
++    int thickness = 1;
++    int cornerSize = 0;
++    uint32_t lastEdge = EdgeNone;
++    bool edgeSuppress = false;
++
++    bool grabbed = false;
++    bool cursorWasVisible = true;
++    QPointF anchor;
++    QSet<uint32_t> pressedKeys;
++    QSet<uint32_t> preGrabKeys;
++    QSet<uint32_t> pressedButtons;
++    QSet<uint32_t> preGrabButtons;
++
++    uint32_t modifiers = 0;
++    uint32_t locked = 0;
++    uint32_t group = 0;
++    bool modifiersValid = false;
++
++    bool handleMotion(WInputDevice *device, const QPointF &delta, uint32_t timeMsec);
++    bool handleButton(wlr_pointer_button_event *event);
++    bool handleAxis(wlr_pointer_axis_event *event);
++    bool handleKey(WInputDevice *device, wlr_keyboard_key_event *event);
++    bool handleKeyRepeat(WInputDevice *device, uint32_t keycode, uint32_t timeMsec,
++                         bool pressed);
++
++    void setEdges(uint32_t mask, int thicknessPx, int cornerSizePx);
++    void grab(bool hideCursor, int32_t centerX, int32_t centerY);
++    void ungrab(int32_t returnX, int32_t returnY);
++    void revoke();
++    void warpPointer(int32_t x, int32_t y);
++    void checkEdges(const QPointF &pos, uint32_t timeMsec);
++
++    void sendModifiers();
++    void updateModifiersFromSeat();
++    void releasePressedInput();
++    void cleanupOnDestroy();
++    void seatDestroyed();
++};
++
++namespace {
++
++QHash<WSeat *, WCooperationCapture *> &captureMap()
++{
++    static QHash<WSeat *, WCooperationCapture *> map;
++    return map;
++}
++
++QHash<QString, QPointer<WSeat>> &seatMap()
++{
++    static QHash<QString, QPointer<WSeat>> map;
++    return map;
++}
++
++bool &sessionLockedFlag()
++{
++    static bool locked = false;
++    return locked;
++}
++
++void resource_handle_destroy(wl_client *client, wl_resource *resource)
++{
++    Q_UNUSED(client);
++    wl_resource_destroy(resource);
++}
++
++void capture_destroy(wl_resource *resource)
++{
++    auto *capture = static_cast<WCooperationCapture *>(wl_resource_get_user_data(resource));
++    if (!capture)
++        return;
++
++    capture->resource = nullptr;
++    if (capture->seat)
++        captureMap().remove(capture->seat);
++    capture->cleanupOnDestroy();
++    delete capture;
++}
++
++extern const struct treeland_cooperation_capture_v1_interface capture_impl;
++
++void manager_handle_create_capture(wl_client *client, wl_resource *resource,
++                                   uint32_t id, const char *seatName)
++{
++    auto *wclient = WClient::get(client);
++    if (!wclient || wclient->appId() != QByteArrayLiteral("dde-cooperation")) {
++        wl_resource_post_error(resource,
++                               TREELAND_COOPERATION_MANAGER_V1_ERROR_PERMISSION_DENIED,
++                               "cooperation capture requires security-context app_id "
++                               "dde-cooperation");
++        return;
++    }
++
++    const QString name = QString::fromUtf8(seatName ? seatName : "");
++    WSeat *seat = seatMap().value(name).data();
++    if (!seat) {
++        wl_resource_post_error(resource,
++                               TREELAND_COOPERATION_MANAGER_V1_ERROR_INVALID_ARGUMENT,
++                               "unknown seat name");
++        return;
++    }
++    if (captureMap().contains(seat)) {
++        wl_resource_post_error(resource,
++                               TREELAND_COOPERATION_MANAGER_V1_ERROR_SEAT_BUSY,
++                               "seat already has a cooperation capture");
++        return;
++    }
++
++    auto *capture = new WCooperationCapture(seat);
++    auto *captureResource = wl_resource_create(
++            client, &treeland_cooperation_capture_v1_interface,
++            wl_resource_get_version(resource), id);
++    if (!captureResource) {
++        delete capture;
++        wl_client_post_no_memory(client);
++        return;
++    }
++
++    capture->resource = captureResource;
++    wl_resource_set_implementation(captureResource, &capture_impl, capture, capture_destroy);
++    captureMap().insert(seat, capture);
++    QObject::connect(seat, &QObject::destroyed, capture, [capture] {
++        capture->seatDestroyed();
++    });
++}
++
++void capture_handle_set_edges(wl_client *client, wl_resource *resource,
++                              uint32_t edges, int32_t thickness, int32_t cornerSize)
++{
++    Q_UNUSED(client);
++    auto *capture = static_cast<WCooperationCapture *>(wl_resource_get_user_data(resource));
++    if (!capture)
++        return;
++
++    if (capture->grabbed) {
++        wl_resource_post_error(resource,
++                               TREELAND_COOPERATION_MANAGER_V1_ERROR_INVALID_ARGUMENT,
++                               "set_edges while grabbed");
++        return;
++    }
++    if ((edges & ~0xFu) != 0 || thickness < 0 || cornerSize < 0
++        || (edges != 0 && thickness == 0)) {
++        wl_resource_post_error(resource,
++                               TREELAND_COOPERATION_MANAGER_V1_ERROR_INVALID_ARGUMENT,
++                               "invalid edge configuration");
++        return;
++    }
++
++    capture->setEdges(edges, thickness, cornerSize);
++}
++
++void capture_handle_grab(wl_client *client, wl_resource *resource,
++                         int32_t hideCursor, int32_t preserveFocus,
++                         int32_t centerX, int32_t centerY)
++{
++    Q_UNUSED(client);
++    Q_UNUSED(preserveFocus);
++    auto *capture = static_cast<WCooperationCapture *>(wl_resource_get_user_data(resource));
++    if (!capture)
++        return;
++
++    if (capture->grabbed) {
++        wl_resource_post_error(resource,
++                               TREELAND_COOPERATION_MANAGER_V1_ERROR_INVALID_ARGUMENT,
++                               "capture is already grabbed");
++        return;
++    }
++    if (!capture->seat || !capture->seat->cursor()) {
++        wl_resource_post_error(resource,
++                               TREELAND_COOPERATION_MANAGER_V1_ERROR_INVALID_ARGUMENT,
++                               "seat has no cursor");
++        return;
++    }
++
++    // The lock screen must never be mirrored to a cooperation peer. A grab
++    // request that arrives while locked is answered with lost so the client
++    // does not assume it owns the seat.
++    if (sessionLockedFlag()) {
++        treeland_cooperation_capture_v1_send_grab_state(
++                resource, TREELAND_COOPERATION_CAPTURE_V1_GRAB_STATE_LOST);
++        return;
++    }
++
++    capture->grab(hideCursor != 0, centerX, centerY);
++}
++
++void capture_handle_ungrab(wl_client *client, wl_resource *resource,
++                           int32_t returnX, int32_t returnY)
++{
++    Q_UNUSED(client);
++    auto *capture = static_cast<WCooperationCapture *>(wl_resource_get_user_data(resource));
++    if (!capture)
++        return;
++
++    capture->ungrab(returnX, returnY);
++}
++
++void capture_handle_warp_pointer(wl_client *client, wl_resource *resource,
++                                 int32_t x, int32_t y)
++{
++    Q_UNUSED(client);
++    auto *capture = static_cast<WCooperationCapture *>(wl_resource_get_user_data(resource));
++    if (!capture)
++        return;
++
++    capture->warpPointer(x, y);
++}
++
++const struct treeland_cooperation_manager_v1_interface manager_impl = {
++    .destroy = resource_handle_destroy,
++    .create_capture = manager_handle_create_capture,
++};
++
++const struct treeland_cooperation_capture_v1_interface capture_impl = {
++    .set_edges = capture_handle_set_edges,
++    .grab = capture_handle_grab,
++    .ungrab = capture_handle_ungrab,
++    .warp_pointer = capture_handle_warp_pointer,
++    .destroy = resource_handle_destroy,
++};
++
++} // namespace
++
++bool WCooperationCapture::handleMotion(WInputDevice *device, const QPointF &delta,
++                                       uint32_t timeMsec)
++{
++    if (sessionLockedFlag() || isVirtualDevice(device) || !grabbed || !resource)
++        return false;
++
++    treeland_cooperation_capture_v1_send_motion(
++            resource, timeMsec, qRound(anchor.x()), qRound(anchor.y()),
++            qRound(delta.x()), qRound(delta.y()));
++    return true;
++}
++
++bool WCooperationCapture::handleButton(wlr_pointer_button_event *event)
++{
++    auto *device = WInputDevice::fromHandle(&event->pointer->base);
++    if (sessionLockedFlag() || isVirtualDevice(device))
++        return false;
++
++    const bool pressed = event->state == WL_POINTER_BUTTON_STATE_PRESSED;
++    if (pressed)
++        pressedButtons.insert(event->button);
++    else
++        pressedButtons.remove(event->button);
++
++    if (!grabbed || !resource)
++        return false;
++
++    treeland_cooperation_capture_v1_send_button(resource, event->time_msec, event->button,
++                                                pressed ? 1 : 0);
++    return true;
++}
++
++bool WCooperationCapture::handleAxis(wlr_pointer_axis_event *event)
++{
++    auto *device = WInputDevice::fromHandle(&event->pointer->base);
++    if (sessionLockedFlag() || isVirtualDevice(device) || !grabbed || !resource)
++        return false;
++
++    const int32_t value = event->delta_discrete != 0
++            ? event->delta_discrete * 120
++            : qRound(event->delta * 120.0);
++    const uint32_t axis = event->orientation == WL_POINTER_AXIS_HORIZONTAL_SCROLL ? 1u : 0u;
++    treeland_cooperation_capture_v1_send_axis(resource, event->time_msec, axis, value,
++                                              event->delta_discrete);
++    return true;
++}
++
++bool WCooperationCapture::handleKey(WInputDevice *device, wlr_keyboard_key_event *event)
++{
++    if (sessionLockedFlag() || isVirtualDevice(device) || !device)
++        return false;
++
++    auto *keyboard = wlr_keyboard_from_input_device(device->handle());
++    if (!keyboard || !keyboard->xkb_state || !keyboard->keymap)
++        return false;
++
++    const uint32_t keycode = event->keycode;
++    const xkb_keycode_t xkbKeycode = keycode + 8;
++    const xkb_layout_index_t layout = xkb_state_key_get_layout(keyboard->xkb_state, xkbKeycode);
++    const xkb_keysym_t *syms = nullptr;
++    const int count = xkb_keymap_key_get_syms_by_level(keyboard->keymap, xkbKeycode, layout,
++                                                       0, &syms);
++    const xkb_keysym_t keysym = (count > 0 && syms) ? syms[0] : XKB_KEY_NoSymbol;
++
++    const bool pressed = event->state == WL_KEYBOARD_KEY_STATE_PRESSED;
++    if (pressed)
++        pressedKeys.insert(keycode);
++    else
++        pressedKeys.remove(keycode);
++
++    if (!grabbed || !resource)
++        return false;
++
++    if (!pressed && seat)
++        seat->stopKeyRepeat();
++
++    uint32_t mods = semanticModifiers(keyboard->xkb_state);
++    const uint32_t locks = semanticLocks(keyboard->xkb_state);
++    // XKB state is updated after the key signal, so make the modifier key's
++    // own press/release deterministic.
++    if (const uint32_t bit = modifierBitForKeysym(keysym)) {
++        if (pressed)
++            mods |= bit;
++        else
++            mods &= ~bit;
++    }
++
++    if (!modifiersValid || mods != modifiers || locks != locked
++        || static_cast<uint32_t>(layout) != group) {
++        modifiers = mods;
++        locked = locks;
++        group = static_cast<uint32_t>(layout);
++        sendModifiers();
++    }
++
++    treeland_cooperation_capture_v1_send_key(resource, event->time_msec, keycode,
++                                             pressed ? 1 : 0,
++                                             static_cast<uint32_t>(keysym));
++    return true;
++}
++
++bool WCooperationCapture::handleKeyRepeat(WInputDevice *device, uint32_t keycode,
++                                          uint32_t timeMsec, bool pressed)
++{
++    if (sessionLockedFlag() || !grabbed || !resource)
++        return false;
++
++    // The repeat timer synthesises a press/release pair. The press is sent as
++    // a second key press; the capture protocol infers repeat from the keycode
++    // already being down. The release only exists for local delivery, so it is
++    // consumed without a wire event.
++    if (!pressed)
++        return true;
++    if (!device)
++        return false;
++
++    auto *keyboard = wlr_keyboard_from_input_device(device->handle());
++    if (!keyboard || !keyboard->xkb_state || !keyboard->keymap)
++        return false;
++
++    // The caller passes the Qt native scan code, which is already an XKB
++    // keycode (evdev + 8); the wire format uses evdev codes like handleKey().
++    const xkb_keycode_t xkbKeycode = keycode;
++    const xkb_layout_index_t layout = xkb_state_key_get_layout(keyboard->xkb_state, xkbKeycode);
++    const xkb_keysym_t *syms = nullptr;
++    const int count = xkb_keymap_key_get_syms_by_level(keyboard->keymap, xkbKeycode, layout,
++                                                       0, &syms);
++    const xkb_keysym_t keysym = (count > 0 && syms) ? syms[0] : XKB_KEY_NoSymbol;
++    if (keysym == XKB_KEY_NoSymbol)
++        return false;
++
++    treeland_cooperation_capture_v1_send_key(resource, timeMsec, keycode - 8, 1,
++                                             static_cast<uint32_t>(keysym));
++    return true;
++}
++
++void WCooperationCapture::setEdges(uint32_t mask, int thicknessPx, int cornerSizePx)
++{
++    edges = mask;
++    thickness = thicknessPx;
++    cornerSize = cornerSizePx;
++    lastEdge = EdgeNone;
++    edgeSuppress = false;
++}
++
++void WCooperationCapture::sendModifiers()
++{
++    if (!resource)
++        return;
++
++    treeland_cooperation_capture_v1_send_modifiers(resource, modifiers, locked, group);
++    modifiersValid = true;
++}
++
++void WCooperationCapture::updateModifiersFromSeat()
++{
++    if (!seat)
++        return;
++
++    auto *device = seat->keyboard();
++    auto *keyboard = device ? wlr_keyboard_from_input_device(device->handle()) : nullptr;
++    if (!keyboard || !keyboard->xkb_state)
++        return;
++
++    modifiers = semanticModifiers(keyboard->xkb_state);
++    locked = semanticLocks(keyboard->xkb_state);
++    group = static_cast<uint32_t>(
++            xkb_state_serialize_layout(keyboard->xkb_state, XKB_STATE_LAYOUT_EFFECTIVE));
++    sendModifiers();
++}
++
++void WCooperationCapture::grab(bool hideCursor, int32_t centerX, int32_t centerY)
++{
++    auto *cursor = seat ? seat->cursor() : nullptr;
++    if (!cursor)
++        return;
++
++    anchor = cursor->position();
++    cursorWasVisible = cursor->isVisible();
++    preGrabKeys = pressedKeys;
++    preGrabButtons = pressedButtons;
++
++    const wlr_box box = outputBox(cursor);
++    int x = centerX >= 0 ? centerX : (box.width > 0 ? box.x + box.width / 2 : qRound(anchor.x()));
++    int y = centerY >= 0 ? centerY : (box.height > 0 ? box.y + box.height / 2 : qRound(anchor.y()));
++    x = clampX(box, x);
++    y = clampY(box, y);
++
++    grabbed = true;
++    lastEdge = EdgeNone;
++    edgeSuppress = false;
++
++    if (hideCursor)
++        cursor->setVisible(false);
++    cursor->setPosition(QPointF(x, y));
++    anchor = QPointF(x, y);
++
++    modifiersValid = false;
++    updateModifiersFromSeat();
++
++    if (resource)
++        treeland_cooperation_capture_v1_send_grab_state(
++                resource, TREELAND_COOPERATION_CAPTURE_V1_GRAB_STATE_GRABBED);
++}
++
++void WCooperationCapture::ungrab(int32_t returnX, int32_t returnY)
++{
++    if (!grabbed)
++        return;
++
++    grabbed = false;
++    if (seat)
++        seat->stopKeyRepeat();
++
++    auto *cursor = seat ? seat->cursor() : nullptr;
++    const wlr_box box = outputBox(cursor);
++    const int x = clampX(box, returnX);
++    const int y = clampY(box, returnY);
++    if (cursor) {
++        cursor->setVisible(cursorWasVisible);
++        cursor->setPosition(QPointF(x, y));
++    }
++    anchor = QPointF(x, y);
++
++    releasePressedInput();
++    lastEdge = EdgeNone;
++    edgeSuppress = true;
++
++    if (resource)
++        treeland_cooperation_capture_v1_send_grab_state(
++                resource, TREELAND_COOPERATION_CAPTURE_V1_GRAB_STATE_UNGRABBED);
++}
++
++// Session lock / VT switch takes the seat away from the cooperation peer.
++// Restore the local cursor, replay presses that were still held, and tell the
++// client that the grab was lost instead of silently continuing to mirror the
++// lock screen.
++void WCooperationCapture::revoke()
++{
++    if (!grabbed)
++        return;
++
++    grabbed = false;
++    if (seat)
++        seat->stopKeyRepeat();
++
++    auto *cursor = seat ? seat->cursor() : nullptr;
++    if (cursor) {
++        cursor->setVisible(cursorWasVisible);
++        cursor->setPosition(anchor);
++    }
++
++    releasePressedInput();
++    lastEdge = EdgeNone;
++    edgeSuppress = true;
++
++    if (resource)
++        treeland_cooperation_capture_v1_send_grab_state(
++                resource, TREELAND_COOPERATION_CAPTURE_V1_GRAB_STATE_LOST);
++}
++
++void WCooperationCapture::warpPointer(int32_t x, int32_t y)
++{
++    auto *cursor = seat ? seat->cursor() : nullptr;
++    if (!cursor)
++        return;
++
++    const wlr_box box = outputBox(cursor);
++    const int px = clampX(box, x);
++    const int py = clampY(box, y);
++    cursor->setPosition(QPointF(px, py));
++    if (grabbed)
++        anchor = QPointF(px, py);
++}
++
++void WCooperationCapture::checkEdges(const QPointF &pos, uint32_t timeMsec)
++{
++    if (sessionLockedFlag())
++        return;
++
++    if (edges == 0) {
++        lastEdge = EdgeNone;
++        edgeSuppress = false;
++        return;
++    }
++    if (grabbed || !resource)
++        return;
++
++    auto *cursor = seat ? seat->cursor() : nullptr;
++    if (!cursor)
++        return;
++
++    const wlr_box box = outputBox(cursor);
++    if (box.width <= 0 || box.height <= 0)
++        return;
++
++    const int x = qRound(pos.x());
++    const int y = qRound(pos.y());
++    const int band = thickness > 0 ? thickness : 1;
++    const bool cornerExcludedHorizontal = cornerSize > 0
++            && (y < box.y + cornerSize || y >= box.y + box.height - cornerSize);
++    const bool cornerExcludedVertical = cornerSize > 0
++            && (x < box.x + cornerSize || x >= box.x + box.width - cornerSize);
++
++    if (edgeSuppress) {
++        const int margin = band + kEdgeSuppressMargin;
++        const bool clearlyOutside = x >= box.x + margin
++                && x < box.x + box.width - margin
++                && y >= box.y + margin
++                && y < box.y + box.height - margin;
++        if (!clearlyOutside)
++            return;
++        edgeSuppress = false;
++    }
++
++    uint32_t edge = EdgeNone;
++    if ((edges & 1u) && x < box.x + band && !cornerExcludedHorizontal)
++        edge = EdgeLeft;
++    else if ((edges & 2u) && x >= box.x + box.width - band && !cornerExcludedHorizontal)
++        edge = EdgeRight;
++    else if ((edges & 4u) && y < box.y + band && !cornerExcludedVertical)
++        edge = EdgeTop;
++    else if ((edges & 8u) && y >= box.y + box.height - band && !cornerExcludedVertical)
++        edge = EdgeBottom;
++
++    if (edge == lastEdge)
++        return;
++
++    lastEdge = edge;
++    if (edge == EdgeNone)
++        return;
++
++    treeland_cooperation_capture_v1_send_edge(resource, edge, x, y, timeMsec);
++}
++
++void WCooperationCapture::releasePressedInput()
++{
++    if (!seat)
++        return;
++
++    auto *wlrSeat = seat->handle();
++    if (!wlrSeat)
++        return;
++
++    const uint32_t now = static_cast<uint32_t>(QDateTime::currentMSecsSinceEpoch());
++
++    QSet<uint32_t> keys = pressedKeys;
++    keys.unite(preGrabKeys);
++    for (const uint32_t key : std::as_const(keys))
++        wlr_seat_keyboard_notify_key(wlrSeat, now, key, WL_KEYBOARD_KEY_STATE_RELEASED);
++
++    QSet<uint32_t> buttons = pressedButtons;
++    buttons.unite(preGrabButtons);
++    for (const uint32_t button : std::as_const(buttons))
++        wlr_seat_pointer_notify_button(wlrSeat, now, button,
++                                       WL_POINTER_BUTTON_STATE_RELEASED);
++    if (!buttons.isEmpty())
++        wlr_seat_pointer_notify_frame(wlrSeat);
++
++    pressedKeys.clear();
++    preGrabKeys.clear();
++    pressedButtons.clear();
++    preGrabButtons.clear();
++    modifiersValid = false;
++}
++
++void WCooperationCapture::cleanupOnDestroy()
++{
++    if (!grabbed)
++        return;
++
++    grabbed = false;
++    if (seat)
++        seat->stopKeyRepeat();
++    auto *cursor = seat ? seat->cursor() : nullptr;
++    if (cursor) {
++        cursor->setVisible(cursorWasVisible);
++        cursor->setPosition(anchor);
++    }
++    releasePressedInput();
++}
++
++void WCooperationCapture::seatDestroyed()
++{
++    if (grabbed)
++        grabbed = false;
++
++    if (seat)
++        captureMap().remove(seat);
++    seat = nullptr;
++
++    auto *r = resource;
++    resource = nullptr;
++    if (r) {
++        wl_resource_set_user_data(r, nullptr);
++        wl_resource_destroy(r);
++    }
++    delete this;
++}
++
++WCooperationManagerV1::WCooperationManagerV1(QObject *parent)
++    : QObject(parent)
++    , WObject(*new WCooperationManagerV1Private(this))
++{ }
++
++WCooperationManagerV1::~WCooperationManagerV1() = default;
++
++QByteArrayView WCooperationManagerV1::interfaceName() const
++{
++    return treeland_cooperation_manager_v1_interface.name;
++}
++
++void WCooperationManagerV1::addSeat(WSeat *seat)
++{
++    if (!seat)
++        return;
++
++    const QString name = seat->name();
++    seatMap().insert(name, seat);
++    QObject::connect(seat, &QObject::destroyed, seat, [name] {
++        seatMap().remove(name);
++    });
++}
++
++void WCooperationManagerV1::removeSeat(WSeat *seat)
++{
++    if (!seat)
++        return;
++
++    const auto it = seatMap().find(seat->name());
++    if (it != seatMap().end() && it.value() == seat)
++        seatMap().erase(it);
++}
++
++void WCooperationManagerV1::setSessionLocked(bool locked)
++{
++    sessionLockedFlag() = locked;
++    if (!locked)
++        return;
++
++    const auto captures = captureMap();
++    for (auto *capture : captures) {
++        if (capture)
++            capture->revoke();
++    }
++}
++
++bool WCooperationManagerV1::filterPointerMotion(WSeat *seat, WInputDevice *device,
++                                                const QPointF &delta, uint32_t timeMsec)
++{
++    if (!seat || !device)
++        return false;
++
++    auto *capture = captureMap().value(seat);
++    return capture && capture->handleMotion(device, delta, timeMsec);
++}
++
++bool WCooperationManagerV1::filterPointerButton(WSeat *seat,
++                                                wlr_pointer_button_event *event)
++{
++    if (!seat || !event)
++        return false;
++
++    auto *capture = captureMap().value(seat);
++    return capture && capture->handleButton(event);
++}
++
++bool WCooperationManagerV1::filterPointerAxis(WSeat *seat, wlr_pointer_axis_event *event)
++{
++    if (!seat || !event)
++        return false;
++
++    auto *capture = captureMap().value(seat);
++    return capture && capture->handleAxis(event);
++}
++
++bool WCooperationManagerV1::filterKey(WSeat *seat, WInputDevice *device,
++                                      wlr_keyboard_key_event *event)
++{
++    if (!seat || !device || !event)
++        return false;
++
++    auto *capture = captureMap().value(seat);
++    return capture && capture->handleKey(device, event);
++}
++
++bool WCooperationManagerV1::filterKeyRepeat(WSeat *seat, WInputDevice *device,
++                                            uint32_t keycode, uint32_t timeMsec,
++                                            bool pressed)
++{
++    if (!seat || !device)
++        return false;
++
++    auto *capture = captureMap().value(seat);
++    return capture && capture->handleKeyRepeat(device, keycode, timeMsec, pressed);
++}
++
++void WCooperationManagerV1::checkEdges(WSeat *seat, const QPointF &pos, uint32_t timeMsec)
++{
++    if (!seat)
++        return;
++
++    if (auto *capture = captureMap().value(seat))
++        capture->checkEdges(pos, timeMsec);
++}
++
++void WCooperationManagerV1::create(WServer *server)
++{
++    auto *d = d_func();
++    Q_ASSERT(!d->global);
++    d->global = wl_global_create(server->handle(),
++                                 &treeland_cooperation_manager_v1_interface, 1,
++                                 this, &WCooperationManagerV1::bind);
++    Q_ASSERT(d->global);
++    m_handle = this;
++}
++
++void WCooperationManagerV1::destroy(WServer *server)
++{
++    Q_UNUSED(server);
++
++    const auto captures = captureMap();
++    captureMap().clear();
++    for (auto *capture : captures) {
++        auto *resource = capture->resource;
++        capture->resource = nullptr;
++        if (resource) {
++            wl_resource_set_user_data(resource, nullptr);
++            wl_resource_destroy(resource);
++        }
++        capture->cleanupOnDestroy();
++        delete capture;
++    }
++
++    auto *d = d_func();
++    if (d->global) {
++        wl_global_destroy(d->global);
++        d->global = nullptr;
++    }
++    m_handle = nullptr;
++}
++
++wl_global *WCooperationManagerV1::global() const
++{
++    return d_func()->global;
++}
++
++void WCooperationManagerV1::bind(wl_client *client, void *data, uint32_t version, uint32_t id)
++{
++    auto *manager = static_cast<WCooperationManagerV1 *>(data);
++    auto *resource = wl_resource_create(client, &treeland_cooperation_manager_v1_interface,
++                                        version, id);
++    if (!resource) {
++        wl_client_post_no_memory(client);
++        return;
++    }
++    wl_resource_set_implementation(resource, &manager_impl, manager, nullptr);
++}
++
++WAYLIB_SERVER_END_NAMESPACE
+diff --git a/waylib/src/server/protocols/private/wcooperationmanagerv1_p.h b/waylib/src/server/protocols/private/wcooperationmanagerv1_p.h
+new file mode 100644
+index 0000000..f72d9fe
+--- /dev/null
++++ b/waylib/src/server/protocols/private/wcooperationmanagerv1_p.h
+@@ -0,0 +1,75 @@
++// Copyright (C) 2026 UnionTech Software Technology Co., Ltd.
++// SPDX-License-Identifier: Apache-2.0 OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++#pragma once
++
++#include <wlr_fwd.h>
++#include <wglobal.h>
++#include <wserver.h>
++
++#include <QObject>
++#include <QPointF>
++
++struct wl_client;
++struct wl_resource;
++struct wlr_pointer_motion_event;
++struct wlr_pointer_motion_absolute_event;
++struct wlr_pointer_button_event;
++struct wlr_pointer_axis_event;
++struct wlr_keyboard_key_event;
++
++WAYLIB_SERVER_BEGIN_NAMESPACE
++class WSeat;
++class WInputDevice;
++class WCooperationManagerV1Private;
++
++// Privileged input cooperation protocol (treeland_cooperation_unstable_v1).
++//
++// A trusted client (security-context app_id "dde-cooperation") can create one
++// capture object per seat. While ungrabbed a capture only reports pointer edge
++// crossings; grab() suppresses local delivery and mirrors motion/button/axis/
++// key events to the capture object. See the protocol XML for the contract.
++class WAYLIB_SERVER_EXPORT WCooperationManagerV1 : public QObject,
++                                                  public WObject,
++                                                  public WServerInterface
++{
++    Q_OBJECT
++    W_DECLARE_PRIVATE(WCooperationManagerV1)
++public:
++    explicit WCooperationManagerV1(QObject *parent = nullptr);
++    ~WCooperationManagerV1() override;
++
++    QByteArrayView interfaceName() const override;
++
++    // Seats are registered by the session seat manager so a capture can be
++    // resolved from the wl_seat name sent by the client.
++    void addSeat(WSeat *seat);
++    void removeSeat(WSeat *seat);
++
++    // Hooks called from WCursor/WSeat before the normal event path.
++    // true means the event was consumed by an active grab.
++    static bool filterPointerMotion(WSeat *seat, WInputDevice *device,
++                                    const QPointF &delta, uint32_t timeMsec);
++    static bool filterPointerButton(WSeat *seat, wlr_pointer_button_event *event);
++    static bool filterPointerAxis(WSeat *seat, wlr_pointer_axis_event *event);
++    static bool filterKey(WSeat *seat, WInputDevice *device, wlr_keyboard_key_event *event);
++    static bool filterKeyRepeat(WSeat *seat, WInputDevice *device, uint32_t keycode,
++                                uint32_t timeMsec, bool pressed);
++
++    // Session lock / VT switch revokes every active grab (grab_state lost),
++    // stops mirroring input, and refuses new grabs until the session unlocks.
++    static void setSessionLocked(bool locked);
++
++    // Edge detection after the cursor has been moved (not grabbed).
++    static void checkEdges(WSeat *seat, const QPointF &pos, uint32_t timeMsec);
++
++protected:
++    void create(WServer *server) override;
++    void destroy(WServer *server) override;
++    wl_global *global() const override;
++
++private:
++    static void bind(wl_client *client, void *data, uint32_t version, uint32_t id);
++};
++
++WAYLIB_SERVER_END_NAMESPACE
