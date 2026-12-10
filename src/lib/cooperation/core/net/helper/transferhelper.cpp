@@ -450,6 +450,7 @@ void TransferHelper::notifyPairingRequest(const QString &nick, const QString &ip
     d->targetDeviceIp = ip;
     d->pairingPeerIp = ip;
 
+#ifdef __linux__
     static QString msg(tr("\"%1\" requests to pair with this device"));
     QStringList actions { NotifyRejectAction, tr("Reject"),
                           NotifyAcceptAction, tr("Accept"),
@@ -457,6 +458,10 @@ void TransferHelper::notifyPairingRequest(const QString &nick, const QString &ip
     QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
     d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25)),
                      actions, 10 * 1000, hitMap);
+#else
+    // 非 Linux 平台没有通知服务，用确认对话框代替通知，接受/拒绝同样走 onActionTriggered
+    d->transDialog()->showPairingDialog(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25), ip);
+#endif
 }
 
 void TransferHelper::notifyTransferRequest(const QString &nick, const QString &ip)

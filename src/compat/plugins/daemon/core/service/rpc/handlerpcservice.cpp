@@ -54,6 +54,14 @@ void HandleRpcService::handleRpcLogin(bool result, const QString &targetAppname,
     if (result) {
         SendRpcService::instance()->createRpcSender(appName, ip, UNI_RPC_PORT_BASE);
         SendRpcService::instance()->setTargetAppName(appName, targetAppname);
+        // 回执发送（doReplyTransfer）按 MainAppName 查找发送通道，而登录这里只登记了
+        // 目标应用名；必须同时按对端应用名登记同一 ip，否则首次接受后回执查不到通道被丢弃
+        if (appName != targetAppname) {
+            // 回执最终以 targetAppname 作为报文里的 tarAppname（V20 对调后用它找应用），
+            // 因此别名通道的目标名必须保持 targetAppname，不能覆盖成 appName
+            SendRpcService::instance()->createRpcSender(targetAppname, ip, UNI_RPC_PORT_BASE);
+            SendRpcService::instance()->setTargetAppName(targetAppname, targetAppname);
+        }
         // 设置为文件传输的连接状态
         Comshare::instance()->updateStatus(CURRENT_STATUS_TRAN_CONNECT);
         Comshare::instance()->updateComdata(appName, targetAppname, ip);
@@ -643,8 +651,11 @@ void HandleRpcService::startRemoteServer(const quint16 port)
                 if (!tokenOk) {
                     ELOG << "auth required but token mismatch from " << peerIp.toStdString()
                          << ", drop message type=" << indata.type;
+                    // 必须按原消息类型回应答：回 UNKOWN 会让调用方的应答配对错位，
+                    // 后续所有 RPC 读到错误应答，最终在解析异常时崩溃
                     OutData data;
-                    data.type = UNKOWN;
+                    data.type = indata.type;
+                    data.json = co::Json({ { "result", false }, { "msg", "unauthorized" } }).str();
                     _outgo_chan << data;
                     continue;
                 }
@@ -808,8 +819,9 @@ void HandleRpcService::startRemoteServer(const quint16 port)
                 break;
             }
             default:{
+                // 未知类型也要按原类型回应答，避免调用方应答队列错位
                 OutData data;
-                data.type = UNKOWN;
+                data.type = indata.type;
                 _outgo_chan << data;
                 break;
             }

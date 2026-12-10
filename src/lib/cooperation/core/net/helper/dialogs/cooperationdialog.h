@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -21,6 +21,7 @@ public:
     explicit ConfirmWidget(QWidget *parent = nullptr);
 
     void setDeviceName(const QString &name);
+    void setPairingMessage(const QString &name, const QString &ip);
 
 Q_SIGNALS:
     void accepted();
@@ -103,6 +104,7 @@ public:
     explicit CooperationTransDialog(QWidget *parent = nullptr);
 
     void showConfirmDialog(const QString &name);
+    void showPairingDialog(const QString &name, const QString &ip);
     void showWaitConfirmDialog();
     void showResultDialog(bool success, const QString &msg, bool view = true);
     void showProgressDialog(const QString &title);

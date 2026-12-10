@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 - 2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -25,6 +25,13 @@ void ConfirmWidget::setDeviceName(const QString &name)
     static QString msg(tr("\"%1\" send some files to you"));
     msgLabel->setText(msg.arg(name));
     DLOG << "Set device name for confirmation:" << name.toStdString();
+}
+
+void ConfirmWidget::setPairingMessage(const QString &name, const QString &ip)
+{
+    static QString msg(tr("\"%1\" (%2) requests to pair with this device. Accept?"));
+    msgLabel->setText(msg.arg(name, ip));
+    DLOG << "Set pairing message for:" << name.toStdString() << ip.toStdString();
 }
 
 void ConfirmWidget::init()
@@ -214,6 +221,14 @@ void CooperationTransDialog::showConfirmDialog(const QString &name)
 {
     DLOG << "Showing confirm dialog for device:" << name.toStdString();
     confirmWidget->setDeviceName(name);
+    mainLayout->setCurrentWidget(confirmWidget);
+    show();
+}
+
+void CooperationTransDialog::showPairingDialog(const QString &name, const QString &ip)
+{
+    DLOG << "Showing pairing dialog for device:" << name.toStdString() << ip.toStdString();
+    confirmWidget->setPairingMessage(name, ip);
     mainLayout->setCurrentWidget(confirmWidget);
     show();
 }
