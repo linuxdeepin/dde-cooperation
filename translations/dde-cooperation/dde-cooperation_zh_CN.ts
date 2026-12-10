@@ -56,6 +56,11 @@
         <comment>button</comment>
         <translation>接受</translation>
     </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/cooperationdialog.cpp" line="30"/>
+        <source>&quot;%1&quot; (%2) requests to pair with this device. Accept?</source>
+        <translation>“%1”（%2）请求与本设备配对，是否接受？</translation>
+    </message>
 </context>
 <context>
     <name>cooperation_core::CooperationSearchEdit</name>
@@ -912,6 +917,11 @@
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="629"/>
         <source>The other party rejects your request</source>
         <translation>对方已拒绝您的请求</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="454"/>
+        <source>&quot;%1&quot; requests to pair with this device</source>
+        <translation>“%1”请求与本设备配对</translation>
     </message>
 </context>
 <context>

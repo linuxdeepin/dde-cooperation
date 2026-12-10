@@ -92,13 +92,19 @@ void SendRpcWork::handleDoSendProtoMsg(const uint32 type, const QString appName,
         }
 
     } else {
-        SendResult res;
+        // 通道不存在时原先会静默丢弃消息，这里补上错误记录
+        ELOG << "compat send failed: no remote sender, appName = " << appName.toStdString()
+             << ", type = " << type;
         res.protocolType = type;
         res.errorType = PARAM_ERROR;
         res.data = "There is no remote sender!!!!!!";
     }
     if (_stoped)
         return;
+    if (res.errorType < INVOKE_OK)
+        WLOG << "compat send result: appName = " << appName.toStdString()
+             << ", type = " << type << ", errorType = " << res.errorType
+             << ", data = " << res.data.c_str();
     // todo 发送信号给其他使用模块
     emit sendToRpcResult(appName, res.as_json().str().c_str());
 }
