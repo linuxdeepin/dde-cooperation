@@ -574,6 +574,44 @@ io_context& file::io_context_ref() const {
     return service_->get_io_context();
 }
 
+void file::async_read_impl(void* data, std::size_t size,
+                           std::function<void(const uasio::error_code&, std::size_t)> handler) {
+    if (!is_open()) {
+        io_context& ioc = io_context_ref();
+        ioc.post([handler = std::move(handler)]() {
+            handler(make_error_code(error::not_connected), 0);
+        });
+        return;
+    }
+
+    service_->async_read(data, size, std::move(handler));
+}
+
+void file::async_write_impl(const void* data, std::size_t size,
+                            std::function<void(const uasio::error_code&, std::size_t)> handler) {
+    if (!is_open()) {
+        io_context& ioc = io_context_ref();
+        ioc.post([handler = std::move(handler)]() {
+            handler(make_error_code(error::not_connected), 0);
+        });
+        return;
+    }
+
+    service_->async_write(data, size, std::move(handler));
+}
+
+void file::async_flush_impl(std::function<void(const uasio::error_code&)> handler) {
+    if (!is_open()) {
+        io_context& ioc = io_context_ref();
+        ioc.post([handler = std::move(handler)]() {
+            handler(make_error_code(error::not_connected));
+        });
+        return;
+    }
+
+    service_->async_flush(std::move(handler));
+}
+
 void file::close(error_code& ec) {
     if (service_) {
         service_->close(ec);
