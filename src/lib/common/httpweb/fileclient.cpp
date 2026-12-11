@@ -110,7 +110,7 @@ public:
             _handler = std::move(cb);
         }
         // Must sleep for release something, or it will be blocked in request
-        BaseKit::Thread::Yield();
+        BaseKit::Thread::YieldCurrent();
         BaseKit::Thread::Sleep(1);
     }
 
@@ -591,7 +591,7 @@ bool FileClient::downloadFile(const std::string &name, const std::string &rename
                 break;
             }
             timeout_done.fetch_add(1);
-            BaseKit::Thread::Yield();
+            BaseKit::Thread::YieldCurrent();
             BaseKit::Thread::Sleep(1);
         }
 
@@ -617,7 +617,7 @@ bool FileClient::downloadFile(const std::string &name, const std::string &rename
             }
             _httpClient->DisconnectAsync();
             for (int i = 0; i < 200 && _httpClient->IsConnected(); ++i) {
-                BaseKit::Thread::Yield();
+                BaseKit::Thread::YieldCurrent();
                 BaseKit::Thread::Sleep(1);
             }
         }

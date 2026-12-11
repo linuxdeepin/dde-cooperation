@@ -3,6 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "asio/ssl_context.h"
+// asio::ssl::context::native_handle() 返回的是 uasio::ssl::context_impl*，
+// 要取真正的 SSL_CTX* 还得再走一层。
+#include "ssl/context_impl.h"
 
 #if defined(_WIN32) || defined(_WIN64)
 #include <wincrypt.h>
@@ -35,7 +38,8 @@ void SSLContext::set_root_certs()
     CertCloseStore(hStore, 0);
 
     // Attach X509_STORE to the current SSL context
-    SSL_CTX_set_cert_store(native_handle(), store);
+    if (auto *impl = native_handle())
+        SSL_CTX_set_cert_store(impl->native_handle(), store);
 #endif
 }
 

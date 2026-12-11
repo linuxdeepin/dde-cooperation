@@ -93,7 +93,7 @@ bool Service::Start(bool polling)
 
     // Wait for service is started
     while (!IsStarted())
-        BaseKit::Thread::Yield();
+        BaseKit::Thread::YieldCurrent();
 
     return true;
 }
@@ -135,7 +135,7 @@ bool Service::Stop()
 
     // Wait for service is stopped
     while (IsStarted())
-        BaseKit::Thread::Yield();
+        BaseKit::Thread::YieldCurrent();
 
     return true;
 }

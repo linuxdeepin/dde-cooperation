@@ -101,8 +101,8 @@ public:
     static void SleepUntil(const UtcTimestamp& timestamp) noexcept
     { SleepFor(timestamp - UtcTimestamp()); }
 
-    //! Yield to other threads
-    static void Yield() noexcept;
+    //! Yield to other threads（不能叫 Yield：Windows SDK 有同名宏）
+    static void YieldCurrent() noexcept;
 
     //! Get the current thread CPU affinity bitset
     /*!

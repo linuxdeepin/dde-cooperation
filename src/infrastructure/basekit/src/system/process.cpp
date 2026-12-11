@@ -151,7 +151,7 @@ public:
         {
             result = waitpid(_pid, &status, WNOHANG);
             if (result == 0)
-                Thread::Yield();
+                Thread::YieldCurrent();
         }
         while ((result == 0) || ((result < 0) && (errno == EINTR)));
 

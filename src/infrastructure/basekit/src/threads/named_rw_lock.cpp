@@ -276,7 +276,7 @@ public:
             }
 
             // Yield to other threads
-            Thread::Yield();
+            Thread::YieldCurrent();
         }
     }
 
@@ -336,7 +336,7 @@ public:
             }
 
             // Yield to other threads
-            Thread::Yield();
+            Thread::YieldCurrent();
         }
     }
 
@@ -388,7 +388,7 @@ public:
             }
 
             // Yield to other threads
-            Thread::Yield();
+            Thread::YieldCurrent();
         }
     }
 
@@ -448,7 +448,7 @@ public:
             }
 
             // Yield to other threads
-            Thread::Yield();
+            Thread::YieldCurrent();
         }
     }
 
@@ -539,7 +539,7 @@ bool NamedRWLock::TryLockReadFor(const Timespan& timespan)
             if (TryLockRead())
                 return true;
             else
-                Thread::Yield();
+                Thread::YieldCurrent();
         }
 
         // Failed to acquire read lock
@@ -563,7 +563,7 @@ bool NamedRWLock::TryLockWriteFor(const Timespan& timespan)
             if (TryLockWrite())
                 return true;
             else
-                Thread::Yield();
+                Thread::YieldCurrent();
         }
 
         // Failed to acquire write lock
@@ -587,7 +587,7 @@ bool NamedRWLock::TryConvertWriteToReadFor(const Timespan& timespan)
             if (TryConvertWriteToRead())
                 return true;
             else
-                Thread::Yield();
+                Thread::YieldCurrent();
         }
 
         // Failed to convert write lock to read lock

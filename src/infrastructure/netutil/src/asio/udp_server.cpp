@@ -225,7 +225,7 @@ bool UDPServer::Restart()
         return false;
 
     while (IsStarted())
-        BaseKit::Thread::Yield();
+        BaseKit::Thread::YieldCurrent();
 
     return Start();
 }

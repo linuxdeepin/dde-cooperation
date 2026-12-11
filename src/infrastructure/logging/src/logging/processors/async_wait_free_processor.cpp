@@ -87,7 +87,7 @@ bool AsyncWaitFreeProcessor::EnqueueRecord(bool discard, Record& record)
 
         // If the overflow policy is blocking then yield if the queue is full
         while (!_queue.Enqueue(record))
-            BaseKit::Thread::Yield();
+            BaseKit::Thread::YieldCurrent();
     }
 
     return true;

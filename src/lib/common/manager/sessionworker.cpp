@@ -381,7 +381,7 @@ bool SessionWorker::sendAsyncRequest(const QString &target, const proto::OriginM
     DLOG << "sendAsyncRequest to target: " << target.toStdString() << " realIP: " << _realIP.toStdString();
 
     // Sleep for release something
-    BaseKit::Thread::Yield();
+    BaseKit::Thread::YieldCurrent();
     BaseKit::Thread::Sleep(1);
 
     std::string ip = target.toStdString();
@@ -574,7 +574,7 @@ bool SessionWorker::connect(QString &address, int port)
             break;
         }
         BaseKit::Thread::Sleep(1);
-        BaseKit::Thread::Yield();
+        BaseKit::Thread::YieldCurrent();
         wait_cout++;
     };
 

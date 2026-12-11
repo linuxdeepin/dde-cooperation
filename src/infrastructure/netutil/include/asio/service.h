@@ -145,7 +145,7 @@ protected:
     virtual void onStopped() {}
 
     //! Handle service idle notification
-    virtual void onIdle() { BaseKit::Thread::Yield(); }
+    virtual void onIdle() { BaseKit::Thread::YieldCurrent(); }
 
     //! Handle error notification
     /*!

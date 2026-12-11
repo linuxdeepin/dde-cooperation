@@ -407,7 +407,7 @@ bool UDPClient::ReconnectAsync()
         return false;
 
     while (IsConnected())
-        BaseKit::Thread::Yield();
+        BaseKit::Thread::YieldCurrent();
 
     return ConnectAsync();
 }

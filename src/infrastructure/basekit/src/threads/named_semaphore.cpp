@@ -117,7 +117,7 @@ public:
                 if (TryLock())
                     return true;
                 else
-                    Thread::Yield();
+                    Thread::YieldCurrent();
             }
 
             // Failed to acquire lock

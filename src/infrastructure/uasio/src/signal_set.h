@@ -7,7 +7,11 @@
 
 #include "io_context.h"
 #include "error.h"
+#if defined(_WIN32)
+#include <csignal>
+#else
 #include <signal.h>
+#endif
 #include <vector>
 #include <functional>
 #include <memory>
@@ -16,6 +20,42 @@
 #include <unordered_set>
 
 namespace uasio {
+
+namespace detail {
+
+// Windows 没有 sigaction/sigemptyset，只能用 CRT 的 signal()，
+// 这里把两侧的差异收在两个小函数里。
+#if defined(_WIN32)
+inline bool install_signal_handler(int signal_number, void (*handler)(int))
+{
+    return std::signal(signal_number, handler) != SIG_ERR;
+}
+
+inline bool restore_default_signal_handler(int signal_number)
+{
+    return std::signal(signal_number, SIG_DFL) != SIG_ERR;
+}
+#else
+inline bool install_signal_handler(int signal_number, void (*handler)(int))
+{
+    struct sigaction sa;
+    sa.sa_handler = handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    return ::sigaction(signal_number, &sa, nullptr) != -1;
+}
+
+inline bool restore_default_signal_handler(int signal_number)
+{
+    struct sigaction sa;
+    sa.sa_handler = SIG_DFL;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    return ::sigaction(signal_number, &sa, nullptr) != -1;
+}
+#endif
+
+} // namespace detail
 
 /**
  * @brief 信号集类，用于处理系统信号
@@ -127,12 +167,7 @@ public:
             bool first_registration = registered_services_[signal_number].empty();
             
             if (first_registration) {
-                struct sigaction sa;
-                sa.sa_handler = &signal_handler;
-                sigemptyset(&sa.sa_mask);
-                sa.sa_flags = 0;
-                
-                if (sigaction(signal_number, &sa, nullptr) == -1) {
+                if (!detail::install_signal_handler(signal_number, &signal_handler)) {
                     ec = uasio::make_error_code(errno);
                     registered_services_.erase(signal_number);
                     return false;
@@ -181,12 +216,7 @@ public:
                 
                 // 如果没有服务注册该信号，恢复默认处理
                 if (services.empty()) {
-                    struct sigaction sa;
-                    sa.sa_handler = SIG_DFL;
-                    sigemptyset(&sa.sa_mask);
-                    sa.sa_flags = 0;
-                    
-                    if (sigaction(signal_number, &sa, nullptr) == -1) {
+                    if (!detail::restore_default_signal_handler(signal_number)) {
                         ec = uasio::make_error_code(errno);
                         return false;
                     }

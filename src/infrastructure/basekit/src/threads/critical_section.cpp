@@ -140,7 +140,7 @@ bool CriticalSection::TryLockFor(const Timespan& timespan)
             if (TryLock())
                 return true;
             else
-                Thread::Yield();
+                Thread::YieldCurrent();
         }
 
         // Failed to acquire critical section

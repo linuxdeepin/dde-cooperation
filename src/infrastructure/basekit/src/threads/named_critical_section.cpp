@@ -76,7 +76,7 @@ public:
                 break;
 
             // Yield to other threads
-            Thread::Yield();
+            Thread::YieldCurrent();
         }
 
         return false;
@@ -208,7 +208,7 @@ bool NamedCriticalSection::TryLockFor(const Timespan& timespan)
             if (TryLock())
                 return true;
             else
-                Thread::Yield();
+                Thread::YieldCurrent();
         }
 
         // Failed to acquire named critical section

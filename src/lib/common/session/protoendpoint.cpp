@@ -136,7 +136,7 @@ std::string ProtoEndpoint::getResponse(int32_t type)
             }
         }
         wait_cout++;
-        BaseKit::Thread::Yield();
+        BaseKit::Thread::YieldCurrent();
     } while (wait_cout < 3000); // timeout 3s
 
     // A request that never got an answer would otherwise stay in the FBE
