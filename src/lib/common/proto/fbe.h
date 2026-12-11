@@ -536,6 +536,11 @@ private:
     std::array<uint8_t, 16> _data;
 };
 
+// Windows 上 rpcndr.h 会把 uuid_t 定义成 UUID 宏（见文件开头的 #undef），
+// 但只要有头文件在 FBE 之后再引入 <windows.h>，这个名字又会被改掉。
+// 工程代码统一用这个别名，免得依赖包含顺序。
+using uuid_type = uuid_t;
+
 } // namespace FBE
 
 #if defined(FMT_VERSION) && (FMT_VERSION >= 90000)
