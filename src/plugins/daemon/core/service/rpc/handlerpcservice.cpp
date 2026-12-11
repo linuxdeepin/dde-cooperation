@@ -617,7 +617,8 @@ void HandleRpcService::startRemoteServer(const quint16 port)
             }
 
             // UT-2026-0142 加固：写入用户数据的消息必须来自已认证的对端（按连接对端地址判定）。
-            // 门禁只覆盖文件投送的两条数据消息——键鼠共享流程无登录步骤，纳入门禁会整体不可用；
+            // 文件投送的 TRANSJOB/FS_DATA 直接校验会话令牌；SHARE_START 会让本机启动 barrierc
+            // 反向连接对端（键鼠接管），必须由本机用户先确认连接，见下方分支。
             // 单向控制类消息（取消/断开等）由既有的用户确认机制与对端自身行为约束，不纳入。
             static const auto authRequired = [](int type) -> bool {
                 switch (type) {
@@ -628,18 +629,23 @@ void HandleRpcService::startRemoteServer(const quint16 port)
                     return false;
                 }
             };
-            if (authRequired(indata.type)) {
+            if (authRequired(indata.type) || indata.type == SHARE_START) {
                 // UT-2026-0142：必须校验报文里的随机会话令牌与来源地址的会话令牌一致，
                 // 仅“该地址存在会话”不足以防 NAT/DHCP 地址复用或同 IP 多设备绕过。
                 const QString peerIp = QString(indata.peer.c_str());
                 const QString expected = DaemonConfig::instance()->sessionToken(peerIp);
                 const QString got = QString(json_obj.get("token").as_c_str());
                 const QString authed = QString(DaemonConfig::instance()->getAuthed().c_str());
-                const bool tokenOk = !got.isEmpty()
+                bool allowed = !got.isEmpty()
                         && ((!expected.isEmpty() && expected == got)
                             || (!authed.isEmpty() && authed == got));
-                if (!tokenOk) {
-                    ELOG << "auth required but token mismatch from " << peerIp.toStdString()
+                // UT-2026-0142：SHARE_START 会让本机启动 barrierc 反向连接对端（键鼠接管）。
+                // 合法流程是本机用户先点“连接”发出 APPLY_SHARE_CONNECT，对端接受后才回 SHARE_START，
+                // 因此没有会话令牌时必须存在本机用户发起的待确认连接，否则一律丢弃。
+                if (!allowed && indata.type == SHARE_START)
+                    allowed = Comshare::instance()->consumePendingShareConnect(peerIp);
+                if (!allowed) {
+                    ELOG << "auth required but not authorized from " << peerIp.toStdString()
                          << ", drop type " << indata.type;
                     OutData drop;
                     drop.type = indata.type;
