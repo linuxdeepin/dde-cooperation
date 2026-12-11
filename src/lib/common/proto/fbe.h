@@ -46,6 +46,9 @@
 #undef Yield
 #undef min
 #undef max
+// rpcndr.h（随 <windows.h> 一起进来）把 uuid_t 定义成 UUID 宏，
+// 会让下面的 FBE::uuid_t 变成不存在的 FBE::UUID，这里清掉。
+#undef uuid_t
 #endif
 
 namespace FBE {
