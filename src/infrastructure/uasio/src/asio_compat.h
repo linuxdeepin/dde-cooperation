@@ -243,14 +243,10 @@ class join_group {
 public:
     explicit join_group(const address& addr) {
         std::memset(&mreq_, 0, sizeof(mreq_));
-        std::string s = addr.to_string();
-#ifdef _WIN32
-        mreq_.imr_multiaddr.S_un.S_addr = inet_addr(s.c_str());
-        mreq_.imr_interface.S_un.S_addr = htonl(INADDR_ANY);
-#else
+        const std::string s = addr.to_string();
+        // inet_addr 在 MSVC 上已废弃（C4996），两个平台统一用 inet_pton；
+        // 组播接口地址保持 INADDR_ANY（memset 后即为 0）。
         inet_pton(AF_INET, s.c_str(), &mreq_.imr_multiaddr);
-        mreq_.imr_interface.s_addr = htonl(INADDR_ANY);
-#endif
     }
     int level() const { return IPPROTO_IP; }
     int name() const { return IP_ADD_MEMBERSHIP; }
@@ -264,14 +260,9 @@ class leave_group {
 public:
     explicit leave_group(const address& addr) {
         std::memset(&mreq_, 0, sizeof(mreq_));
-        std::string s = addr.to_string();
-#ifdef _WIN32
-        mreq_.imr_multiaddr.S_un.S_addr = inet_addr(s.c_str());
-        mreq_.imr_interface.S_un.S_addr = htonl(INADDR_ANY);
-#else
+        const std::string s = addr.to_string();
+        // 同 join_group：统一 inet_pton，接口地址交给 memset 的 INADDR_ANY。
         inet_pton(AF_INET, s.c_str(), &mreq_.imr_multiaddr);
-        mreq_.imr_interface.s_addr = htonl(INADDR_ANY);
-#endif
     }
     int level() const { return IPPROTO_IP; }
     int name() const { return IP_DROP_MEMBERSHIP; }
