@@ -29,10 +29,6 @@ if (NOT WIN32)
 endif()
 
 if(WIN32)
-    # windows7 support
-    add_definitions(-D_WIN32_WINNT=0x0601)
-    add_definitions(-DWINVER=0x0601)
-
     # windeployqt 依赖
     include (cmake/qt-helper.cmake)
 
@@ -117,6 +113,12 @@ else()
     set(DTK_VERSION_MAJOR "")
 endif()
 message("   >>> Build with DTK: ${DTK_VERSION_MAJOR}")
+
+# windows7 support: Qt6 起官方只支持 Windows 10 及以上，不能再把 _WIN32_WINNT 降到 0x0601
+if (WIN32 AND QT_VERSION_MAJOR EQUAL 5)
+    add_definitions(-D_WIN32_WINNT=0x0601)
+    add_definitions(-DWINVER=0x0601)
+endif()
 
 # 兼容模式的编译
 if(ENABLE_SLOTIPC)

@@ -3,36 +3,30 @@ on:
   push:
     tags:
       - "*"
+  # Qt6 下可在打 tag 之前手动触发，验证构建与打包是否正常
+  workflow_dispatch:
 
 jobs:
   build_and_release:
     strategy:
       matrix:
         include:
+          # Qt6 官方只提供 64 位 Windows 二进制包（win64_msvc2022_64），
+          # 自 Qt 6.5 起不再有 32 位构建，所以只保留 x64。
           - name: win64_msvc
             os: windows-2022
             build_type: Release
-            compiler_type: msvc2019_64
+            compiler_type: msvc2022_64
             build_arch: x64
             msvc_arch: x64
-            qt_arch: win64_msvc2019_64
-            qt_version: 5.15.2
+            qt_arch: win64_msvc2022_64
+            qt_version: 6.8.3
             qt_target: desktop
+            # quazip / slotipc 在 Qt6 下链接 Core5Compat，必须装 qt5compat 模块
+            qt_modules: qt5compat
             openssl_root: C:\Program Files\OpenSSL-Win64
             cmake_gen: Visual Studio 17 2022
             vcpkg_triplet: x64-windows-release
-          - name: win32_msvc
-            os: windows-2022
-            build_type: Release
-            compiler_type: msvc2019
-            build_arch: x86
-            msvc_arch: Win32
-            qt_arch: win32_msvc2019
-            qt_version: 5.15.2
-            qt_target: desktop
-            openssl_root: C:\Program Files (x86)\OpenSSL-Win32
-            cmake_gen: Visual Studio 17 2022
-            vcpkg_triplet: x86-windows
     runs-on: ${{ matrix.os }}
     env:
       BUILD_TYPE: ${{ matrix.build_type }}
@@ -42,68 +36,27 @@ jobs:
       OPENSSL_INCLUDE_DIR: ${{ matrix.openssl_root }}\include
       OPENSSL_CRYPTO_LIBRARY: ${{ matrix.openssl_root }}\lib
     steps:
-      # Cache OpenSSL to speed up builds
-      # - name: '⚙️ Cache OpenSSL'
-      #   id: cache-openssl
-      #   uses: actions/cache@v3
-      #   with:
-      #     path: ${{ matrix.openssl_root }}
-      #     key: Windows-OpenSSL-${{ matrix.build_arch }}-3.2.6
-
-      # # Install OpenSSL 3.2.6 for both x86 and x64 architectures
+      # OpenSSL 3.x 已随 windows-2022 镜像预装在上述目录；如需自行安装或缓存，可启用下面的步骤
       # - name: Install OpenSSL ${{ matrix.build_arch }}
       #   shell: pwsh
       #   run: |
-      #     $arch = "${{ matrix.build_arch }}"
       #     $version = "3_2_6"
-      #     $opensslUrl = if ($arch -eq "x64") {
-      #       "https://slproweb.com/download/Win64OpenSSL-${version}.msi"
-      #     } else {
-      #       "https://slproweb.com/download/Win32OpenSSL-${version}.msi"
-      #     }
-      #     $installerPath = "$env:TEMP\OpenSSL-${version}_${arch}.msi"
+      #     $opensslUrl = "https://slproweb.com/download/Win64OpenSSL-${version}.msi"
+      #     $installerPath = "$env:TEMP\OpenSSL-${version}_x64.msi"
       #     $installDir = "${{ matrix.openssl_root }}"
-        
-      #     # 下载安装包
+      #
       #     Invoke-WebRequest -Uri $opensslUrl -OutFile $installerPath
-
-      #     # 静默安装到指定目录并等待完成
       #     Start-Process msiexec.exe -ArgumentList "/i $installerPath /quiet /qn INSTALLDIR=$installDir"
-
-      #     # 等待安装完全完成
       #     Start-Sleep -Seconds 10
-          
-      # - name: Verify OpenSSL installation
-      #   run: |
-      #     openssl version
-      #     echo "OPENSSL_ROOT_DIR is: $env:OPENSSL_ROOT_DIR"
 
-
-      # - name: Verify OpenSSL cached
-      #   if: steps.cache-openssl.outputs.cache-hit == 'true'
-      #   shell: pwsh
-      #   run: |
-      #     Write-Host "Using cached OpenSSL:"
-      #     & "${{ matrix.openssl_root }}\bin\openssl.exe" version
-
-      - name: '⚙️ Cache Qt'
-        id: cache-qt
-        uses: actions/cache@v3
+      - name: Install Qt ${{ matrix.qt_version }}
+        uses: jurplel/install-qt-action@v4
         with:
-          path: ${{ env.HOME }}/Qt
-          key: Windows-${{ matrix.os }}-Qt-${{ env.QT_VERSION }}-${{ matrix.qt_arch }}
-          restore-keys: |
-            Windows-${{ matrix.os }}-Qt-${{ env.QT_VERSION }}-
-
-      - name: Install Qt ${{ env.QT_VERSION }}
-        uses: jurplel/install-qt-action@v3
-        with:
-          aqtversion: '==3.1.*'
-          version: ${{ env.QT_VERSION }}
+          version: ${{ matrix.qt_version }}
           target: ${{ matrix.qt_target }}
           arch: ${{ matrix.qt_arch }}
-          # modules: 'qt5compat'
-          cached: ${{ steps.cache-qt.outputs.cache-hit }}
+          modules: ${{ matrix.qt_modules }}
+          cache: true
 
       # Use CMake 3.31.x for better OpenSSL 3.x compatibility while supporting VS 2022
       - name: Setup cmake
@@ -148,15 +101,15 @@ jobs:
           )
           echo Using Visual Studio 2022 at: %VS2022_PATH%
           call "%VS2022_PATH%\VC\Auxiliary\Build\vcvarsall.bat" %build_arch%
-          
+
           REM Initialize OpenSSL environment (based on start.bat logic)
           echo ============== OpenSSL Initialization ==============
           echo Setting up OpenSSL environment...
-          
+
           REM Add OpenSSL bin directory to PATH (following start.bat pattern)
           set "PATH=%PATH%;%OPENSSL_ROOT_DIR%\bin"
           echo Updated PATH: %OPENSSL_ROOT_DIR%\bin added to PATH
-          
+
           REM Verify OpenSSL installation (like start.bat does)
           echo.
           echo Verifying OpenSSL installation:
@@ -164,14 +117,23 @@ jobs:
           echo.
           echo OpenSSL environment ready
           echo ================================================
-          
+
           REM Display key OpenSSL environment variables
           echo OpenSSL Configuration:
           echo   OPENSSL_ROOT_DIR: %OPENSSL_ROOT_DIR%
           echo   OPENSSL_INCLUDE_DIR: %OPENSSL_INCLUDE_DIR%
           echo   OPENSSL_CRYPTO_LIBRARY: %OPENSSL_CRYPTO_LIBRARY%
           echo.
-          
+
+          REM Make sure Qt6 is the one we link against
+          echo Qt Configuration:
+          echo   QT_ROOT_DIR: %QT_ROOT_DIR%
+          if "%QT_ROOT_DIR%"=="" (
+            echo ERROR: QT_ROOT_DIR is not set, Qt installation failed!
+            exit /b 1
+          )
+          echo.
+
           mkdir build && cd build
           mkdir installer-inno
           echo Current working directory: %CD%
@@ -179,7 +141,9 @@ jobs:
           echo Using vcpkg triplet: ${{ matrix.vcpkg_triplet }}
           echo Vcpkg toolchain file: %GITHUB_WORKSPACE%\vcpkg\scripts\buildsystems\vcpkg.cmake
 
+          REM 显式指定 CMAKE_PREFIX_PATH，避免 CMake 找不到 Qt6 而回落到 Qt5
           cmake -G "%cmake_gen%" -A %vc_arch% -D CMAKE_BUILD_TYPE=%BUILD_TYPE% ^
+            -D CMAKE_PREFIX_PATH="%QT_ROOT_DIR%" ^
             -D CMAKE_TOOLCHAIN_FILE="%GITHUB_WORKSPACE%\vcpkg\scripts\buildsystems\vcpkg.cmake" ^
             -D VCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }} ^
             -D APP_VERSION="${{ github.ref_name }}" "%GITHUB_WORKSPACE%\source"
@@ -190,14 +154,8 @@ jobs:
 
           echo ------------copy files to output directory------------
 
-          REM Set architecture-specific file names
-          if "%build_arch%"=="x86" (
-              set OPENSSL_CRYPTO=libcrypto-3.dll
-              set OPENSSL_SSL=libssl-3.dll
-          ) else (
-              set OPENSSL_CRYPTO=libcrypto-3-x64.dll
-              set OPENSSL_SSL=libssl-3-x64.dll
-          )
+          set OPENSSL_CRYPTO=libcrypto-3-x64.dll
+          set OPENSSL_SSL=libssl-3-x64.dll
 
           REM Create output directories if they don't exist
           if not exist "output\%COO_PROJECT%\%BUILD_TYPE%" mkdir "output\%COO_PROJECT%\%BUILD_TYPE%"
@@ -237,6 +195,16 @@ jobs:
 
           if exist "%VCPKG_INSTALLED%\bin\%OPENSSL_SSL%" (
               copy "%VCPKG_INSTALLED%\bin\%OPENSSL_SSL%" output\%DT_PROJECT%\%BUILD_TYPE%\
+          )
+
+          REM Qt6 运行时由 windeployqt 部署到各应用的输出目录，缺失说明部署参数或 Qt 版本不对
+          if not exist "output\%COO_PROJECT%\%BUILD_TYPE%\Qt6Core.dll" (
+              echo ERROR: Qt6Core.dll was not deployed for %COO_PROJECT%, check windeployqt
+              exit /b 1
+          )
+          if not exist "output\%DT_PROJECT%\%BUILD_TYPE%\Qt6Core.dll" (
+              echo ERROR: Qt6Core.dll was not deployed for %DT_PROJECT%, check windeployqt
+              exit /b 1
           )
 
           echo Build completed successfully

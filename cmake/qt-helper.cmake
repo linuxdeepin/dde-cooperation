@@ -24,6 +24,12 @@ function(deployqt_qt_runtime arg_target)
     set(qt_components ${ARGN})
 
     if (WIN32)
+        # Qt6 的 windeployqt 移除了 --no-angle / --no-webkit2，传未知参数会直接部署失败
+        set(qt_deployqt_compat_options)
+        if (QT_VERSION_MAJOR EQUAL 5)
+            set(qt_deployqt_compat_options --no-angle --no-webkit2)
+        endif()
+
         add_custom_command(TARGET ${arg_target} POST_BUILD COMMAND
             "${qt_deployqt_executable}"
             --libdir "$<TARGET_FILE_DIR:${arg_target}>"
@@ -32,8 +38,7 @@ function(deployqt_qt_runtime arg_target)
 #            --no-compiler-runtime
 #            --no-system-d3d-compiler
             --no-opengl-sw
-            --no-angle
-            --no-webkit2
+            ${qt_deployqt_compat_options}
             $<$<CONFIG:Debug>:--pdb>
             "$<TARGET_FILE:${arg_target}>"
         )
