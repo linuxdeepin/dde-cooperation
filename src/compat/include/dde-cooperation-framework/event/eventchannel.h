@@ -91,7 +91,7 @@ public:
     }
 
     template<class T, class Func>
-    [[gnu::hot]] inline bool connect(EventType type, T *obj, Func method)
+    DPF_HOT inline bool connect(EventType type, T *obj, Func method)
     {
         if (!isValidEventType(type)) {
             qCritical() << "Event " << type << "is invalid";
@@ -121,7 +121,7 @@ public:
     }
 
     template<class T, class... Args>
-    [[gnu::hot]] inline QVariant push(EventType type, T param, Args &&... args)
+    DPF_HOT inline QVariant push(EventType type, T param, Args &&... args)
     {
         threadEventAlert(type);
         QReadLocker guard(&rwLock);

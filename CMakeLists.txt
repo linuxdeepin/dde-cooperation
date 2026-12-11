@@ -120,6 +120,12 @@ if (WIN32 AND QT_VERSION_MAJOR EQUAL 5)
     add_definitions(-DWINVER=0x0601)
 endif()
 
+# windows.h 默认把 min/max 定义成宏，会破坏 std::numeric_limits<T>::max() 之类的写法，
+# 这里统一关掉，改用 std::min/std::max。
+if (MSVC)
+    add_definitions(-DNOMINMAX)
+endif()
+
 # 兼容模式的编译
 if(ENABLE_SLOTIPC)
     add_definitions(-DENABLE_COMPAT)

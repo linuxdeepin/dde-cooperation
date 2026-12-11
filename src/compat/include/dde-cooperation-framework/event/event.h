@@ -39,12 +39,12 @@ class DPF_EXPORT Event
 public:
     static Event *instance();
 
-    [[gnu::hot]] EventDispatcherManager *dispatcher();
+    DPF_HOT EventDispatcherManager *dispatcher();
     EventSequenceManager *sequence();
-    [[gnu::hot]] EventChannelManager *channel();
+    DPF_HOT EventChannelManager *channel();
 
-    [[gnu::hot]] void registerEventType(EventStratege stratege, const QString &space, const QString &topic);
-    [[gnu::hot]] EventType eventType(const QString &space, const QString &topic);
+    DPF_HOT void registerEventType(EventStratege stratege, const QString &space, const QString &topic);
+    DPF_HOT EventType eventType(const QString &space, const QString &topic);
 
     QStringList pluginTopics(const QString &space);
     QStringList pluginTopics(const QString &space, EventStratege stratege);
@@ -64,8 +64,10 @@ DPF_END_NAMESPACE
 #define dpfEvent ::DPF_NAMESPACE::Event::instance()
 
 // define namespace for plugin's event
+// 字符串字面量是 const char[N]，MSVC 在 /Zc:strictStrings 下不允许丢掉 const，
+// 这里必须用 const char *。
 #undef DPF_EVENT_NAMESPACE
-#define DPF_EVENT_NAMESPACE2(space) static constexpr char *__KPF_EVENT_NAMESPACE__ { #space };
+#define DPF_EVENT_NAMESPACE2(space) static constexpr const char *__KPF_EVENT_NAMESPACE__ { #space };
 #define DPF_EVENT_NAMESPACE(spaceMacro) DPF_EVENT_NAMESPACE2(spaceMacro)
 
 // register event

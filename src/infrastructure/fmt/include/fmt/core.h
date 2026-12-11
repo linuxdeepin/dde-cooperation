@@ -130,9 +130,6 @@ private:
 
     template <typename Context>
     friend class dynamic_format_arg_store;
-
-    template <typename... T>
-    friend format_args make_format_args(T&&... args);
 };
 
 // ---------------------------------------------------------------------------
