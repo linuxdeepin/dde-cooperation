@@ -269,7 +269,10 @@ void HandleIpcService::newTransSendJob(QString session, const QString targetSess
     job.sub = sub;
     job.write = false;
     job.path = pathjson.str();
-    job.ip = _ips.value(who.c_str()).toStdString();
+    {
+        QMutexLocker lk(&_ips_lock);
+        job.ip = _ips.value(who.c_str()).toStdString();
+    }
     if (job.ip.empty()) {
         ELOG << "create trans file job to remote ip is empty, appName = " << who;
     }
@@ -343,8 +346,11 @@ void HandleIpcService::handleTryConnect(co::Json json)
     param.from_json(json);
     QString appName(param.appName.c_str());
     QString ip(param.host.c_str());
-    _ips.remove(appName);
-    _ips.insert(appName, ip);
+    {
+        QMutexLocker lk(&_ips_lock);
+        _ips.remove(appName);
+        _ips.insert(appName, ip);
+    }
 
     QString pass(param.password.c_str());
     QString targetAppname = param.targetAppname.empty() ? appName : param.targetAppname.c_str();
@@ -441,14 +447,19 @@ void HandleIpcService::handleShareConnect(co::Json json)
     param.from_json(json);
     QString appName(param.appName.c_str());
     QString targetIp(param.tarIp.c_str());
-    _ips.remove(appName);
-    _ips.insert(appName, targetIp);
+    {
+        QMutexLocker lk(&_ips_lock);
+        _ips.remove(appName);
+        _ips.insert(appName, targetIp);
+    }
     QString targetAppname = param.tarAppname.empty() ? appName : param.tarAppname.c_str();
 
     param.ip = Util::getFirstIp();
     LOG << " rcv share connet to " << targetIp.toStdString() << appName.toStdString();
     // 创建远程发送的work
     SendRpcService::instance()->createRpcSender(appName, targetIp, UNI_RPC_PORT_BASE);
+    // UT-2026-0142：记录本机用户主动发起的连接，SHARE_START 门禁据此放行对端回包
+    Comshare::instance()->addPendingShareConnect(targetIp);
     // 发送给被控制端请求共享连接
     SendRpcService::instance()->doSendProtoMsg(APPLY_SHARE_CONNECT, appName, param.as_json().str().c_str());
     Comshare::instance()->updateStatus(CURRENT_STATUS_SHARE_CONNECT);
@@ -483,6 +494,13 @@ void HandleIpcService::handleShareConnectDisApply(co::Json json)
     reply.from_json(json);
 
     reply.ip = Util::getFirstIp();
+    // UT-2026-0142：本机用户取消连接，作废待确认状态，避免陈旧放行
+    QString peerIp;
+    {
+        QMutexLocker lk(&_ips_lock);
+        peerIp = _ips.value(QString(reply.appName.c_str()));
+    }
+    Comshare::instance()->removePendingShareConnect(peerIp);
     // 回复控制端连接结果
     SendRpcService::instance()->doSendProtoMsg(DISAPPLY_SHARE_CONNECT,
                                                reply.appName.c_str(), json.str().c_str());

@@ -7,6 +7,7 @@
 
 #include <QObject>
 #include <QMap>
+#include <QMutex>
 #include "co/json.h"
 
 class BackendService;
@@ -52,6 +53,7 @@ private:
     QMap<uint16, QSharedPointer<BackendService>> _backendIpcServices;
     QMap<QString, QString> _sessionIDs;
     // <appName, ip>
+    QMutex _ips_lock;
     QMap<QString, QString> _ips;
 };
 
