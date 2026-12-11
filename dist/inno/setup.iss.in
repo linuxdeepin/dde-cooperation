@@ -65,7 +65,9 @@ Name: "install_vcredist"; Description: "Install Visual C++ 2015-2022 Redistribut
 Source: "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/@CMAKE_BUILD_TYPE@/*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Dependency installers (will be installed after main app)
 ; Dependencies are copied to output directory by clean_build.bat
-Source: "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/@CMAKE_BUILD_TYPE@/{#RuntimeDepend}"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression; Tasks: install_vcredist
+; skipifsourcedoesntexist：CI 没有下载 vc_redist 时不应该让打包失败，任务勾选后
+; 才会执行安装。
+Source: "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/@CMAKE_BUILD_TYPE@/{#RuntimeDepend}"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression skipifsourcedoesntexist; Tasks: install_vcredist
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
 [Icons]

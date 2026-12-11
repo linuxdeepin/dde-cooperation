@@ -142,11 +142,15 @@ jobs:
           echo Vcpkg toolchain file: %GITHUB_WORKSPACE%\vcpkg\scripts\buildsystems\vcpkg.cmake
 
           REM 显式指定 CMAKE_PREFIX_PATH，避免 CMake 找不到 Qt6 而回落到 Qt5
+          REM APP_VERSION 只在打 tag 时用 ref 名；分支名带 /（如 develop/snipe），
+          REM 会被 Inno Setup 当成路径分隔符而拒绝生成安装包，此时回落到 changelog 版本。
+          set "APP_VERSION_ARG="
+          if "%GITHUB_REF_TYPE%"=="tag" set "APP_VERSION_ARG=-D APP_VERSION=%GITHUB_REF_NAME%"
           cmake -G "%cmake_gen%" -A %vc_arch% -D CMAKE_BUILD_TYPE=%BUILD_TYPE% ^
             -D CMAKE_PREFIX_PATH="%QT_ROOT_DIR%" ^
             -D CMAKE_TOOLCHAIN_FILE="%GITHUB_WORKSPACE%\vcpkg\scripts\buildsystems\vcpkg.cmake" ^
             -D VCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }} ^
-            -D APP_VERSION="${{ github.ref_name }}" "%GITHUB_WORKSPACE%\source"
+            %APP_VERSION_ARG% "%GITHUB_WORKSPACE%\source"
           if errorlevel 1 exit /b 1
 
           cmake --build . --config %BUILD_TYPE%
