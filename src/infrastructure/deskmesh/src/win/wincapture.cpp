@@ -1198,8 +1198,8 @@ HKL WindowsCapture::Impl::currentLayout() const
 {
     const HWND foreground = GetForegroundWindow();
     if (foreground) {
-        const DWORD thread = GetWindowThreadProcessId(foreground, nullptr);
-        const HKL layout = GetKeyboardLayout(thread);
+        const DWORD layoutThreadId = GetWindowThreadProcessId(foreground, nullptr);
+        const HKL layout = GetKeyboardLayout(layoutThreadId);
         if (layout)
             return layout;
     }

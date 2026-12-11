@@ -3,33 +3,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "socket_service.h"
+#include "platform_socket.h"
 #include <cstring>
 #include <iostream>
 #include <thread>
 
 #ifdef _WIN32
-    #include <winsock2.h>
-    #include <ws2tcpip.h>
-    typedef int socklen_t;
-    #define SOCKET_ERROR (-1)
     #define SOCKET_WOULD_BLOCK WSAEWOULDBLOCK
     #define SOCKET_IN_PROGRESS WSAEINPROGRESS
     #define SOCKET_AGAIN WSAEWOULDBLOCK
-    #define close_socket closesocket
 #else
-    #include <sys/socket.h>
-    #include <netinet/in.h>
-    #include <arpa/inet.h>
-    #include <netdb.h>
-    #include <unistd.h>
-    #include <fcntl.h>
-    #include <errno.h>
-    #include <poll.h>
+    // Winsock 在 winsock2.h 里已经定义了 SOCKET_ERROR
     #define SOCKET_ERROR (-1)
     #define SOCKET_WOULD_BLOCK EWOULDBLOCK
     #define SOCKET_IN_PROGRESS EINPROGRESS
     #define SOCKET_AGAIN EAGAIN
-    #define close_socket close
 #endif
 
 namespace uasio {
@@ -186,13 +174,13 @@ bool socket_service::open(uasio::address_family family, uasio::socket_type type,
     
     // 设置为非阻塞模式
     if (!set_non_blocking(socket_fd, ec)) {
-        close_socket(socket_fd, ec);
+        close(socket_fd, ec);
         socket_fd = -1;
         return false;
     }
     
     if (socket_fd == -1) {
-        close_socket(socket_fd, ec);
+        close(socket_fd, ec);
         ec = uasio::make_error_code(uasio::error::bad_address);
         return false;
     }
@@ -208,7 +196,7 @@ void socket_service::close(int socket_fd, uasio::error_code&  ec)
         return;
     }
     
-    if (::close_socket(socket_fd) == SOCKET_ERROR) {
+    if (detail::raw_close_socket(socket_fd) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
         ec = uasio::make_error_code(error);
@@ -306,7 +294,8 @@ void socket_service::async_connect(int socket_fd, const uasio::endpoint& endpoin
 
 std::size_t socket_service::send(int socket_fd, const void* data, std::size_t size, uasio::error_code&  ec)
 {
-    int result = ::send(socket_fd, reinterpret_cast<const char*>(data), size, kSendFlags);
+    int result = ::send(socket_fd, reinterpret_cast<const char*>(data),
+                        static_cast<detail::socket_buffer_size>(size), kSendFlags);
     if (result == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
@@ -360,7 +349,8 @@ void socket_service::async_send(int socket_fd, const void* data, std::size_t siz
 
 std::size_t socket_service::receive(int socket_fd, void* data, std::size_t max_size, uasio::error_code&  ec)
 {
-    int result = ::recv(socket_fd, reinterpret_cast<char*>(data), max_size, 0);
+    int result = ::recv(socket_fd, reinterpret_cast<char*>(data),
+                        static_cast<detail::socket_buffer_size>(max_size), 0);
     if (result == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
@@ -421,8 +411,8 @@ void socket_service::async_receive(int socket_fd, void* data, std::size_t max_si
 uasio::endpoint socket_service::local_endpoint(int socket_fd, uasio::error_code&  ec) const
 {
     struct sockaddr_storage addr;
-    socklen_t addrlen = sizeof(addr);
-    
+    socklen_t addrlen = static_cast<socklen_t>(sizeof(addr));
+
     if (::getsockname(socket_fd, reinterpret_cast<struct sockaddr*>(&addr), &addrlen) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
@@ -440,8 +430,8 @@ uasio::endpoint socket_service::local_endpoint(int socket_fd, uasio::error_code&
 uasio::endpoint socket_service::remote_endpoint(int socket_fd, uasio::error_code&  ec) const
 {
     struct sockaddr_storage addr;
-    socklen_t addrlen = sizeof(addr);
-    
+    socklen_t addrlen = static_cast<socklen_t>(sizeof(addr));
+
     if (::getpeername(socket_fd, reinterpret_cast<struct sockaddr*>(&addr), &addrlen) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
@@ -490,7 +480,7 @@ void socket_service::start_async_operation(int socket_fd, int events,
     // Sockets owned by this service are non-blocking. Register the wait with
     // the io_context's epoll reactor; the completion handler is posted back to
     // the io_context thread.
-    const int flags = (events == FD_READ) ? io_context::wait_read : io_context::wait_write;
+    const int flags = (events == kWaitReadEvent) ? io_context::wait_read : io_context::wait_write;
     io_context_.start_async_wait(socket_fd, flags,
         [handler = std::move(handler)](bool aborted) mutable {
             handler(aborted ? uasio::make_error_code(uasio::error::operation_aborted)
@@ -500,7 +490,7 @@ void socket_service::start_async_operation(int socket_fd, int events,
     // Sockets owned by this service are non-blocking, so wait for readiness on
     // a helper thread and complete the handler on the io_context thread.
     io_context* ioc = &io_context_;
-    const short poll_events = (events == FD_READ) ? POLLIN : POLLOUT;
+    const short poll_events = (events == kWaitReadEvent) ? POLLIN : POLLOUT;
     std::thread([ioc, socket_fd, poll_events, handler = std::move(handler)]() mutable {
         uasio::error_code ec;
         for (;;) {
@@ -554,7 +544,7 @@ bool tcp_acceptor::acceptor_service::open(uasio::address_family family, int& acc
     
     // 设置为非阻塞模式
     if (!set_non_blocking(acceptor_fd, ec)) {
-        close_socket(acceptor_fd, ec);
+        close(acceptor_fd, ec);
         acceptor_fd = -1;
         return false;
     }
@@ -566,7 +556,7 @@ bool tcp_acceptor::acceptor_service::open(uasio::address_family family, int& acc
                    reinterpret_cast<const char*>(&option_value), sizeof(option_value)) == SOCKET_ERROR) {
         int error = WSAGetLastError();
         ec = uasio::make_error_code(error);
-        close_socket(acceptor_fd, ec);
+        close(acceptor_fd, ec);
         acceptor_fd = -1;
         return false;
     }
@@ -575,14 +565,14 @@ bool tcp_acceptor::acceptor_service::open(uasio::address_family family, int& acc
     if (::setsockopt(acceptor_fd, SOL_SOCKET, SO_REUSEADDR, 
                    &option_value, sizeof(option_value)) == SOCKET_ERROR) {
         ec = uasio::make_error_code(uasio::error::access_denied);
-        close_socket(acceptor_fd, ec);
+        close(acceptor_fd, ec);
         acceptor_fd = -1;
         return false;
     }
 #endif
     
     if (acceptor_fd == -1) {
-        close_socket(acceptor_fd, ec);
+        close(acceptor_fd, ec);
         ec = uasio::make_error_code(uasio::error::bad_address);
         return false;
     }
@@ -598,7 +588,7 @@ void tcp_acceptor::acceptor_service::close(int acceptor_fd, uasio::error_code&  
         return;
     }
     
-    if (::close_socket(acceptor_fd) == SOCKET_ERROR) {
+    if (detail::raw_close_socket(acceptor_fd) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
         ec = uasio::make_error_code(error);
@@ -677,7 +667,7 @@ bool tcp_acceptor::acceptor_service::accept(int acceptor_fd, socket& socket, uas
     // 首先关闭客户端 socket 中已存在的连接
     socket.close(ec);
     if (ec) {
-        close_socket(client_fd, ec);
+        close(client_fd, ec);
         return false;
     }
     
@@ -687,7 +677,7 @@ bool tcp_acceptor::acceptor_service::accept(int acceptor_fd, socket& socket, uas
     
     // 设置为非阻塞模式
     if (!socket.service_->set_non_blocking(socket.socket_fd_, ec)) {
-        close_socket(client_fd, ec);
+        close(client_fd, ec);
         socket.socket_fd_ = -1;
         socket.connected_ = false;
         return false;
@@ -832,10 +822,10 @@ std::size_t socket_service::send_to(int socket_fd, const void* data, std::size_t
         return 0;
     }
     
-    ssize_t bytes_sent = ::sendto(socket_fd, 
-                                static_cast<const char*>(data), 
-                                size, kSendFlags, 
-                                reinterpret_cast<struct sockaddr*>(&addr), 
+    detail::socket_io_result bytes_sent = ::sendto(socket_fd,
+                                static_cast<const char*>(data),
+                                static_cast<detail::socket_buffer_size>(size), kSendFlags,
+                                reinterpret_cast<struct sockaddr*>(&addr),
                                 addrlen);
     
     if (bytes_sent == SOCKET_ERROR) {
@@ -876,7 +866,7 @@ void socket_service::async_send_to(int socket_fd, const void* data, std::size_t 
         auto endpoint_copy = endpoint;
         auto handler_copy = std::move(handler);
         
-        start_async_operation(socket_fd, FD_WRITE, [this, socket_fd, data_copy, size_copy, endpoint_copy, handler_copy](const uasio::error_code&  ec) mutable {
+        start_async_operation(socket_fd, kWaitWriteEvent, [this, socket_fd, data_copy, size_copy, endpoint_copy, handler_copy](const uasio::error_code&  ec) mutable {
             if (ec) {
                 handler_copy(ec, 0);
                 return;
@@ -898,13 +888,13 @@ std::size_t socket_service::receive_from(int socket_fd, void* data, std::size_t 
                                        uasio::endpoint& endpoint, uasio::error_code&  ec)
 {
     struct sockaddr_storage addr;
-    socklen_t addrlen = sizeof(addr);
-    
-    ssize_t bytes_received = ::recvfrom(socket_fd, 
-                                      static_cast<char*>(data), 
-                                      max_size, 
+    socklen_t addrlen = static_cast<socklen_t>(sizeof(addr));
+
+    detail::socket_io_result bytes_received = ::recvfrom(socket_fd,
+                                      static_cast<char*>(data),
+                                      static_cast<detail::socket_buffer_size>(max_size),
                                       0,
-                                      reinterpret_cast<struct sockaddr*>(&addr), 
+                                      reinterpret_cast<struct sockaddr*>(&addr),
                                       &addrlen);
     
     if (bytes_received == SOCKET_ERROR) {
@@ -954,7 +944,7 @@ void socket_service::async_receive_from(int socket_fd, void* data, std::size_t m
         auto endpoint_ptr = &endpoint;
         auto handler_copy = std::move(handler);
         
-        start_async_operation(socket_fd, FD_READ, [this, socket_fd, data_copy, max_size_copy, endpoint_ptr, handler_copy](const uasio::error_code&  ec) mutable {
+        start_async_operation(socket_fd, kWaitReadEvent, [this, socket_fd, data_copy, max_size_copy, endpoint_ptr, handler_copy](const uasio::error_code&  ec) mutable {
             if (ec) {
                 handler_copy(ec, 0);
                 return;

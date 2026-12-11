@@ -17,9 +17,10 @@
 
 namespace uasio {
 
-// 常量定义
-constexpr int FD_READ = 1;
-constexpr int FD_WRITE = 2;
+// 等待事件。注意不能直接用 FD_READ / FD_WRITE 命名：Winsock 会把它们定义成宏，
+// 与这里的常量直接冲突。
+constexpr int kWaitReadEvent = 1;
+constexpr int kWaitWriteEvent = 2;
 
 // Socket 服务类，用于处理 socket 底层操作
 class socket_service {

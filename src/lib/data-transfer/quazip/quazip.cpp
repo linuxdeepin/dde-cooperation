@@ -9,6 +9,25 @@
 
 #include "quazip.h"
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+namespace {
+
+// Qt6 去掉了 QTextCodec，统一用 QStringConverter 按存储的编码做转换。
+QString decodeWithEncoding(const char *data, QStringConverter::Encoding encoding)
+{
+    if (!data)
+        return QString();
+    return QStringDecoder(encoding).decode(QByteArray(data));
+}
+
+QByteArray encodeWithEncoding(const QString &text, QStringConverter::Encoding encoding)
+{
+    return QStringEncoder(encoding).encode(text);
+}
+
+} // namespace
+#endif
+
 /// All the internal stuff for the QuaZip class.
 /**
   \internal
@@ -56,6 +75,7 @@ class QuaZipPrivate {
     bool zip64;
     /// The auto-close flag.
     bool autoClose;
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     inline QTextCodec *getDefaultFileNameCodec()
     {
         qInfo() << "Getting default file name codec";
@@ -65,11 +85,23 @@ class QuaZipPrivate {
             return defaultFileNameCodec;
         }
     }
+#else
+    inline QStringConverter::Encoding getDefaultFileNameEncoding() const
+    {
+        qInfo() << "Getting default file name encoding";
+        return defaultFileNameEncoding;
+    }
+#endif
     /// The constructor for the corresponding QuaZip constructor.
     inline QuaZipPrivate(QuaZip *q):
       q(q),
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
       fileNameCodec(getDefaultFileNameCodec()),
       commentCodec(QTextCodec::codecForLocale()),
+#else
+      fileNameEncoding(getDefaultFileNameEncoding()),
+      commentEncoding(QStringConverter::Utf8),
+#endif
       ioDevice(NULL),
       mode(QuaZip::mdNotOpen),
       hasCurrentFile_f(false),
@@ -87,8 +119,13 @@ class QuaZipPrivate {
     /// The constructor for the corresponding QuaZip constructor.
     inline QuaZipPrivate(QuaZip *q, const QString &zipName):
       q(q),
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
       fileNameCodec(getDefaultFileNameCodec()),
       commentCodec(QTextCodec::codecForLocale()),
+#else
+      fileNameEncoding(getDefaultFileNameEncoding()),
+      commentEncoding(QStringConverter::Utf8),
+#endif
       zipName(zipName),
       ioDevice(NULL),
       mode(QuaZip::mdNotOpen),
@@ -107,8 +144,13 @@ class QuaZipPrivate {
     /// The constructor for the corresponding QuaZip constructor.
     inline QuaZipPrivate(QuaZip *q, QIODevice *ioDevice):
         q(q),
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
       fileNameCodec(getDefaultFileNameCodec()),
       commentCodec(QTextCodec::codecForLocale()),
+#else
+      fileNameEncoding(getDefaultFileNameEncoding()),
+      commentEncoding(QStringConverter::Utf8),
+#endif
       ioDevice(ioDevice),
       mode(QuaZip::mdNotOpen),
       hasCurrentFile_f(false),
@@ -134,10 +176,18 @@ class QuaZipPrivate {
       QHash<QString, unz64_file_pos> directoryCaseSensitive;
       QHash<QString, unz64_file_pos> directoryCaseInsensitive;
       unz64_file_pos lastMappedDirectoryEntry;
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
       static QTextCodec *defaultFileNameCodec;
+#else
+      static QStringConverter::Encoding defaultFileNameEncoding;
+#endif
 };
 
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 QTextCodec *QuaZipPrivate::defaultFileNameCodec = NULL;
+#else
+QStringConverter::Encoding QuaZipPrivate::defaultFileNameEncoding = QStringConverter::Utf8;
+#endif
 
 void QuaZipPrivate::clearDirectoryMap()
 {
@@ -375,9 +425,18 @@ void QuaZip::close()
     case mdAppend:
     case mdAdd:
       qInfo() << "Closing in create/append/add mode";
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
       p->zipError=zipClose(p->zipFile_f, 
           p->comment.isNull() ? NULL
           : p->commentCodec->fromUnicode(p->comment).constData());
+#else
+      {
+          // 注意：编码结果是临时对象，必须活到 zipClose 调用结束
+          const QByteArray commentBytes = encodeWithEncoding(p->comment, p->commentEncoding);
+          p->zipError = zipClose(p->zipFile_f,
+                                 p->comment.isNull() ? NULL : commentBytes.constData());
+      }
+#endif
       break;
     default:
       qWarning("QuaZip::close(): unknown mode: %d", (int)p->mode);
@@ -455,7 +514,11 @@ QString QuaZip::getComment()const
     return QString();
   }
   fakeThis->p->zipError = UNZ_OK;
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
   return p->commentCodec->toUnicode(comment);
+#else
+  return decodeWithEncoding(comment.constData(), p->commentEncoding);
+#endif
 }
 
 bool QuaZip::setCurrentFile(const QString& fileName, CaseSensitivity cs)
@@ -611,8 +674,13 @@ bool QuaZip::getCurrentFileInfo(QuaZipFileInfo64 *info)const
   info->diskNumberStart=info_z.disk_num_start;
   info->internalAttr=info_z.internal_fa;
   info->externalAttr=info_z.external_fa;
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
   info->name=p->fileNameCodec->toUnicode(fileName);
   info->comment=p->commentCodec->toUnicode(comment);
+#else
+  info->name=decodeWithEncoding(fileName, p->fileNameEncoding);
+  info->comment=decodeWithEncoding(comment, p->commentEncoding);
+#endif
   info->extra=extra;
   info->dateTime=QDateTime(
       QDate(info_z.tmu_date.tm_year, info_z.tmu_date.tm_mon+1, info_z.tmu_date.tm_mday),
@@ -642,7 +710,11 @@ QString QuaZip::getCurrentFileName()const
     qInfo() << "unzGetCurrentFileInfo64 error:" << p->zipError;
     return QString();
   }
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
   QString result = p->fileNameCodec->toUnicode(fileName.constData());
+#else
+  QString result = decodeWithEncoding(fileName.constData(), p->fileNameEncoding);
+#endif
   if (result.isEmpty()) {
       qInfo() << "Empty filename";
       return result;
@@ -904,6 +976,7 @@ Qt::CaseSensitivity QuaZip::convertCaseSensitivity(QuaZip::CaseSensitivity cs)
   }
 }
 
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 void QuaZip::setDefaultFileNameCodec(QTextCodec *codec)
 {
     qInfo() << "Setting default file name codec by pointer";
@@ -915,6 +988,13 @@ void QuaZip::setDefaultFileNameCodec(const char *codecName)
     qInfo() << "Setting default file name codec by name:" << codecName;
     setDefaultFileNameCodec(QTextCodec::codecForName(codecName));
 }
+#else
+void QuaZip::setDefaultFileNameEncoding(QStringConverter::Encoding encoding)
+{
+    qInfo() << "Setting default file name encoding";
+    QuaZipPrivate::defaultFileNameEncoding = encoding;
+}
+#endif
 
 void QuaZip::setZip64Enabled(bool zip64)
 {

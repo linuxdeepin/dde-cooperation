@@ -8,7 +8,8 @@
 static QFile::Permissions permissionsFromExternalAttr(quint32 externalAttr) {
     qInfo() << "Converting external attributes to file permissions";
     quint32 uPerm = (externalAttr & 0xFFFF0000u) >> 16;
-    QFile::Permissions perm = 0;
+    // Qt6 里 QFile::Permissions 是强类型 QFlags，不能用 0 初始化
+    QFile::Permissions perm;
     if ((uPerm & 0400) != 0)
         perm |= QFile::ReadOwner;
     if ((uPerm & 0200) != 0)

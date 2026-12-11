@@ -1,5 +1,4 @@
 #include "address.h"
-#include <arpa/inet.h>
 #include <system_error>
 
 namespace uasio {

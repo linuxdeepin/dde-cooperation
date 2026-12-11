@@ -347,11 +347,19 @@ bool QuaZipFile::open(OpenMode mode, const QuaZipNewInfo& info,
         zipSetFlags(p->zip->getZipFile(), ZIP_WRITE_DATA_DESCRIPTOR);
     else
         zipClearFlags(p->zip->getZipFile(), ZIP_WRITE_DATA_DESCRIPTOR);
+    // 编码结果的临时对象必须活到 zipOpenNewFileInZip3_64 调用结束
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    const QByteArray fileNameBytes = p->zip->getFileNameCodec()->fromUnicode(info.name);
+    const QByteArray commentBytes = p->zip->getCommentCodec()->fromUnicode(info.comment);
+#else
+    const QByteArray fileNameBytes = QStringEncoder(p->zip->getFileNameEncoding()).encode(info.name);
+    const QByteArray commentBytes = QStringEncoder(p->zip->getCommentEncoding()).encode(info.comment);
+#endif
     p->setZipError(zipOpenNewFileInZip3_64(p->zip->getZipFile(),
-          p->zip->getFileNameCodec()->fromUnicode(info.name).constData(), &info_z,
+          fileNameBytes.constData(), &info_z,
           info.extraLocal.constData(), info.extraLocal.length(),
           info.extraGlobal.constData(), info.extraGlobal.length(),
-          p->zip->getCommentCodec()->fromUnicode(info.comment).constData(),
+          commentBytes.constData(),
           method, level, (int)raw,
           windowBits, memLevel, strategy,
           password, (uLong)crc, p->zip->isZip64Enabled()));

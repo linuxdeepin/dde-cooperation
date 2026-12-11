@@ -129,7 +129,8 @@ void QuaZipNewInfo::setFileNTFSTimes(const QString &fileName)
     }
     setFileNTFSmTime(fi.lastModified());
     setFileNTFSaTime(fi.lastRead());
-    setFileNTFScTime(fi.created());
+    // Qt6 去掉了 QFileInfo::created()，创建时间用 birthTime()
+    setFileNTFScTime(fi.birthTime());
 }
 
 static void setNTFSTime(QByteArray &extra, const QDateTime &time, int position,

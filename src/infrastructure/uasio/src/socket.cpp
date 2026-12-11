@@ -5,22 +5,9 @@
 #include "socket.h"
 #include "socket_service.h"
 #include "ip/address.h"
+#include "platform_socket.h"
 #include <cstring>
 #include <system_error>
-
-#ifdef _WIN32
-    #include <winsock2.h>
-    #include <ws2tcpip.h>
-    typedef int socklen_t;
-#else
-    #include <sys/socket.h>
-    #include <netinet/in.h>
-    #include <arpa/inet.h>
-    #include <netdb.h>
-    #include <unistd.h>
-    #include <fcntl.h>
-    #include <poll.h>
-#endif
 
 namespace uasio {
 
@@ -60,7 +47,7 @@ static bool wait_socket_ready(int fd, short events)
             return true;
         if (result == 0)
             continue;
-        if (errno != EINTR)
+        if (!detail::socket_interrupted())
             return false;
     }
 }
@@ -357,14 +344,7 @@ bool socket::open(address_family family, socket_type type, error_code& ec)
     }
 
     // 设置非阻塞模式
-    int flags = ::fcntl(socket_fd_, F_GETFL, 0);
-    if (flags == -1) {
-        ec = std::make_error_code(std::errc::bad_file_descriptor);
-        close(ec);
-        return false;
-    }
-
-    if (::fcntl(socket_fd_, F_SETFL, flags | O_NONBLOCK) == -1) {
+    if (!detail::set_socket_non_blocking(socket_fd_)) {
         ec = std::make_error_code(std::errc::bad_file_descriptor);
         close(ec);
         return false;
@@ -382,7 +362,7 @@ void socket::close(error_code& ec)
         // reused; the reactor drops them and completes with operation_aborted.
         io_context_.cancel_async_wait(socket_fd_);
 #endif
-        if (::close(socket_fd_) == -1) {
+        if (detail::raw_close_socket(socket_fd_) == -1) {
             ec = std::make_error_code(std::errc::bad_file_descriptor);
         } else {
             ec.clear();
@@ -492,7 +472,7 @@ bool socket::connect(const endpoint& endpoint, error_code& ec)
 
     if (::connect(socket_fd_, reinterpret_cast<sockaddr*>(&addr),
                  endpoint.address().is_ipv4() ? sizeof(sockaddr_in) : sizeof(sockaddr_in6)) == -1) {
-        if (errno == EINPROGRESS) {
+        if (detail::socket_connection_in_progress()) {
             // Non-blocking connect: wait until the handshake completes and
             // report the pending socket error, if any.
             if (!wait_socket_ready(socket_fd_, POLLOUT)) {
@@ -500,7 +480,7 @@ bool socket::connect(const endpoint& endpoint, error_code& ec)
                 return false;
             }
             int error = 0;
-            socklen_t error_len = sizeof(error);
+            socklen_t error_len = static_cast<socklen_t>(sizeof(error));
             if (::getsockopt(socket_fd_, SOL_SOCKET, SO_ERROR,
                              reinterpret_cast<char*>(&error), &error_len) == -1
                 || error != 0) {
@@ -553,13 +533,16 @@ std::size_t socket::send(const void* data, std::size_t size, error_code& ec)
         return 0;
     }
 
-    ssize_t bytes_sent = ::send(socket_fd_, data, size, kSendFlags);
-    while (bytes_sent == -1 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+    detail::socket_io_result bytes_sent =
+        ::send(socket_fd_, static_cast<const char*>(data),
+               static_cast<detail::socket_buffer_size>(size), kSendFlags);
+    while (bytes_sent == -1 && detail::socket_would_block()) {
         if (!wait_socket_ready(socket_fd_, POLLOUT)) {
             ec = std::make_error_code(std::errc::broken_pipe);
             return 0;
         }
-        bytes_sent = ::send(socket_fd_, data, size, kSendFlags);
+        bytes_sent = ::send(socket_fd_, static_cast<const char*>(data),
+                            static_cast<detail::socket_buffer_size>(size), kSendFlags);
     }
     if (bytes_sent == -1) {
         ec = std::make_error_code(std::errc::broken_pipe);
@@ -577,13 +560,16 @@ std::size_t socket::receive(void* data, std::size_t size, error_code& ec)
         return 0;
     }
 
-    ssize_t bytes_received = ::recv(socket_fd_, data, size, 0);
-    while (bytes_received == -1 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+    detail::socket_io_result bytes_received =
+        ::recv(socket_fd_, static_cast<char*>(data),
+               static_cast<detail::socket_buffer_size>(size), 0);
+    while (bytes_received == -1 && detail::socket_would_block()) {
         if (!wait_socket_ready(socket_fd_, POLLIN)) {
             ec = std::make_error_code(std::errc::broken_pipe);
             return 0;
         }
-        bytes_received = ::recv(socket_fd_, data, size, 0);
+        bytes_received = ::recv(socket_fd_, static_cast<char*>(data),
+                                static_cast<detail::socket_buffer_size>(size), 0);
     }
     if (bytes_received == -1) {
         ec = std::make_error_code(std::errc::broken_pipe);
@@ -634,12 +620,15 @@ std::size_t socket::send_to(const void* data, std::size_t size,
         inet_pton(AF_INET6, endpoint.address().to_string().c_str(), &addr_in6->sin6_addr);
     }
 
-    ssize_t bytes_sent = ::sendto(socket_fd_, data, size, kSendFlags,
-                                reinterpret_cast<sockaddr*>(&addr),
-                                endpoint.address().is_ipv4() ? sizeof(sockaddr_in) : sizeof(sockaddr_in6));
+    detail::socket_io_result bytes_sent =
+        ::sendto(socket_fd_, static_cast<const char*>(data),
+                 static_cast<detail::socket_buffer_size>(size), kSendFlags,
+                 reinterpret_cast<sockaddr*>(&addr),
+                 static_cast<socklen_t>(endpoint.address().is_ipv4() ? sizeof(sockaddr_in)
+                                                                     : sizeof(sockaddr_in6)));
 
     if (bytes_sent == -1) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        if (detail::socket_would_block()) {
             ec = std::make_error_code(std::errc::resource_unavailable_try_again);
         } else {
             ec = std::make_error_code(std::errc::broken_pipe);
@@ -661,13 +650,15 @@ std::size_t socket::receive_from(void* data, std::size_t size,
 
     sockaddr_storage addr;
     std::memset(&addr, 0, sizeof(addr));
-    socklen_t addr_len = sizeof(addr);
+    socklen_t addr_len = static_cast<socklen_t>(sizeof(addr));
 
-    ssize_t bytes_received = ::recvfrom(socket_fd_, data, size, 0,
-                                      reinterpret_cast<sockaddr*>(&addr), &addr_len);
+    detail::socket_io_result bytes_received =
+        ::recvfrom(socket_fd_, static_cast<char*>(data),
+                   static_cast<detail::socket_buffer_size>(size), 0,
+                   reinterpret_cast<sockaddr*>(&addr), &addr_len);
 
     if (bytes_received == -1) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        if (detail::socket_would_block()) {
             ec = std::make_error_code(std::errc::resource_unavailable_try_again);
         } else {
             ec = std::make_error_code(std::errc::broken_pipe);
@@ -727,7 +718,8 @@ bool socket::setsockopt(int level, int option_name,
     }
 
     if (::setsockopt(socket_fd_, level, option_name,
-                     option_value, static_cast<socklen_t>(option_size)) == -1) {
+                     static_cast<const char*>(option_value),
+                     static_cast<detail::socket_buffer_size>(option_size)) == -1) {
         ec = std::make_error_code(std::errc::invalid_argument);
         return false;
     }
@@ -747,7 +739,7 @@ bool socket::getsockopt(int level, int option_name,
 
     socklen_t len = static_cast<socklen_t>(*option_size);
     if (::getsockopt(socket_fd_, level, option_name,
-                     option_value, &len) == -1) {
+                     static_cast<char*>(option_value), &len) == -1) {
         ec = std::make_error_code(std::errc::invalid_argument);
         return false;
     }

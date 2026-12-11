@@ -139,7 +139,7 @@ void io_context_impl::shutdown_reactor() {
 int io_context_impl::register_descriptor(int fd, void* data, uint32_t /*events*/) {
     if (reactor_) {
         return static_cast<iocp_reactor*>(reactor_)->register_handle(
-            reinterpret_cast<HANDLE>(fd), data);
+            reinterpret_cast<HANDLE>(static_cast<intptr_t>(fd)), data);
     }
     return -1;
 }

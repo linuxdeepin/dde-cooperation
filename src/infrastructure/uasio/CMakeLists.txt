@@ -72,6 +72,12 @@ endif()
 # 创建库
 add_library(uasio STATIC ${SOURCES})
 
+# uasio 是把 asio 的用法收敛进来的底层库，MSVC 的 /W4 细节告警（参数未使用、
+# SOCKET 与 int 的互转等）不作为构建失败条件，否则平台移植无法推进。
+if(MSVC)
+    target_compile_options(uasio PRIVATE /WX- /wd4100 /wd4250)
+endif()
+
 # 仅桌面 Linux 使用 epoll reactor；Android 保持原有的就绪线程实现，
 # 避免在较旧的 bionic 上依赖 eventfd。
 if(UASIO_EPOLL_REACTOR)
