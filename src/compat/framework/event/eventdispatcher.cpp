@@ -63,7 +63,7 @@ bool EventDispatcherManager::globalFiltered(EventType type, const QVariantList &
 {
     QReadLocker lk(&rwLock);
 
-    int size { globalFilterMap.size() };
+    int size { static_cast<int>(globalFilterMap.size()) };
     for (int i = 0; i != size; ++i) {
         auto key { globalFilterMap.keys()[i] };
         if (key) {

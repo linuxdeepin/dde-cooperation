@@ -8,6 +8,7 @@
 #include "fmt/base.h"
 
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <type_traits>

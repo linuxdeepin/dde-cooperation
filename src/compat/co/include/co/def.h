@@ -18,10 +18,19 @@ typedef uint32_t uint32;
 typedef uint64_t uint64;
 
 #ifndef unlikely
+#if defined(_MSC_VER)
+// MSVC 没有 __builtin_expect
+#define unlikely(x)  (x)
+#else
 #define unlikely(x)  __builtin_expect(!!(x), 0)
 #endif
+#endif
 #ifndef likely
+#if defined(_MSC_VER)
+#define likely(x)    (x)
+#else
 #define likely(x)    __builtin_expect(!!(x), 1)
+#endif
 #endif
 
 #define DISALLOW_COPY_AND_ASSIGN(TypeName) \
