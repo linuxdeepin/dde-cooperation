@@ -483,9 +483,10 @@ void DrapWindowsData::getBrowserListInfo()
 
     HKEY hKey;
     LSTATUS queryStatus;
-    LPCTSTR lpSubKey;
-    lpSubKey = _T(Registry::BrowerRegistryPath);
-    queryStatus = RegOpenKeyEx(HKEY_LOCAL_MACHINE, lpSubKey, 0, KEY_READ, &hKey);
+    // 注册表路径常量是 char[]，这里统一走 ANSI 版本 API；_T() 会把限定名直接
+    // 拼成 LRegistry::... 而编译失败。
+    LPCSTR lpSubKey = Registry::BrowerRegistryPath;
+    queryStatus = RegOpenKeyExA(HKEY_LOCAL_MACHINE, lpSubKey, 0, KEY_READ, &hKey);
     if (queryStatus == ERROR_SUCCESS) {
         DLOG << "Browser registry key opened successfully";
         DWORD index = 0;
@@ -494,9 +495,9 @@ void DrapWindowsData::getBrowserListInfo()
 
         while (RegEnumKeyExA(hKey, index, subKeyName, &subKeyNameSize, NULL, NULL, NULL, NULL)
                != ERROR_NO_MORE_ITEMS) {
-            QString strBuffer(subKeyName);
+            QString strBuffer = QString::fromLatin1(subKeyName);
             QString strMidReg;
-            strMidReg = (QString)lpSubKey + ("\\") + strBuffer;
+            strMidReg = QString::fromLatin1(lpSubKey) + ("\\") + strBuffer;
 
             char browerNameBuffer[MAXNAME];
             DWORD bufferSize = sizeof(browerNameBuffer);
@@ -507,10 +508,10 @@ void DrapWindowsData::getBrowserListInfo()
             LPCSTR strMidReglpcstr = byteArray.constData();
 
             LSTATUS status =
-                    RegOpenKeyEx(HKEY_LOCAL_MACHINE, strMidReglpcstr, 0, KEY_READ, &hkRKey);
+                    RegOpenKeyExA(HKEY_LOCAL_MACHINE, strMidReglpcstr, 0, KEY_READ, &hkRKey);
             if (status == ERROR_SUCCESS) {
-                status = RegQueryValueEx(hkRKey, NULL, NULL, &valueType, (LPBYTE)browerNameBuffer,
-                                         &bufferSize);
+                status = RegQueryValueExA(hkRKey, NULL, NULL, &valueType, (LPBYTE)browerNameBuffer,
+                                          &bufferSize);
                 if (status == ERROR_SUCCESS) {
                     QString name = QString::fromLocal8Bit(browerNameBuffer);
 
