@@ -11,6 +11,8 @@
 #include <QTimer>
 #include <QReadWriteLock>
 
+#include <atomic>
+
 #include "co/co.h"
 #include "co/json.h"
 
@@ -67,6 +69,7 @@ private:
     QReadWriteLock _lock;
     QMap<QString, int> _ping_lost_count;
     QMap<QString, QString> _remote_ping_ips;
+    std::atomic<bool> _remote_server_stop{false};
 };
 
 #endif // HANDLERPCSERVICE_H

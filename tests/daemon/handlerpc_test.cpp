@@ -15,6 +15,11 @@
 #include "protocol/version.h"
 #include "co/json.h"
 #include "stub.h"
+#include "service/rpc/remoteservice.h"
+#include "sslcertconf.h"
+#include <QSharedPointer>
+#include <thread>
+#include <chrono>
 
 // Stubs for DiscoveryJob methods that deref null _announcer_p / _discoverer_p.
 static fastring fakeBaseInfo() { return fastring(); }
@@ -23,6 +28,12 @@ static fastring fakeNodeInfoStr() { return fastring(); }
 static void fakeHandleUpdPackage(const QString &, const QString &) {}
 static void fakeUpdateAnnouncShare(const bool, const fastring) {}
 static void fakeUpdateAnnouncApp(bool, const fastring) {}
+
+// Stubs for startRemoteServer dependencies (SSL cert + RPC listen).
+static bool fakeGenerateCertificate(const std::string &) { return true; }
+static std::string fakeGetCertificatePath() { return "/tmp/fake_cert.pem"; }
+static void fakeStartRpcListen(const char *, const char *, const quint16,
+                               const std::function<void(int, const fastring &, const uint16)> &) {}
 
 static void installDiscoveryStubs(Stub &stub)
 {
@@ -406,4 +417,69 @@ TEST(HandleRpcServiceTest, HandleStartTimer)
     svc.handleStartTimer();
     svc.handleStartTimer();
     SUCCEED();
+}
+
+// Regression: malformed JSON must produce an error response on _outgo_chan
+// with the original message type, so callers don't mismatch answers.
+TEST(HandleRpcServiceTest, MalformedJsonReturnsErrorResponse)
+{
+    Stub stub;
+    stub.set(ADDR(SslCertConf, generateCertificate), fakeGenerateCertificate);
+    stub.set(ADDR(SslCertConf, getCertificatePath), fakeGetCertificatePath);
+    stub.set(ADDR(RemoteServiceBinder, startRpcListen), fakeStartRpcListen);
+
+    // Drain stale responses left by prior test cases so this test only
+    // observes its own TRANSJOB answer, not leftover LOGIN_INFO data.
+    OutData drain;
+    while (true) {
+        _outgo_chan >> drain;
+        if (!_outgo_chan.done())
+            break;
+    }
+
+    HandleRpcService svc;
+    // _rpc is private; -fno-access-control grants access.
+    svc._rpc = QSharedPointer<RemoteServiceBinder>(new RemoteServiceBinder());
+
+    // Start the channel-processing loop (runs in a detached std::thread).
+    svc._remote_server_stop = false;
+    svc.startRemoteServer(UNI_RPC_PORT_BASE);
+
+    // Push malformed JSON into _income_chan.
+    IncomeData indata;
+    indata.type = TRANSJOB;
+    indata.json = "{{invalid";
+    indata.peer = "127.0.0.1";
+    _income_chan << indata;
+
+    // Read response from _outgo_chan, filtering by TRANSJOB type with a
+    // deadline so stale messages of other types are skipped.
+    OutData outdata;
+    bool got = false;
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (std::chrono::steady_clock::now() < deadline) {
+        _outgo_chan >> outdata;
+        if (!_outgo_chan.done())
+            continue;
+        if (outdata.type == TRANSJOB) {
+            got = true;
+            break;
+        }
+    }
+
+    ASSERT_TRUE(got) << "No TRANSJOB response received from _outgo_chan";
+    EXPECT_EQ(outdata.type, TRANSJOB);
+    co::Json resp = json::parse(outdata.json);
+    EXPECT_FALSE(resp.is_null());
+    EXPECT_FALSE(resp.get("result").as_bool());
+
+    // Stop the detached loop: set the stop flag and push a dummy message
+    // to unblock the _income_chan read, then wait for the thread to exit.
+    svc._remote_server_stop = true;
+    IncomeData dummy;
+    dummy.type = LOGIN_RESULT;
+    dummy.json = "{}";
+    dummy.peer = "127.0.0.1";
+    _income_chan << dummy;
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
 }

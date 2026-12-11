@@ -309,8 +309,9 @@ void CooperationTransDialog::init()
 
     confirmWidget = new ConfirmWidget(this);
     connect(confirmWidget, &ConfirmWidget::rejected, this, &CooperationTransDialog::rejected);
-    connect(confirmWidget, &ConfirmWidget::rejected, this, &CooperationTransDialog::close);
+    connect(confirmWidget, &ConfirmWidget::rejected, this, &CooperationTransDialog::hide);
     connect(confirmWidget, &ConfirmWidget::accepted, this, &CooperationTransDialog::accepted);
+    connect(confirmWidget, &ConfirmWidget::accepted, this, &CooperationTransDialog::hide);
 
     progressWidget = new ProgressWidget(this);
     connect(progressWidget, &ProgressWidget::canceled, this, &CooperationTransDialog::cancel);

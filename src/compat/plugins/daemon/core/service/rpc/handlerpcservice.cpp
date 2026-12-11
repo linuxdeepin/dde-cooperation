@@ -624,7 +624,7 @@ void HandleRpcService::startRemoteServer(const quint16 port)
             }
         };
 
-        while (!self.isNull()) {
+        while (!self.isNull() && !self->_remote_server_stop) {
             IncomeData indata;
             _income_chan >> indata;
             if (!_income_chan.done()) {
@@ -635,6 +635,13 @@ void HandleRpcService::startRemoteServer(const quint16 port)
             co::Json json_obj = json::parse(indata.json);
             if (json_obj.is_null()) {
                 ELOG << "parse error from: " << indata.json;
+                OutData data;
+                data.type = indata.type;
+                data.json = co::Json({ { "result", false }, { "msg", "parse error" } }).str();
+                _outgo_chan << data;
+                if (!_outgo_chan.done()) {
+                    ELOG << "failed to write parse error response to _outgo_chan";
+                }
                 continue;
             }
 
@@ -856,4 +863,3 @@ void HandleRpcService::handleStartTimer()
         return;
     _timeOut.start();
 }
-
