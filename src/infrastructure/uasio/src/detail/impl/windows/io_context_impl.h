@@ -7,6 +7,14 @@
 
 #include "../../io_context_impl.h"
 #include <windows.h>
+
+// rpcndr.h（随 <windows.h> 进来）里 `#define uuid_t UUID`，会把工程里
+// FBE::uuid_t 之类的名字改成不存在的 FBE::UUID。这个别名对本工程没用，
+// 就地清掉，避免后续被包含的头文件踩坑。
+#ifdef uuid_t
+#undef uuid_t
+#endif
+
 #include <atomic>
 #include <mutex>
 #include <queue>
