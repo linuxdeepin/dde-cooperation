@@ -89,20 +89,8 @@ public:
      * @param handler 到期后的回调函数，格式为 void(uasio::error_code)
      */
     template <typename WaitHandler>
-    void async_wait(WaitHandler&& handler) {
-        if (!service_) {
-            return;
-        }
-        
-        // 包装回调函数
-        auto callback = [handler = std::forward<WaitHandler>(handler)](const uasio::error_code& ec) mutable {
-            handler(ec);
-        };
-        
-        // 提交异步等待
-        service_->async_wait(expires_at_, std::move(callback));
-    }
-    
+    void async_wait(WaitHandler&& handler);
+
 private:
     // 定时器服务实现
     std::shared_ptr<deadline_timer_service> service_;
@@ -172,6 +160,23 @@ private:
     // 是否有定时器检查任务在运行
     bool timer_checker_running_;
 };
+
+// deadline_timer 的模板成员要等到 deadline_timer_service 完整定义之后才能实现，
+// 否则 MSVC 会在解析定义时因为成员类型不完整报 C2027。
+template <typename WaitHandler>
+inline void deadline_timer::async_wait(WaitHandler&& handler)
+{
+    if (!service_)
+        return;
+
+    // 包装回调函数
+    auto callback = [handler = std::forward<WaitHandler>(handler)](const uasio::error_code& ec) mutable {
+        handler(ec);
+    };
+
+    // 提交异步等待
+    service_->async_wait(expires_at_, std::move(callback));
+}
 
 } // namespace uasio
 

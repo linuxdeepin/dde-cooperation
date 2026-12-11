@@ -194,6 +194,10 @@ public:
 
 private:
     class file_service;
+    // file_service 只在 file.cpp 里是完整类型，模板成员不能直接解引用它，
+    // 统一走这个定义在 file.cpp 里的辅助函数。
+    io_context& io_context_ref() const;
+
     std::shared_ptr<file_service> service_;
     std::string path_;
 };
@@ -202,8 +206,8 @@ private:
 
 template <typename ReadHandler>
 inline void file::async_read(void* data, std::size_t size, ReadHandler&& handler) {
-    if (!service_ || !is_open()) {
-        io_context& ioc = service_->get_io_context();
+    if (!is_open()) {
+        io_context& ioc = io_context_ref();
         ioc.post([handler = std::forward<ReadHandler>(handler)]() {
             handler(make_error_code(error::not_connected), 0);
         });
@@ -220,8 +224,8 @@ inline void file::async_read(const mutable_buffer& buffer, ReadHandler&& handler
 
 template <typename WriteHandler>
 inline void file::async_write(const void* data, std::size_t size, WriteHandler&& handler) {
-    if (!service_ || !is_open()) {
-        io_context& ioc = service_->get_io_context();
+    if (!is_open()) {
+        io_context& ioc = io_context_ref();
         ioc.post([handler = std::forward<WriteHandler>(handler)]() {
             handler(make_error_code(error::not_connected), 0);
         });
@@ -238,8 +242,8 @@ inline void file::async_write(const const_buffer& buffer, WriteHandler&& handler
 
 template <typename FlushHandler>
 inline void file::async_flush(FlushHandler&& handler) {
-    if (!service_ || !is_open()) {
-        io_context& ioc = service_->get_io_context();
+    if (!is_open()) {
+        io_context& ioc = io_context_ref();
         ioc.post([handler = std::forward<FlushHandler>(handler)]() {
             handler(make_error_code(error::not_connected));
         });

@@ -569,6 +569,11 @@ bool file::is_open() const {
     return service_ && service_->is_open();
 }
 
+io_context& file::io_context_ref() const {
+    // service_ 由构造函数创建，生命周期内不为空
+    return service_->get_io_context();
+}
+
 void file::close(error_code& ec) {
     if (service_) {
         service_->close(ec);

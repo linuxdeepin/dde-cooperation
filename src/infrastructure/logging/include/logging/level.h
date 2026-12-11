@@ -7,6 +7,12 @@
 
 #include <cstdint>
 
+// wingdi.h（随 <windows.h> 进来）把 ERROR 定义成 0，会把下面的枚举项变成
+// `0 = 0x3F`。这个宏在本工程的日志代码里没有用处，直接清掉。
+#ifdef ERROR
+#undef ERROR
+#endif
+
 namespace Logging {
 
 //! Logging level
