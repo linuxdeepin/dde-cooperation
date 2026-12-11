@@ -24,11 +24,8 @@ list(APPEND LINKLIBS cpplogging)
 list(APPEND LINKLIBS sessionmanager)
 
 if (WIN32)
-    if (QT_VERSION_MAJOR EQUAL 5)
-        set(qt_required_components Core Network Widgets Sql WinExtras)
-    else()
-        set(qt_required_components Core Network Widgets Sql)
-    endif()
+    # Windows 只支持 Qt6，WinExtras 已随 Qt5 一起废弃
+    set(qt_required_components Core Network Widgets Sql)
 else()
     set(qt_required_components Core Network Widgets)
 endif()

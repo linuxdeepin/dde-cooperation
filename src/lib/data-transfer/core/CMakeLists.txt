@@ -83,11 +83,8 @@ else()
 endif()
 
 if (WIN32)
-    if (QT_VERSION_MAJOR EQUAL 5)
-        set(qt_required_components Core Gui Network Widgets Sql WinExtras)
-    else()
-        set(qt_required_components Core Gui Network Widgets Sql)
-    endif()
+    # Windows 只支持 Qt6，WinExtras 已随 Qt5 一起废弃
+    set(qt_required_components Core Gui Network Widgets Sql)
 else()
     set(qt_required_components Core Gui Network Widgets DBus)
 endif()
@@ -164,11 +161,6 @@ if (CMAKE_SYSTEM MATCHES "Windows")
         quazip
         Qt${QT_VERSION_MAJOR}::Sql
     )
-
-    # Link WinExtras only for Qt5
-    if (QT_VERSION_MAJOR EQUAL 5)
-        target_link_libraries(${PROJECT_NAME} PRIVATE Qt${QT_VERSION_MAJOR}::WinExtras)
-    endif()
 
     target_include_directories(${PROJECT_NAME}
         PRIVATE

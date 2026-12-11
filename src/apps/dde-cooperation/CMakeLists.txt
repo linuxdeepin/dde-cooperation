@@ -144,3 +144,8 @@ else()
     # 日志级别配置（只读，由deb包安装）
     install(FILES ${CMAKE_SOURCE_DIR}/src/common/config.conf DESTINATION share/${PROJ_NAME})
 endif()
+
+# Qt6 的手工 finalize 必须放在所有 target 改动（含 windeployqt 的自定义命令）之后
+if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
+    qt_finalize_executable(${PROJ_NAME})
+endif()
