@@ -31,7 +31,12 @@ option(BUILD_EXAMPLES "构建示例程序" OFF)
 option(BUILD_TESTS "构建测试程序" OFF)
 
 # 查找OpenSSL库
-find_package(OpenSSL REQUIRED)
+# Android 交叉编译时由上层 CMakeLists.txt 直接指定预编译的头文件与库
+# （libssl_1_1.so / libcrypto_1_1.so），库名不符合 FindOpenSSL 的约定，
+# 此时不能再走 find_package，否则会因为找不到 OPENSSL_CRYPTO_LIBRARY 失败。
+if(NOT (OPENSSL_INCLUDE_DIR AND OPENSSL_LIBRARIES))
+    find_package(OpenSSL REQUIRED)
+endif()
 
 # 源文件列表 - 包含基本网络功能和SSL文件
 set(SOURCES

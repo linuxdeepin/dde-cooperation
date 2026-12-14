@@ -23,6 +23,12 @@ android {
                 if (zstdDir != null && !zstdDir.isEmpty()) {
                     arguments "-Dzstd_DIR=${zstdDir}/lib/cmake/zstd"
                 }
+                // OpenSSL 预编译系列，默认 ssl_3（OpenSSL 3.1.1）；
+                // 老 android_openssl 包只有 ssl_1.1 时用 ANDROID_OPENSSL_SERIES=ssl_1.1
+                def opensslSeries = System.getenv("ANDROID_OPENSSL_SERIES")
+                if (opensslSeries != null && !opensslSeries.isEmpty()) {
+                    arguments "-DDDE_ANDROID_OPENSSL_SERIES=${opensslSeries}"
+                }
             }
         }
 

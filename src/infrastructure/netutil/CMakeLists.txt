@@ -7,21 +7,10 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 project(netutil)
 
 if (ANDROID)
-    message("   >>> ANDROID_HOME  $ENV{ANDROID_HOME}")
-    
-    if (DEFINED ENV{ANDROID_HOME})
-      set(ssl_root_path $ENV{ANDROID_HOME}/android_openssl)
-      list(APPEND android_extra_libs
-         ${ssl_root_path}/ssl_1.1/${CMAKE_ANDROID_ARCH_ABI}/libcrypto_1_1.so
-         ${ssl_root_path}/ssl_1.1/${CMAKE_ANDROID_ARCH_ABI}/libssl_1_1.so)
-
-      set(OPENSSL_ROOT_DIR ${ssl_root_path}/ssl_1.1/${CMAKE_ANDROID_ARCH_ABI})
-      set(OPENSSL_INCLUDE_DIR ${ssl_root_path}/ssl_1.1/include)
-      set(OPENSSL_LIBRARIES ${android_extra_libs})
-      set(OPENSSL_VERSION 1.1)
-    else()
-        message(FATAL_ERROR "ANDROID_HOME环境变量未设置!")
-    endif()
+    # 与 android 入口共用同一份选择逻辑（$ANDROID_HOME/android_openssl，默认 ssl_3），
+    # 避免两处硬编码出不同的 OpenSSL 系列。
+    include(android-openssl)
+    dde_android_openssl()
 else()
     find_package(OpenSSL REQUIRED)
 endif()
