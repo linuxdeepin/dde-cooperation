@@ -10,7 +10,7 @@ void ProtoClient::DisconnectAndStop()
     _connect_replay = false;
     DisconnectAsync();
     while (IsConnected())
-        BaseKit::Thread::Yield();
+        BaseKit::Thread::YieldCurrent();
 }
 
 bool ProtoClient::hasConnected(const std::string &ip)

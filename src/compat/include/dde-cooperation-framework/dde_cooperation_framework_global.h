@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2020 - 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2020 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -18,6 +18,13 @@
 #define DPF_EXPORT Q_DECL_EXPORT
 #else
 #define DPF_EXPORT Q_DECL_IMPORT
+#endif
+
+// [[gnu::hot]] 只有 GCC/Clang 认，MSVC 会报 C5030 未知属性。
+#if defined(__GNUC__) || defined(__clang__)
+#define DPF_HOT [[gnu::hot]]
+#else
+#define DPF_HOT
 #endif
 
 #endif   // GLOBAL_DDE_COOPERATION_FRAMEWORK_H
