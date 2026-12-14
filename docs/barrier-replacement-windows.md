@@ -17,7 +17,7 @@ tests and the MinGW cross-compile check do not replace it.
 ## 1. Build Prerequisites
 
 - Visual Studio 2022 with the C++ desktop workload.
-- Qt 5.15 or Qt 6 MSVC 64-bit build.
+- Qt 6.8 MSVC 2022 64-bit build (the `qt5compat` module is required).
 - CMake and vcpkg. The build script uses the `x64-windows-static-md` triplet.
 - Optional: libpng in vcpkg (`vcpkg install libpng:x64-windows-static-md`).
   Windows uses native CF_DIB (`image/bmp`) and needs libpng only when the local

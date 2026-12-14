@@ -29,18 +29,16 @@ set DT_PROJECT=data-transfer
 REM defaults - override them by creating a build_env.bat file
 set B_BUILD_TYPE=Release
 set B_QT_ROOT=D:\Qt
-set B_QT_VER=5.15.2
+set B_QT_VER=6.8.3
 
-REM Set Qt MSVC version and OpenSSL based on architecture
-if "%BUILD_ARCH%"=="x86" (
-    set VS_ARCH=Win32
-    set B_QT_MSVC=msvc2019
-    set "OPENSSL_ROOT_DIR=C:\Program Files (x86)\OpenSSL-Win32"
-) else (
-    set VS_ARCH=x64
-    set B_QT_MSVC=msvc2019_64
-    set "OPENSSL_ROOT_DIR=C:\Program Files\OpenSSL-Win64"
+REM Qt6 only provides 64-bit Windows builds (msvc2022_64), no 32-bit package
+if /I not "%BUILD_ARCH%"=="x64" (
+    echo Qt6 has no 32-bit Windows build, forcing BUILD_ARCH=x64
+    set BUILD_ARCH=x64
 )
+set VS_ARCH=x64
+set B_QT_MSVC=msvc2022_64
+set "OPENSSL_ROOT_DIR=C:\Program Files\OpenSSL-Win64"
 
 set savedir=%cd%
 cd /d %~dp0
@@ -69,15 +67,10 @@ cd build
 mkdir installer-inno
 
 echo ------------starting cmake------------
-REM Set vcpkg triplet based on build architecture.
 REM Use the static-md triplet: zlib/zstd are linked into the binaries (no
 REM extra DLLs in the installer) while the MSVC runtime stays dynamic, matching
 REM Qt and the rest of the toolchain.
-if "%BUILD_ARCH%"=="x86" (
-    set VCPKG_TRIPLET=x86-windows-static-md
-) else (
-    set VCPKG_TRIPLET=x64-windows-static-md
-)
+set VCPKG_TRIPLET=x64-windows-static-md
 echo Using vcpkg triplet: %VCPKG_TRIPLET%
 
 REM Pre-install vcpkg dependencies (optional but speeds up build)
@@ -98,14 +91,8 @@ if ERRORLEVEL 1 goto failed
 cmake --build . --config %B_BUILD_TYPE%
 if ERRORLEVEL 1 goto failed
 
-REM Set architecture-specific variables
-if "%BUILD_ARCH%"=="x86" (
-    set OPENSSL_CRYPTO=libcrypto-3.dll
-    set OPENSSL_SSL=libssl-3.dll
-) else (
-    set OPENSSL_CRYPTO=libcrypto-3-x64.dll
-    set OPENSSL_SSL=libssl-3-x64.dll
-)
+set OPENSSL_CRYPTO=libcrypto-3-x64.dll
+set OPENSSL_SSL=libssl-3-x64.dll
 
 echo OpenSSL DLLs: %OPENSSL_CRYPTO%, %OPENSSL_SSL%
 

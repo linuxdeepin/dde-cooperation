@@ -60,3 +60,8 @@ endif()
 target_link_options(${PROJ_NAME} PRIVATE "$<IF:$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>,-pie,>")
 
 install(TARGETS ${PROJ_NAME} DESTINATION bin)
+
+# Qt6 的手工 finalize 必须放在所有 target 改动之后
+if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
+    qt_finalize_executable(${PROJ_NAME})
+endif()

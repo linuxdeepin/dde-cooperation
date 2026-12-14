@@ -19,11 +19,11 @@ if (WIN32)
 
     # windows runtime output defined
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${DEPLOY_OUTPUT_DIRECTORY})
-else()
-    # set (CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-    # Disable the coroutine in the legacy co compatibility layer.
-    add_definitions(-D DISABLE_GO)
 endif()
+
+# 自研的 co 兼容层没有 coost 的 go() 协程调度器，所有平台都走
+# QThreadPool/std::thread 实现，Windows 下同样要打开 DISABLE_GO。
+add_definitions(-D DISABLE_GO)
 
 # Self-built lightweight protobuf replacement (pb_lite)
 add_subdirectory("${PROJECT_SOURCE_DIR}/src/compat/protobuf-lite" protobuf-lite)
