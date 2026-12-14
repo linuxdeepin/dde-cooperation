@@ -594,6 +594,16 @@ inline const typename stream<Stream>::next_layer_type& stream<Stream>::next_laye
 }
 
 template <typename Stream>
+inline SSL* stream<Stream>::native_handle() noexcept {
+    return impl_ ? impl_->native_handle() : nullptr;
+}
+
+template <typename Stream>
+inline const SSL* stream<Stream>::native_handle() const noexcept {
+    return impl_ ? impl_->native_handle() : nullptr;
+}
+
+template <typename Stream>
 inline void stream<Stream>::handshake(handshake_type type, error_code& ec) {
     // 先确保底层连接建立
     if (!next_layer_.is_open()) {

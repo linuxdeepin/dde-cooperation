@@ -84,8 +84,10 @@ public:
      * @brief 获取底层 OpenSSL SSL 对象（用于吊销检查/证书指纹等）
      * @return SSL 对象指针，未初始化时为 nullptr
      */
-    SSL* native_handle() noexcept { return impl_ ? impl_->native_handle() : nullptr; }
-    const SSL* native_handle() const noexcept { return impl_ ? impl_->native_handle() : nullptr; }
+    /// 定义放在 stream_impl.h 中：此处 stream_impl 仍是前向声明的不完整类型，
+    /// 内联定义会在 Clang（Android NDK）上直接报 incomplete type。
+    SSL* native_handle() noexcept;
+    const SSL* native_handle() const noexcept;
 
     /**
      * @brief 获取执行器
