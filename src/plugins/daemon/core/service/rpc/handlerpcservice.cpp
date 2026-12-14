@@ -639,11 +639,11 @@ void HandleRpcService::startRemoteServer(const quint16 port)
                 bool allowed = !got.isEmpty()
                         && ((!expected.isEmpty() && expected == got)
                             || (!authed.isEmpty() && authed == got));
-                // UT-2026-0142：SHARE_START 会让本机启动 barrierc 反向连接对端（键鼠接管）。
-                // 合法流程是本机用户先点“连接”发出 APPLY_SHARE_CONNECT，对端接受后才回 SHARE_START，
-                // 因此没有会话令牌时必须存在本机用户发起的待确认连接，否则一律丢弃。
+                // UT-2026-0142：SHARE_START（由发起方发来）会让本机启动 barrierc 反向连接
+                // 对端（键鼠接管）。只有本机用户对该对端点过“接受”才放行；接受记录见
+                // handleShareConnectReply（接收方），发起方不记录，避免角色反转。
                 if (!allowed && indata.type == SHARE_START)
-                    allowed = Comshare::instance()->consumePendingShareConnect(peerIp);
+                    allowed = Comshare::instance()->checkPendingShareConnect(peerIp);
                 if (!allowed) {
                     ELOG << "auth required but not authorized from " << peerIp.toStdString()
                          << ", drop type " << indata.type;
@@ -777,6 +777,8 @@ void HandleRpcService::startRemoteServer(const quint16 port)
             case SHARE_STOP:
             {
                 // 被控制方收到控制方的开始共享
+                // UT-2026-0142：会话结束，回收该对端的协同同意
+                Comshare::instance()->removePendingShareConnect(QString(indata.peer.c_str()));
                 OutData data;
                 data.type = SHARE_STOP;
                 _outgo_chan << data;
@@ -786,6 +788,7 @@ void HandleRpcService::startRemoteServer(const quint16 port)
             case DISCONNECT_CB:
             {
                 // 断开连接
+                Comshare::instance()->removePendingShareConnect(QString(indata.peer.c_str()));
                 OutData data;
                 data.type = DISCONNECT_CB;
                 _outgo_chan << data;
@@ -795,6 +798,7 @@ void HandleRpcService::startRemoteServer(const quint16 port)
             case DISAPPLY_SHARE_CONNECT:
             {
                 // 断开连接
+                Comshare::instance()->removePendingShareConnect(QString(indata.peer.c_str()));
                 OutData data;
                 data.type = DISAPPLY_SHARE_CONNECT;
                 _outgo_chan << data;
