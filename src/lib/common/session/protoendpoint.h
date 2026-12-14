@@ -63,7 +63,7 @@ protected:
 private:
     struct PendingResponse {
         std::future<proto::OriginMessage> future;
-        FBE::uuid_t id;
+        FBE::uuid_type id;
     };
 
     std::mutex _lock;

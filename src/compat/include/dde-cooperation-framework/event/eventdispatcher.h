@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2021 - 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2021 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -138,7 +138,7 @@ public:
     }
 
     template<class T, class Func>
-    [[gnu::hot]] inline bool subscribe(EventType type, T *obj, Func method)
+    DPF_HOT inline bool subscribe(EventType type, T *obj, Func method)
     {
         if (!isValidEventType(type)) {
             qCritical() << "Event " << type << "is invalid";
@@ -185,7 +185,7 @@ public:
     }
 
     template<class T, class... Args>
-    [[gnu::hot]] inline bool publish(EventType type, T param, Args &&... args)
+    DPF_HOT inline bool publish(EventType type, T param, Args &&... args)
     {
         threadEventAlert(type);
         if (!globalFilterMap.isEmpty()) {

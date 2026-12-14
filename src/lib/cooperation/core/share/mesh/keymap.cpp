@@ -4,6 +4,8 @@
 
 #include "keymap.h"
 
+#include <cstddef>
+
 namespace coop {
 namespace share {
 namespace mesh {

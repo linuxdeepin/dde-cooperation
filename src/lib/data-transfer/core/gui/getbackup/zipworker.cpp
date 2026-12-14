@@ -205,7 +205,12 @@ bool ZipWork::backupFile(const QStringList &entries, const QString &destinationZ
     zipFile = destinationZipFile;
     QuaZip zip(destinationZipFile);
     QElapsedTimer timer;
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     zip.setFileNameCodec("UTF-8");
+#else
+    // Qt6 版本去掉 QTextCodec，文件名固定按 UTF-8 处理
+    zip.setFileNameEncoding(QStringConverter::Utf8);
+#endif
     if (!zip.open(QuaZip::mdCreate)) {
         DLOG << "Failed to create ZIP file:" << destinationZipFile.toStdString();
         // backup file false

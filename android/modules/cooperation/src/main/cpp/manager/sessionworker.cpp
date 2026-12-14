@@ -288,7 +288,7 @@ bool SessionWorker::sendAsyncRequest(const std::string &target, const proto::Ori
     }
 
     // Sleep for release something
-    BaseKit::Thread::Yield();
+    BaseKit::Thread::YieldCurrent();
     BaseKit::Thread::Sleep(1);
 
     std::string ip = target;
@@ -381,7 +381,7 @@ bool SessionWorker::connect(const std::string &address, int port)
         if (wait_cout > 2000)
             break;
         BaseKit::Thread::Sleep(1);
-        BaseKit::Thread::Yield();
+        BaseKit::Thread::YieldCurrent();
         wait_cout++;
     };
 
