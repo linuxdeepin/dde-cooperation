@@ -74,8 +74,13 @@ else()
     message (FATAL_ERROR "not support on ${CMAKE_SYSTEM} yet.")
 endif()
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core Gui Network DBus Concurrent)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Widgets Network DBus Concurrent)
+set(qt_required_components Core Gui Widgets Network Concurrent)
+if (NOT WIN32)
+    # QDBus* 只在 Linux 实现中使用
+    list(APPEND qt_required_components DBus)
+endif()
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS ${qt_required_components})
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS ${qt_required_components})
 
 # 根据Qt版本选择合适的命令
 if (QT_VERSION VERSION_GREATER_EQUAL "6.0")

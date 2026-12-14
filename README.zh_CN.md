@@ -41,7 +41,7 @@ dpkg-buildpackage -us -uc -b -tc -j$(nproc)
 ### Windows系统
 #### 编译和安装:
 1. 安装依赖项:
-   - Qt 5.15+/Qt6
+   - Qt 6.8.x（MSVC 2022 64 位，需包含 qt5compat 模块）
    - CMake
    - Visual Studio 2022
    - Inno Setup 6 (用于创建安装包)
@@ -50,10 +50,12 @@ dpkg-buildpackage -us -uc -b -tc -j$(nproc)
 2. 根据需要修改clean_build.bat中的变量:
 ```bat
 set B_QT_ROOT=D:\Qt  # Qt安装路径
-set B_QT_VER=5.15.2  # Qt版本
-set B_QT_MSVC=msvc2019_64  # Qt MSVC版本
+set B_QT_VER=6.8.3  # Qt版本
+set B_QT_MSVC=msvc2022_64  # Qt MSVC版本
 set OPENSSL_ROOT_DIR=C:\Program Files\OpenSSL-Win64  # OpenSSL路径
 ```
+
+> Qt6 官方已不再提供 32 位 Windows 构建，因此 Windows 安装包只出 x64。
 
 3. 运行构建脚本:
 ```bat

@@ -49,7 +49,7 @@ dpkg-buildpackage -us -uc -b -tc -j$(nproc)
 ### Windows
 #### Build and Install:
 1. Install prerequisites:
-   - Qt 5.15+/Qt6
+   - Qt 6.8.x (MSVC 2022 64-bit, the qt5compat module is required)
    - CMake
    - Visual Studio 2022
    - Inno Setup 6 (for creating installers)
@@ -58,10 +58,12 @@ dpkg-buildpackage -us -uc -b -tc -j$(nproc)
 2. Modify clean_build.bat variables as needed:
 ```bat
 set B_QT_ROOT=D:\Qt  # Path to Qt installation
-set B_QT_VER=5.15.2  # Qt version
-set B_QT_MSVC=msvc2019_64  # Qt MSVC version
+set B_QT_VER=6.8.3  # Qt version
+set B_QT_MSVC=msvc2022_64  # Qt MSVC version
 set OPENSSL_ROOT_DIR=C:\Program Files\OpenSSL-Win64  # OpenSSL path
 ```
+
+> Qt6 no longer ships 32-bit Windows builds, so the Windows installer is x64 only.
 
 3. Run the build script:
 ```bat

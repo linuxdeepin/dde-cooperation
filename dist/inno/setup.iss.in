@@ -65,7 +65,9 @@ Name: "install_vcredist"; Description: "Install Visual C++ 2015-2022 Redistribut
 Source: "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/@CMAKE_BUILD_TYPE@/*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Dependency installers (will be installed after main app)
 ; Dependencies are copied to output directory by clean_build.bat
-Source: "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/@CMAKE_BUILD_TYPE@/{#RuntimeDepend}"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression; Tasks: install_vcredist
+; skipifsourcedoesntexist：CI 没有下载 vc_redist 时不应该让打包失败，任务勾选后
+; 才会执行安装。
+Source: "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/@CMAKE_BUILD_TYPE@/{#RuntimeDepend}"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression skipifsourcedoesntexist; Tasks: install_vcredist
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
 [Icons]
@@ -80,7 +82,7 @@ Name: "{autodesktop}\{cm:CmAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: 
 ; Filename: {sys}\sc.exe; Parameters: "delete {#MyAppServiceName}"; Flags: runhidden
 ; Filename: {sys}\sc.exe; Parameters: "description {#MyAppServiceName} ""{#MyAppServiceDesc}"""; Flags: runhidden
 ; Filename: {sys}\sc.exe; Parameters: "start {#MyAppServiceName}"; Flags: runhidden
-Filename: {sys}\netsh.exe; Parameters: "advfirewall firewall add rule name=\"dde-cooperation mDNS\" protocol=UDP dir=in localport=5353 action=allow"; Flags: runhidden
+Filename: {sys}\netsh.exe; Parameters: "advfirewall firewall add rule name=""dde-cooperation mDNS"" protocol=UDP dir=in localport=5353 action=allow"; Flags: runhidden
 Filename: "{tmp}\{#RuntimeDepend}"; Parameters: /q; WorkingDir: {tmp}; StatusMsg: "Installing Microsoft Visual C++ 2015-2022 Redistributable..."; Flags: waituntilterminated skipifsilent; Tasks: install_vcredist
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{cm:CmAppName}}"; Flags: shellexec nowait postinstall skipifsilent
 

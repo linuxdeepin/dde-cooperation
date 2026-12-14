@@ -12,8 +12,10 @@ FILE(GLOB CPP_SRC
     ${CMAKE_SOURCE_DIR}/src/singleton/*.cpp
 )
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core Network)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Network)
+# Concurrent 由 deepin_cross::framework 传递链接，这里也要声明，
+# 否则 Qt6 的 finalize 会因看不到该 imported target 而告警
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core Network Concurrent)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Network Concurrent)
 if (CMAKE_SYSTEM MATCHES "Linux")
     find_package(Dtk${DTK_VERSION_MAJOR} COMPONENTS Widget REQUIRED)
 else()
@@ -77,4 +79,9 @@ if (DEFINED EXECUTABLE_INSTALL_DIR)
     install (TARGETS ${PROJ_NAME} DESTINATION ${EXECUTABLE_INSTALL_DIR})
 else()
     install (TARGETS ${PROJ_NAME} DESTINATION bin)
+endif()
+
+# Qt6 的手工 finalize 必须放在所有 target 改动之后
+if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
+    qt_finalize_executable(${PROJ_NAME})
 endif()
