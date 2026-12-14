@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -151,7 +151,7 @@ public:
         {
             result = waitpid(_pid, &status, WNOHANG);
             if (result == 0)
-                Thread::Yield();
+                Thread::YieldCurrent();
         }
         while ((result == 0) || ((result < 0) && (errno == EINTR)));
 

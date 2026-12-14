@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -87,7 +87,7 @@ bool AsyncWaitFreeProcessor::EnqueueRecord(bool discard, Record& record)
 
         // If the overflow policy is blocking then yield if the queue is full
         while (!_queue.Enqueue(record))
-            BaseKit::Thread::Yield();
+            BaseKit::Thread::YieldCurrent();
     }
 
     return true;

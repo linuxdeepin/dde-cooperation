@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -6,6 +6,12 @@
 #define LOGGING_LEVEL_H
 
 #include <cstdint>
+
+// wingdi.h（随 <windows.h> 进来）把 ERROR 定义成 0，会把下面的枚举项变成
+// `0 = 0x3F`。这个宏在本工程的日志代码里没有用处，直接清掉。
+#ifdef ERROR
+#undef ERROR
+#endif
 
 namespace Logging {
 

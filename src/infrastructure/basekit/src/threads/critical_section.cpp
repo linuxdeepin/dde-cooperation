@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -140,7 +140,7 @@ bool CriticalSection::TryLockFor(const Timespan& timespan)
             if (TryLock())
                 return true;
             else
-                Thread::Yield();
+                Thread::YieldCurrent();
         }
 
         // Failed to acquire critical section

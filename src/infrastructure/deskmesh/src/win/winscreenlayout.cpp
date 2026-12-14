@@ -240,9 +240,9 @@ void WindowsScreenLayout::Impl::watcherMain()
     // A hidden top-level window (not HWND_MESSAGE) is required: broadcast
     // messages such as WM_DISPLAYCHANGE are not delivered to message-only
     // windows.
-    HWND window = CreateWindowExW(0, kClassName, L"", WS_POPUP, 0, 0, 0, 0, nullptr,
-                                  nullptr, wc.hInstance, this);
-    if (!window) {
+    HWND watcherWindow = CreateWindowExW(0, kClassName, L"", WS_POPUP, 0, 0, 0, 0, nullptr,
+                                         nullptr, wc.hInstance, this);
+    if (!watcherWindow) {
         finishStart(Status(StatusCode::Internal,
                            "cannot create layout watcher window: "
                                + win::lastErrorMessage()));
@@ -251,7 +251,7 @@ void WindowsScreenLayout::Impl::watcherMain()
 
     {
         std::lock_guard<std::mutex> lock(windowMutex);
-        this->window = window;
+        this->window = watcherWindow;
     }
 
     finishStart(Status());

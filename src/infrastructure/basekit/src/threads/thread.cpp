@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -81,7 +81,7 @@ void Thread::SleepFor(const Timespan& timespan) noexcept
     if (timespan < 0)
         return;
     if (timespan == 0)
-        return Yield();
+        return YieldCurrent();
 #if defined(unix) || defined(__unix) || defined(__unix__) || defined(__APPLE__)
     struct timespec req, rem;
     req.tv_sec = timespan.seconds();
@@ -136,7 +136,7 @@ void Thread::SleepFor(const Timespan& timespan) noexcept
 #endif
 }
 
-void Thread::Yield() noexcept
+void Thread::YieldCurrent() noexcept
 {
 #if defined(unix) || defined(__unix) || defined(__unix__) || defined(__APPLE__)
     sched_yield();
