@@ -99,20 +99,22 @@ void Comshare::addPendingShareConnect(const QString &ip)
     _pending_share_connects.insert(ip, QDateTime::currentMSecsSinceEpoch());
 }
 
-bool Comshare::consumePendingShareConnect(const QString &ip)
+bool Comshare::checkPendingShareConnect(const QString &ip)
 {
     QMutexLocker lk(&_share_pending_lock);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    // 顺手清理过期的待确认连接，避免陈旧状态长期放行
+    // 顺手清理过期的同意记录，避免陈旧状态长期放行
     for (auto it = _pending_share_connects.begin(); it != _pending_share_connects.end();) {
         if (now - it.value() > kSharePendingTimeoutMs)
             it = _pending_share_connects.erase(it);
         else
             ++it;
     }
-    if (!_pending_share_connects.contains(ip))
+    auto it = _pending_share_connects.find(ip);
+    if (it == _pending_share_connects.end())
         return false;
-    _pending_share_connects.remove(ip);
+    // 会话内可能有多次重连/重新共享，刷新时间但保留同意
+    it.value() = now;
     return true;
 }
 

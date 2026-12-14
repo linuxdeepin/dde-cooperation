@@ -458,8 +458,6 @@ void HandleIpcService::handleShareConnect(co::Json json)
     LOG << " rcv share connet to " << targetIp.toStdString() << appName.toStdString();
     // 创建远程发送的work
     SendRpcService::instance()->createRpcSender(appName, targetIp, UNI_RPC_PORT_BASE);
-    // UT-2026-0142：记录本机用户主动发起的连接，SHARE_START 门禁据此放行对端回包
-    Comshare::instance()->addPendingShareConnect(targetIp);
     // 发送给被控制端请求共享连接
     SendRpcService::instance()->doSendProtoMsg(APPLY_SHARE_CONNECT, appName, param.as_json().str().c_str());
     Comshare::instance()->updateStatus(CURRENT_STATUS_SHARE_CONNECT);
@@ -480,8 +478,15 @@ void HandleIpcService::handleShareConnectReply(co::Json json)
 {
     ShareConnectReply reply;
     reply.from_json(json);
-    if (reply.reply == SHARE_CONNECT_REFUSE)
+    // UT-2026-0142：本机用户对“连接申请”的确认结果。接受即记录该对端的协同同意，
+    // SHARE_START 只对该对端放行（1017 由发起方发来，接收方启动 barrierc）。
+    const QString peerIp(reply.ip.c_str());
+    if (reply.reply == SHARE_CONNECT_COMFIRM) {
+        Comshare::instance()->addPendingShareConnect(peerIp);
+    } else {
+        Comshare::instance()->removePendingShareConnect(peerIp);
         Comshare::instance()->updateStatus(CURRENT_STATUS_DISCONNECT);
+    }
     // 回复控制端连接结果
     SendRpcService::instance()->doSendProtoMsg(APPLY_SHARE_CONNECT_RES,
                                                reply.appName.c_str(), json.str().c_str());
@@ -494,13 +499,6 @@ void HandleIpcService::handleShareConnectDisApply(co::Json json)
     reply.from_json(json);
 
     reply.ip = Util::getFirstIp();
-    // UT-2026-0142：本机用户取消连接，作废待确认状态，避免陈旧放行
-    QString peerIp;
-    {
-        QMutexLocker lk(&_ips_lock);
-        peerIp = _ips.value(QString(reply.appName.c_str()));
-    }
-    Comshare::instance()->removePendingShareConnect(peerIp);
     // 回复控制端连接结果
     SendRpcService::instance()->doSendProtoMsg(DISAPPLY_SHARE_CONNECT,
                                                reply.appName.c_str(), json.str().c_str());

@@ -89,10 +89,10 @@ public:
     bool checkCanTransJob();
     void searchIp(const QString &token, const int64 time);
     bool checkSearchRes(const QString &token, const int64 time);
-    // UT-2026-0142：键鼠共享启动门禁。本机用户主动发起连接后记录对端地址，
-    // 只有该对端回 SHARE_START 才允许本机启动 barrierc 反向连接。
+    // UT-2026-0142：键鼠共享启动门禁。接收方用户确认“连接申请”后记录对端地址，
+    // 只有该对端发来的 SHARE_START 才允许本机启动 barrierc 反向连接。
     void addPendingShareConnect(const QString &ip);
-    bool consumePendingShareConnect(const QString &ip);
+    bool checkPendingShareConnect(const QString &ip);
     void removePendingShareConnect(const QString &ip);
 private:
     QReadWriteLock _lock;

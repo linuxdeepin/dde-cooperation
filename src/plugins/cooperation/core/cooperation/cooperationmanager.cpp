@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -143,6 +143,9 @@ void CooperationManagerPrivate::backendShareEvent(req_type_t type, const DeviceI
         ShareConnectReply replyEvent;
         replyEvent.appName = MainAppName;
         replyEvent.tarAppname = MainAppName;
+        // UT-2026-0142：把本次响应对应的对端地址带回 daemon，作为“本机用户已确认
+        // 接受该对端协同”的凭据，SHARE_START 门禁只放行该地址。
+        replyEvent.ip = senderDeviceIp.toStdString();
         replyEvent.reply = param.toBool() ? SHARE_CONNECT_COMFIRM : SHARE_CONNECT_REFUSE;
 
         event.data = replyEvent.as_json().str();
