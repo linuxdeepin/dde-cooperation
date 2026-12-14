@@ -171,7 +171,9 @@ else()
 endif()
 
 if(MSVC)
-    target_compile_options(deskmesh PRIVATE /W4 /permissive- /utf-8)
+    # 这是 vendored 的平台层：保留 /W4 作为提示，但不把 MSVC 的细节告警
+    # 当成构建失败条件。
+    target_compile_options(deskmesh PRIVATE /W4 /WX- /permissive- /utf-8)
 else()
     target_compile_options(deskmesh PRIVATE -Wall -Wextra -Wpedantic)
 endif()

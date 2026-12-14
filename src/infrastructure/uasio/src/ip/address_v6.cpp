@@ -1,10 +1,9 @@
 #include "address_v6.h"
+#include "platform_socket.h"
 #include <cstring>
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
-#include <netinet/in.h>
-#include <arpa/inet.h>
 
 namespace uasio {
 namespace ip {

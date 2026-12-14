@@ -139,7 +139,7 @@ TEST(ThreadTest, ThreadYield) {
     // 实际上很难测试 Yield 的效果
     
     // 简单测试调用不会崩溃
-    Thread::Yield();
+    Thread::YieldCurrent();
     
     // 尝试在多线程环境中测试 Yield
     constexpr int ThreadCount = 4;
@@ -156,7 +156,7 @@ TEST(ThreadTest, ThreadYield) {
                     BaseKit::Locker<BaseKit::Mutex> lock(mutex);
                     counter++;
                 }
-                Thread::Yield();
+                Thread::YieldCurrent();
             }
         }));
     }

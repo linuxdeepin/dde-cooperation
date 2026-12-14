@@ -3,25 +3,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "resolver.h"
+#include "platform_socket.h"
 #include <cstring>
-#include <netdb.h>
-#include <arpa/inet.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
 #include <thread>
 #include <mutex>
 #include <condition_variable>
-
-#ifdef _WIN32
-    #include <winsock2.h>
-    #include <ws2tcpip.h>
-    typedef int socklen_t;
-    #pragma comment(lib, "Ws2_32.lib")
-#else
-    #include <sys/types.h>
-    #include <unistd.h>
-    #include <string.h>
-#endif
 
 namespace uasio {
 

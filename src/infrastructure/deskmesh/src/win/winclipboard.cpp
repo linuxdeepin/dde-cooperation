@@ -176,7 +176,7 @@ std::vector<uint8_t> dibToBmp(const std::vector<uint8_t> &dib)
 
     size_t paletteSize = 0;
     if (bitCount <= 8)
-        paletteSize = static_cast<size_t>(1u << bitCount) * 4;
+        paletteSize = (static_cast<size_t>(1) << bitCount) * 4;
     else if (compression == 3 /* BI_BITFIELDS */ && headerSize == 40)
         paletteSize = 12;
 
@@ -432,17 +432,17 @@ void WindowsClipboard::stop()
 void WindowsClipboard::Impl::requestStop()
 {
     HWND current = nullptr;
-    DWORD thread = 0;
+    DWORD ownerThreadId = 0;
     {
         std::lock_guard<std::mutex> lock(windowMutex);
         current = window;
-        thread = threadId;
+        ownerThreadId = threadId;
     }
 
     if (current)
         PostMessageW(current, WM_CLOSE, 0, 0);
-    else if (thread)
-        PostThreadMessageW(thread, WM_QUIT, 0, 0);
+    else if (ownerThreadId)
+        PostThreadMessageW(ownerThreadId, WM_QUIT, 0, 0);
 }
 
 void WindowsClipboard::Impl::notifyMain()
@@ -487,9 +487,9 @@ void WindowsClipboard::Impl::notifyMain()
         return;
     }
 
-    HWND window = CreateWindowExW(0, kClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE,
-                                  nullptr, wc.hInstance, this);
-    if (!window) {
+    HWND listenerWindow = CreateWindowExW(0, kClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE,
+                                          nullptr, wc.hInstance, this);
+    if (!listenerWindow) {
         finishStart(Status(StatusCode::Internal,
                            "cannot create clipboard listener window: "
                                + win::lastErrorMessage()));
@@ -498,15 +498,15 @@ void WindowsClipboard::Impl::notifyMain()
 
     {
         std::lock_guard<std::mutex> lock(windowMutex);
-        this->window = window;
+        this->window = listenerWindow;
         threadId = GetCurrentThreadId();
     }
 
-    if (!AddClipboardFormatListener(window)) {
+    if (!AddClipboardFormatListener(listenerWindow)) {
         finishStart(Status(StatusCode::Internal,
                            "AddClipboardFormatListener failed: "
                                + win::lastErrorMessage()));
-        DestroyWindow(window);
+        DestroyWindow(listenerWindow);
         std::lock_guard<std::mutex> lock(windowMutex);
         this->window = nullptr;
         return;
@@ -515,7 +515,7 @@ void WindowsClipboard::Impl::notifyMain()
     finishStart(Status());
 
     if (stopRequested.load()) {
-        PostMessageW(window, WM_CLOSE, 0, 0);
+        PostMessageW(listenerWindow, WM_CLOSE, 0, 0);
     }
 
     MSG message{};

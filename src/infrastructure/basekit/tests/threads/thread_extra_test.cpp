@@ -42,7 +42,7 @@ TEST(ThreadExtraTest, CurrentThreadIdDiffersAcrossThreads)
 TEST(ThreadExtraTest, GetAffinityOfSpawnedThread)
 {
     std::atomic<bool> done{false};
-    std::thread t([&] { while (!done.load()) Thread::Yield(); });
+    std::thread t([&] { while (!done.load()) Thread::YieldCurrent(); });
     EXPECT_TRUE(t.get_id() != std::thread::id());
 
     try
@@ -63,7 +63,7 @@ TEST(ThreadExtraTest, GetAffinityOfSpawnedThread)
 TEST(ThreadExtraTest, SetAffinityOfSpawnedThread)
 {
     std::atomic<bool> done{false};
-    std::thread t([&] { while (!done.load()) Thread::Yield(); });
+    std::thread t([&] { while (!done.load()) Thread::YieldCurrent(); });
 
     try
     {
@@ -83,7 +83,7 @@ TEST(ThreadExtraTest, SetAffinityOfSpawnedThread)
 TEST(ThreadExtraTest, GetPriorityOfSpawnedThread)
 {
     std::atomic<bool> done{false};
-    std::thread t([&] { while (!done.load()) Thread::Yield(); });
+    std::thread t([&] { while (!done.load()) Thread::YieldCurrent(); });
 
     try
     {
@@ -105,7 +105,7 @@ TEST(ThreadExtraTest, GetPriorityOfSpawnedThread)
 TEST(ThreadExtraTest, SetPriorityOfSpawnedThread)
 {
     std::atomic<bool> done{false};
-    std::thread t([&] { while (!done.load()) Thread::Yield(); });
+    std::thread t([&] { while (!done.load()) Thread::YieldCurrent(); });
 
     try
     {

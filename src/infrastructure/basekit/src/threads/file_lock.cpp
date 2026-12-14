@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -341,7 +341,7 @@ bool FileLock::TryLockReadFor(const Timespan& timespan)
             if (TryLockRead())
                 return true;
             else
-                Thread::Yield();
+                Thread::YieldCurrent();
         }
 
         // Failed to acquire read lock
@@ -365,7 +365,7 @@ bool FileLock::TryLockWriteFor(const Timespan& timespan)
             if (TryLockWrite())
                 return true;
             else
-                Thread::Yield();
+                Thread::YieldCurrent();
         }
 
         // Failed to acquire write lock

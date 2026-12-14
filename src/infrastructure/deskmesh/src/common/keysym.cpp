@@ -143,15 +143,15 @@ const NamedKeysym kNamedKeysyms[] = {
     {"XF86Launch9", XF86_Launch9},
 };
 
-bool equalsNoCase(const char *a, const char *b)
+bool equalsNoCase(const char *lhs, const char *rhs)
 {
-    while (*a && *b) {
-        const unsigned char ca = static_cast<unsigned char>(*a++);
-        const unsigned char cb = static_cast<unsigned char>(*b++);
+    while (*lhs && *rhs) {
+        const unsigned char ca = static_cast<unsigned char>(*lhs++);
+        const unsigned char cb = static_cast<unsigned char>(*rhs++);
         if (std::tolower(ca) != std::tolower(cb))
             return false;
     }
-    return *a == '\0' && *b == '\0';
+    return *lhs == '\0' && *rhs == '\0';
 }
 
 } // namespace

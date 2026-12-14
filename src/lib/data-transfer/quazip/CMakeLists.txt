@@ -58,6 +58,11 @@ set(SRCS ${SRCS} ${MOC_SRCS})
 # Create libraries with position independent code
 add_library(quazip SHARED ${SRCS})
 set_property(TARGET quazip PROPERTY POSITION_INDEPENDENT_CODE ON)
+
+# quazip + 内置 minizip 是 vendored 代码，MSVC 的 /W4 细节告警不作为构建失败条件。
+if(MSVC)
+    target_compile_options(quazip PRIVATE /WX- /wd4100 /wd4250)
+endif()
 # add_library(quazip_static STATIC ${SRCS})
 # set_property(TARGET quazip_static PROPERTY POSITION_INDEPENDENT_CODE ON)
 
