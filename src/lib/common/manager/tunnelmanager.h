@@ -78,6 +78,7 @@ private:
         QTcpSocket *sock { nullptr };
         QByteArray pending;
         qint64 unacked { 0 };
+        qint64 ackPending { 0 };
         int dialAttempts { 0 };
         bool ready { false };
         bool dialer { false };

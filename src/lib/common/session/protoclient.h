@@ -13,11 +13,21 @@
 #include "threads/thread.h"
 
 #include <mutex>
+#include <utility>
 
 class ProtoClient : public NetUtil::Asio::SSLClient, public ProtoEndpoint
 {
 public:
-    using NetUtil::Asio::SSLClient::SSLClient;
+    // Every cooperation session carries latency sensitive traffic (RPC
+    // replies and reverse-tunnel frames). Nagle plus delayed ACK stalls the
+    // tunnel window for tens of milliseconds per round and drops transfer
+    // throughput from hundreds of MB/s to a few MB/s, so keep it off.
+    template <typename... Args>
+    explicit ProtoClient(Args &&...args)
+        : NetUtil::Asio::SSLClient(std::forward<Args>(args)...)
+    {
+        SetupNoDelay(true);
+    }
 
     void DisconnectAndStop();
 
