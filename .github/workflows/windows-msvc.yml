@@ -211,6 +211,16 @@ jobs:
               exit /b 1
           )
 
+          REM Core5Compat 是 slotipc/quazip 的传递依赖，windeployqt 扫描不到，必须显式部署
+          if not exist "output\%COO_PROJECT%\%BUILD_TYPE%\Qt6Core5Compat.dll" (
+              echo ERROR: Qt6Core5Compat.dll was not deployed for %COO_PROJECT%, check qt5compat
+              exit /b 1
+          )
+          if not exist "output\%DT_PROJECT%\%BUILD_TYPE%\Qt6Core5Compat.dll" (
+              echo ERROR: Qt6Core5Compat.dll was not deployed for %DT_PROJECT%, check qt5compat
+              exit /b 1
+          )
+
           echo Build completed successfully
 
       - name: Inno Setup data-transfer
@@ -222,6 +232,16 @@ jobs:
         uses: nadeemjazmawe/inno-setup-action-cli@v6.0.5
         with:
           filepath: build/dde-cooperation-setup.iss
+
+      # 非 tag 的手动构建没有 Release 可下载，把安装包作为 Actions artifact 上传
+      - name: Upload installers
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: build/installer-inno/*.exe
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Create Release
         uses: softprops/action-gh-release@v1

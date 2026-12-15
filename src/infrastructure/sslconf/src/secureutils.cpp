@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -7,6 +7,7 @@
 #include "finally.h"
 #include "filesystem.h"
 
+#include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/x509.h>
 #include <openssl/x509v3.h>
@@ -15,12 +16,6 @@
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
-
-#if SYSAPI_WIN32
-// Windows builds require a shim that makes it possible to link to different
-// versions of the Win32 C runtime. See OpenSSL FAQ.
-#include <openssl/applink.c>
-#endif
 
 namespace sslconf {
 
@@ -99,13 +94,14 @@ FingerprintData get_ssl_cert_fingerprint(X509* cert, FingerprintType type)
 
 FingerprintData get_pem_file_cert_fingerprint(const std::string& path, FingerprintType type)
 {
-    auto fp = sslconf::fopen_utf8_path(path, "r");
-    if (!fp) {
-        throw std::runtime_error("Could not open certificate path");
+    auto pem = sslconf::read_file(sslconf::fs::u8path(path));
+    BIO* bio = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()));
+    if (!bio) {
+        throw std::runtime_error("Could not allocate certificate buffer");
     }
-    auto file_close = sslconf::finally([fp]() { std::fclose(fp); });
+    auto bio_free = sslconf::finally([bio]() { BIO_free(bio); });
 
-    X509* cert = PEM_read_X509(fp, nullptr, nullptr, nullptr);
+    X509* cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
     if (!cert) {
         throw std::runtime_error("Certificate could not be parsed");
     }
@@ -148,14 +144,22 @@ void generate_pem_self_signed_cert(const std::string& path)
 
     X509_sign(cert, private_key, EVP_sha256());
 
-    auto fp = sslconf::fopen_utf8_path(path.c_str(), "w");
-    if (!fp) {
-        throw std::runtime_error("Could not open certificate output path");
+    BIO* bio = BIO_new(BIO_s_mem());
+    if (!bio) {
+        throw std::runtime_error("Could not allocate certificate buffer");
     }
-    auto file_close = sslconf::finally([fp]() { std::fclose(fp); });
+    auto bio_free = sslconf::finally([bio]() { BIO_free(bio); });
 
-    PEM_write_PrivateKey(fp, private_key, nullptr, nullptr, 0, nullptr, nullptr);
-    PEM_write_X509(fp, cert);
+    if (PEM_write_bio_PrivateKey(bio, private_key, nullptr, nullptr, 0, nullptr, nullptr) <= 0) {
+        throw std::runtime_error("Could not write private key");
+    }
+    if (PEM_write_bio_X509(bio, cert) <= 0) {
+        throw std::runtime_error("Could not write certificate");
+    }
+
+    char* data = nullptr;
+    long size = BIO_get_mem_data(bio, &data);
+    sslconf::write_file(sslconf::fs::u8path(path), data, static_cast<std::size_t>(size));
 }
 
 /*

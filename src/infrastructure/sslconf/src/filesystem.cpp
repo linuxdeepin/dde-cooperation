@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -8,6 +8,8 @@
 #include "win32/encodingutilities.h"
 #endif
 #include <fstream>
+#include <iterator>
+#include <stdexcept>
 
 namespace sslconf {
 
@@ -51,6 +53,30 @@ std::FILE* fopen_utf8_path(const fs::path& path, const std::string& mode)
 #else
     return std::fopen(path.native().c_str(), mode.c_str());
 #endif
+}
+
+std::string read_file(const fs::path& path)
+{
+    std::ifstream stream;
+    open_utf8_path(stream, path, std::ios::in | std::ios::binary);
+    if (!stream) {
+        throw std::runtime_error("could not open file for reading: " + path.u8string());
+    }
+    return std::string(std::istreambuf_iterator<char>(stream),
+                       std::istreambuf_iterator<char>());
+}
+
+void write_file(const fs::path& path, const char* data, std::size_t size)
+{
+    std::ofstream stream;
+    open_utf8_path(stream, path, std::ios::out | std::ios::binary);
+    if (!stream) {
+        throw std::runtime_error("could not open file for writing: " + path.u8string());
+    }
+    stream.write(data, static_cast<std::streamsize>(size));
+    if (!stream) {
+        throw std::runtime_error("could not write file: " + path.u8string());
+    }
 }
 
 } // namespace sslconf
