@@ -20,14 +20,6 @@ bool fail(std::string *error, std::string message)
     return false;
 }
 
-void appendU32(std::string &out, uint32_t value)
-{
-    out.push_back(static_cast<char>((value >> 24) & 0xff));
-    out.push_back(static_cast<char>((value >> 16) & 0xff));
-    out.push_back(static_cast<char>((value >> 8) & 0xff));
-    out.push_back(static_cast<char>(value & 0xff));
-}
-
 uint32_t readU32(const char *data)
 {
     return (static_cast<uint32_t>(static_cast<unsigned char>(data[0])) << 24)
@@ -36,45 +28,25 @@ uint32_t readU32(const char *data)
            | static_cast<uint32_t>(static_cast<unsigned char>(data[3]));
 }
 
-bool readPayload(TlsStream &stream, std::string &message, std::size_t size,
-                 std::string *error)
+bool readerError(const Reader &reader, std::string *error)
 {
-    if (size > kMaxMessageLength || message.size() + size > kMaxMessageLength)
-        return fail(error, "message exceeds the maximum length");
-    if (size == 0)
-        return true;
-    std::string payload;
-    if (!readExact(stream, payload, size, error))
-        return false;
-    message.append(payload);
+    return fail(error, reader.error().empty() ? "malformed message" : reader.error());
+}
+
+bool requirePayloadSize(std::string_view payload, std::size_t expected,
+                        std::string *error)
+{
+    if (payload.size() != expected)
+        return fail(error, "invalid message length");
     return true;
 }
 
-bool readStringPayload(TlsStream &stream, std::string &message, std::string *error)
+bool readLengthPrefixedString(Reader &reader, std::string *error)
 {
-    char header[4] = {};
-    if (!readExact(stream, header, sizeof(header), error))
-        return false;
-    const uint32_t length = readU32(header);
-    if (length > kMaxStringLength)
-        return fail(error, "string exceeds the maximum length");
-    message.append(header, sizeof(header));
-    return readPayload(stream, message, length, error);
-}
-
-bool readListPayload(TlsStream &stream, std::string &message, std::string *error)
-{
-    char header[4] = {};
-    if (!readExact(stream, header, sizeof(header), error))
-        return false;
-    const uint32_t count = readU32(header);
-    if (count > kMaxListLength)
-        return fail(error, "list exceeds the maximum length");
-    const uint64_t size = static_cast<uint64_t>(count) * 4u;
-    if (size > kMaxMessageLength)
-        return fail(error, "list exceeds the maximum message length");
-    message.append(header, sizeof(header));
-    return readPayload(stream, message, static_cast<std::size_t>(size), error);
+    std::string value;
+    if (!reader.readString(value))
+        return readerError(reader, error);
+    return true;
 }
 
 } // namespace
@@ -162,104 +134,149 @@ bool readExact(TlsStream &stream, std::string &out, std::size_t size, std::strin
     return true;
 }
 
-bool writeAll(TlsStream &stream, std::string_view data, std::mutex &mutex,
-              std::string *error)
+bool readFrame(TlsStream &stream, std::string &payload, std::string *error)
 {
-    std::lock_guard<std::mutex> lock(mutex);
-    std::size_t done = 0;
-    while (done < data.size()) {
-        asio::error_code ec;
-        const std::size_t n =
-                stream.write_some(data.data() + done, data.size() - done, ec);
-        if (ec) {
-            return fail(error, "write failed: " + ec.message());
-        }
-        if (n == 0)
-            return fail(error, "connection closed while writing");
-        done += n;
-    }
-    return true;
-}
-
-bool readHello(TlsStream &stream, Hello &hello, std::string *error)
-{
-    char buffer[11] = {}; // "Barrier" (7) + major (2) + minor (2)
-    if (!readExact(stream, buffer, sizeof(buffer), error))
-        return false;
-    return decodeHello(std::string_view(buffer, sizeof(buffer)), hello, error);
-}
-
-bool readHelloBack(TlsStream &stream, HelloBack &hello, std::string *error)
-{
-    char header[11] = {}; // "Barrier" (7) + major (2) + minor (2)
-    if (!readExact(stream, header, sizeof(header), error))
-        return false;
     char lengthBytes[4] = {};
     if (!readExact(stream, lengthBytes, sizeof(lengthBytes), error))
         return false;
     const uint32_t length = readU32(lengthBytes);
-    if (length + 15 > kMaxHelloLength)
-        return fail(error, "hello name exceeds the maximum length");
-    std::string name;
-    if (length > 0 && !readExact(stream, name, length, error))
-        return false;
+    if (length > kMaxMessageLength)
+        return fail(error, "message exceeds the maximum length");
 
-    std::string message(header, sizeof(header));
-    appendU32(message, length);
-    message.append(name);
-    return decodeHelloBack(message, hello, error);
+    payload.clear();
+    if (length == 0)
+        return true;
+    return readExact(stream, payload, length, error);
+}
+
+bool writeAll(TlsStream &stream, std::string_view data, std::mutex &mutex,
+              std::string *error)
+{
+    if (data.size() > kMaxMessageLength)
+        return fail(error, "message exceeds the maximum length");
+
+    char header[4] = {};
+    const uint32_t length = static_cast<uint32_t>(data.size());
+    header[0] = static_cast<char>((length >> 24) & 0xff);
+    header[1] = static_cast<char>((length >> 16) & 0xff);
+    header[2] = static_cast<char>((length >> 8) & 0xff);
+    header[3] = static_cast<char>(length & 0xff);
+
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto writeChunk = [&](const char *bytes, std::size_t size) {
+        std::size_t done = 0;
+        while (done < size) {
+            asio::error_code ec;
+            const std::size_t n =
+                    stream.write_some(bytes + done, size - done, ec);
+            if (ec)
+                return fail(error, "write failed: " + ec.message());
+            if (n == 0)
+                return fail(error, "connection closed while writing");
+            done += n;
+        }
+        return true;
+    };
+    if (!writeChunk(header, sizeof(header)))
+        return false;
+    return writeChunk(data.data(), data.size());
+}
+
+bool readHello(TlsStream &stream, Hello &hello, std::string *error)
+{
+    std::string frame;
+    if (!readFrame(stream, frame, error))
+        return false;
+    return decodeHello(frame, hello, error);
+}
+
+bool readHelloBack(TlsStream &stream, HelloBack &hello, std::string *error)
+{
+    std::string frame;
+    if (!readFrame(stream, frame, error))
+        return false;
+    return decodeHelloBack(frame, hello, error);
 }
 
 bool readMessage(TlsStream &stream, std::string &message, std::string *error)
 {
-    char codeBytes[4] = {};
-    if (!readExact(stream, codeBytes, sizeof(codeBytes), error))
+    if (!readFrame(stream, message, error))
         return false;
-    const std::string_view code(codeBytes, sizeof(codeBytes));
-    message.assign(codeBytes, sizeof(codeBytes));
+    if (message.size() < 4)
+        return fail(error, "message is too short");
+
+    const std::string_view code(message.data(), 4);
+    const std::string_view payload(message.data() + 4, message.size() - 4);
 
     if (code == msg::kNoop || code == msg::kClose || code == msg::kLeave
         || code == msg::kResetOptions || code == msg::kInfoAck
         || code == msg::kKeepAlive || code == msg::kQueryInfo
         || code == msg::kBusy || code == msg::kUnknown || code == msg::kBad) {
-        return true;
+        return requirePayloadSize(payload, 0, error);
     }
     if (code == msg::kEnter)
-        return readPayload(stream, message, 10, error);
+        return requirePayloadSize(payload, 10, error);
     if (code == msg::kKeyDown || code == msg::kKeyUp)
-        return readPayload(stream, message, 6, error);
+        return requirePayloadSize(payload, 6, error);
     if (code == msg::kKeyRepeat)
-        return readPayload(stream, message, 8, error);
+        return requirePayloadSize(payload, 8, error);
     if (code == msg::kMouseDown || code == msg::kMouseUp)
-        return readPayload(stream, message, 1, error);
+        return requirePayloadSize(payload, 1, error);
     if (code == msg::kMouseMove || code == msg::kMouseRelMove
         || code == msg::kMouseWheel)
-        return readPayload(stream, message, 4, error);
+        return requirePayloadSize(payload, 4, error);
     if (code == msg::kClipboardAnnounce)
-        return readPayload(stream, message, 5, error);
+        return requirePayloadSize(payload, 5, error);
     if (code == msg::kClipboardData) {
-        if (!readPayload(stream, message, 6, error))
+        Reader reader(payload);
+        uint8_t id = 0;
+        uint32_t sequence = 0;
+        uint8_t mark = 0;
+        if (!reader.readU8(id) || !reader.readU32(sequence) || !reader.readU8(mark))
+            return readerError(reader, error);
+        if (!readLengthPrefixedString(reader, error))
             return false;
-        return readStringPayload(stream, message, error);
+        if (!reader.atEnd())
+            return fail(error, "trailing bytes after message");
+        return true;
     }
     if (code == msg::kInfo)
-        return readPayload(stream, message, 14, error);
-    if (code == msg::kSetOptions)
-        return readListPayload(stream, message, error);
+        return requirePayloadSize(payload, 14, error);
+    if (code == msg::kSetOptions) {
+        Reader reader(payload);
+        std::vector<uint32_t> options;
+        if (!reader.readListU32(options))
+            return readerError(reader, error);
+        if (!reader.atEnd())
+            return fail(error, "trailing bytes after message");
+        return true;
+    }
     if (code == msg::kFileTransfer) {
-        if (!readPayload(stream, message, 1, error))
+        Reader reader(payload);
+        uint8_t mark = 0;
+        if (!reader.readU8(mark))
+            return readerError(reader, error);
+        if (!readLengthPrefixedString(reader, error))
             return false;
-        return readStringPayload(stream, message, error);
+        if (!reader.atEnd())
+            return fail(error, "trailing bytes after message");
+        return true;
     }
     if (code == msg::kDragInfo) {
-        if (!readPayload(stream, message, 2, error))
+        Reader reader(payload);
+        uint16_t count = 0;
+        if (!reader.readU16(count))
+            return readerError(reader, error);
+        if (!readLengthPrefixedString(reader, error))
             return false;
-        return readStringPayload(stream, message, error);
+        if (!reader.atEnd())
+            return fail(error, "trailing bytes after message");
+        return true;
     }
     if (code == msg::kScreenSaver)
-        return readPayload(stream, message, 1, error);
+        return requirePayloadSize(payload, 1, error);
     if (code == msg::kIncompatible)
-        return readPayload(stream, message, 4, error);
+        return requirePayloadSize(payload, 4, error);
 
     return fail(error, "unknown message code: " + std::string(code));
 }

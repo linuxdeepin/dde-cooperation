@@ -242,6 +242,13 @@ private:
         }
         clientName_ = helloBack.name;
 
+        // Like the legacy server, ask for screen info right after the
+        // handshake; the client answers with DINF.
+        if (!send(encodeSimpleMessage(msg::kQueryInfo), &error)) {
+            setError(error);
+            return;
+        }
+
         if (options_.sendEnter) {
             EnterInfo enter;
             enter.sequence = 0;
@@ -560,6 +567,7 @@ TEST(ClientSessionTest, InjectsRemoteInput)
     ASSERT_TRUE(profiles.init(&error)) << error;
 
     FakeServer server(profiles.server, {}, [&](FakeServer &fake) {
+        ASSERT_TRUE(fake.send(encodeSimpleMessage(msg::kResetOptions), &error)) << error;
         KeyInfo key;
         key.key = 0x61; // 'a'
         ASSERT_TRUE(fake.send(encodeKeyDown(key), &error)) << error;

@@ -214,10 +214,7 @@ bool ClientSession::start(std::string *error)
         std::lock_guard<std::mutex> lock(dataMutex_);
         screenInfo_ = options_.screenInfo;
     }
-    if (options_.screenInfo.w > 0 && options_.screenInfo.h > 0) {
-        if (!sendScreenInfo(options_.screenInfo, &failure))
-            return failStart(failure, error);
-    } else {
+    if (options_.screenInfo.w <= 0 || options_.screenInfo.h <= 0) {
         logWarning("local screen size is unavailable; the server cannot map the"
                    " remote pointer until the layout provides one");
     }
@@ -394,7 +391,7 @@ bool ClientSession::handleMessage(std::string_view message, std::string *error)
         return fail(error, "message is too short");
     const std::string_view code = message.substr(0, 4);
 
-    if (code == msg::kNoop || code == msg::kInfoAck)
+    if (code == msg::kNoop || code == msg::kInfoAck || code == msg::kResetOptions)
         return true;
 
     if (code == msg::kClose)

@@ -5,11 +5,13 @@
 #include <gtest/gtest.h>
 
 #include "lib/cooperation/core/share/mesh/secure_stream.h"
+#include "lib/cooperation/core/share/mesh/session.h"
 #include "fingerprintdatabase.h"
 
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -202,6 +204,78 @@ TEST(TlsHandshakeTest, VerifiesTrustedFingerprintsAndTransfersData)
     EXPECT_TRUE(serverVerified) << serverError;
     EXPECT_EQ(received, 'c');
     EXPECT_NE(serverFingerprintLog.find("peer fingerprint"), std::string::npos);
+}
+
+TEST(SessionFrameTest, UsesLegacyPacketStreamFilterLengthPrefixForHello)
+{
+    TempProfile serverDir;
+    TempProfile clientDir;
+
+    TlsProfile serverProfile;
+    TlsProfile clientProfile;
+    std::string error;
+    ASSERT_TRUE(prepareTlsProfile(serverDir.path().string(), serverProfile, &error)) << error;
+    ASSERT_TRUE(prepareTlsProfile(clientDir.path().string(), clientProfile, &error)) << error;
+    trustFingerprint(serverProfile.trustedClients, clientProfile.localFingerprint);
+    trustFingerprint(clientProfile.trustedServers, serverProfile.localFingerprint);
+
+    asio::io_context io;
+    asio::ip::tcp::acceptor acceptor(io);
+    std::string acceptorError;
+    const uint16_t port = startAcceptor(acceptor, io, &acceptorError);
+    ASSERT_NE(port, 0) << acceptorError;
+
+    std::string serverError;
+    std::string serverClientName;
+    std::thread server([&]() {
+        asio::error_code ec;
+        auto context = createTlsContext(true, serverProfile, &serverError);
+        if (!context)
+            return;
+        TlsStream stream(io, *context);
+        if (!acceptor.accept(stream.next_layer(), ec)) {
+            serverError = ec.message();
+            return;
+        }
+        stream.handshake(asio::ssl::stream_base::server, ec);
+        if (ec) {
+            serverError = ec.message();
+            return;
+        }
+        std::mutex writeMutex;
+        if (!writeAll(stream, encodeHello({ 1, 6 }), writeMutex, &serverError))
+            return;
+        HelloBack helloBack;
+        if (!readHelloBack(stream, helloBack, &serverError))
+            return;
+        serverClientName = helloBack.name;
+    });
+
+    auto clientContext = createTlsContext(false, clientProfile, &error);
+    ASSERT_TRUE(clientContext) << error;
+    TlsStream client(io, *clientContext);
+    asio::error_code ec;
+    ASSERT_TRUE(client.next_layer().open(asio::ip::tcp::v4(), asio::socket_type::stream, ec))
+            << ec.message();
+    ASSERT_TRUE(client.next_layer().connect(
+            asio::ip::tcp::endpoint(asio::ip::make_address("127.0.0.1"), port), ec))
+            << ec.message();
+    client.handshake(asio::ssl::stream_base::client, ec);
+    ASSERT_FALSE(ec) << ec.message();
+
+    // Legacy PacketStreamFilter prefixes the 11-byte Hello payload with a
+    // 4-byte big-endian length, so old peers see 00 00 00 0b first.
+    std::string raw;
+    ASSERT_TRUE(readExact(client, raw, 15, &error)) << error;
+    const std::string expected = std::string("\x00\x00\x00\x0b", 4) + encodeHello({ 1, 6 });
+    EXPECT_EQ(raw, expected);
+
+    std::mutex writeMutex;
+    ASSERT_TRUE(writeAll(client, encodeHelloBack({ 1, 6, "legacy-peer" }), writeMutex, &error))
+            << error;
+    server.join();
+    EXPECT_TRUE(serverError.empty()) << serverError;
+    EXPECT_EQ(serverClientName, "legacy-peer");
 }
 
 TEST(TlsFingerprintTest, RejectsMissingTrustDatabase)
