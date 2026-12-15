@@ -169,11 +169,13 @@ TEST(TunnelManagerTest, SessionCarriesTunnelFrames)
     auto server = std::make_shared<ProtoServer>(service, SecureConfig::serverContext(), port);
     server->SetupReuseAddress(true);
     server->SetupReusePort(true);
+    EXPECT_TRUE(server->option_no_delay());
     auto serverCb = std::make_shared<TunnelSessionCallback>();
     server->setCallbacks(serverCb);
     ASSERT_TRUE(server->Start());
 
     auto client = std::make_shared<ProtoClient>(service, SecureConfig::clientContext(), "127.0.0.1", port);
+    EXPECT_TRUE(client->option_no_delay());
     auto clientCb = std::make_shared<TunnelSessionCallback>();
     client->setCallbacks(clientCb);
     client->ConnectAsync();
@@ -403,11 +405,13 @@ TEST(TunnelManagerTest, IncomingRequestIsNotSwallowedByPendingAsyncRequest)
     auto server = std::make_shared<ProtoServer>(service, SecureConfig::serverContext(), port);
     server->SetupReuseAddress(true);
     server->SetupReusePort(true);
+    EXPECT_TRUE(server->option_no_delay());
     auto serverCb = std::make_shared<TunnelSessionCallback>();
     server->setCallbacks(serverCb);
     ASSERT_TRUE(server->Start());
 
     auto client = std::make_shared<ProtoClient>(service, SecureConfig::clientContext(), "127.0.0.1", port);
+    EXPECT_TRUE(client->option_no_delay());
     auto clientCb = std::make_shared<TunnelSessionCallback>();
     client->setCallbacks(clientCb);
     client->ConnectAsync();

@@ -260,8 +260,23 @@ void TunnelManager::setupSocket(Stream *stream)
     connect(socket, &QTcpSocket::bytesWritten, this, [this, id](qint64 bytes) {
         // Acknowledge only after the data has left Qt's write buffer. This is
         // what actually applies backpressure to the peer.
+        //
+        // Coalesce acknowledgements into one frame per full credit window.
+        // Sending one tiny ACK per chunk turns a windowed transfer into a
+        // stream of small writes; any hop with Nagle enabled (proxies, older
+        // session sockets, VPN relays) then stalls every write behind delayed
+        // ACK and collapses throughput to a few MB/s. A single ACK covering
+        // the whole window keeps the credit loop moving and cuts frame count.
+        Stream *stream = findStream(id);
+        if (!stream)
+            return;
         if (bytes > 0)
-            sendAck(id, static_cast<quint32>(bytes));
+            stream->ackPending += bytes;
+        if (stream->ackPending >= kWindowSize) {
+            const quint32 consumed = static_cast<quint32>(stream->ackPending);
+            stream->ackPending = 0;
+            sendAck(id, consumed);
+        }
         flushPending(id);
     });
     connect(socket, &QTcpSocket::disconnected, this, [this, id] {

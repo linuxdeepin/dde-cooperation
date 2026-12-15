@@ -10,10 +10,18 @@
 
 #include "asio/ssl_server.h"
 
+#include <utility>
+
 class ProtoServer : public NetUtil::Asio::SSLServer, public ProtoEndpoint
 {
 public:
-    using NetUtil::Asio::SSLServer::SSLServer;
+    // See ProtoClient: sessions must not coalesce small writes behind Nagle.
+    template <typename... Args>
+    explicit ProtoServer(Args &&...args)
+        : NetUtil::Asio::SSLServer(std::forward<Args>(args)...)
+    {
+        SetupNoDelay(true);
+    }
 
     bool hasConnected(const std::string &ip) override;
 
