@@ -107,14 +107,22 @@ bool SslCertConf::is_certificate_valid(const gfs::path &path)
     OpenSSL_add_all_algorithms();
     ERR_load_crypto_strings();
 
-    auto fp = sslconf::fopen_utf8_path(path, "r");
-    if (!fp) {
-        std::cout << "Could not read from default certificate file." << std::endl;
+    std::string pem;
+    try {
+        pem = sslconf::read_file(path);
+    } catch (const std::exception &e) {
+        std::cout << "Could not read default certificate file: " << e.what() << std::endl;
         return false;
     }
-    auto file_close = sslconf::finally([fp]() { std::fclose(fp); });
 
-    auto *cert = PEM_read_X509(fp, nullptr, nullptr, nullptr);
+    BIO *bio = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()));
+    if (!bio) {
+        std::cout << "Could not allocate certificate buffer." << std::endl;
+        return false;
+    }
+    auto bio_free = sslconf::finally([bio]() { BIO_free(bio); });
+
+    auto *cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
     if (!cert) {
         std::cout << "Error loading default certificate file to memory." << std::endl;
         return false;

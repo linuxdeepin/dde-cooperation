@@ -31,6 +31,11 @@ else()
     set(qt_required_components Core Gui Network Widgets)
 endif()
 find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS ${qt_required_components})
+if (WIN32 AND QT_VERSION_MAJOR GREATER_EQUAL 6)
+    # quazip 通过 data-transfer-core 间接链接 Core5Compat，windeployqt 只扫描 exe 的直接
+    # 依赖，看不到这个传递依赖；声明后 deployqt_qt_runtime() 会显式拷贝 Qt6Core5Compat.dll。
+    list(APPEND qt_required_components Core5Compat)
+endif()
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS ${qt_required_components})
 
 #如果是Windows平台，则生成rc文件，还有inno setup脚本文件
