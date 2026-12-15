@@ -125,6 +125,7 @@ struct X11Capture::Impl {
     int lastMotionY = 0;
 
     bool discardingWarp = false;
+    bool warpPending = false;
     int discardedMotions = 0;
 
     unsigned int capsMask = 0;
@@ -266,10 +267,12 @@ Status X11Capture::warpPointer(int x, int y)
     return impl_->postSync([this, x, y] {
         if (!impl_->dpy)
             return Status(StatusCode::Disconnected, "display is closed");
-        if (impl_->grabbed.load())
+        if (impl_->grabbed.load()) {
+            impl_->warpPending = true;
             impl_->warpCursorSentinel(x, y);
-        else
+        } else {
             impl_->warpCursorPlain(x, y);
+        }
         return Status();
     });
 }
@@ -974,9 +977,11 @@ void X11Capture::Impl::handleGrabMotion(const XMotionEvent &event)
             discardedMotions = 0;
         } else {
             discardingWarp = false;
+            warpPending = false;
             discardedMotions = 0;
             lastMotionX = event.x_root;
             lastMotionY = event.y_root;
+            updateCachedPointer(event.x_root, event.y_root, 0, true);
         }
         return;
     }
@@ -986,29 +991,21 @@ void X11Capture::Impl::handleGrabMotion(const XMotionEvent &event)
             logMessage(LogLevel::Warning,
                        "too many motion events while discarding a warp; resetting");
             discardingWarp = false;
+            warpPending = false;
             discardedMotions = 0;
+            lastMotionX = event.x_root;
+            lastMotionY = event.y_root;
         }
         return;
     }
 
-    const bool outsideCenter = std::abs(event.x_root - centerX) > kCenterTolerance
-        || std::abs(event.y_root - centerY) > kCenterTolerance;
-    if (outsideCenter) {
-        // The pointer is warped back to the centre as soon as it leaves this
-        // box, so an event this far away cannot describe motion relative to
-        // lastMotion: it was generated before a warp took effect (motion
-        // queued at the screen edge before the grab, or coalesced across the
-        // warp) and its delta is the distance between the old edge position
-        // and the centre. Forwarding it jumps the remote pointer by up to a
-        // full screen width and leaves the client screen immediately.
-        // Re-anchor on the centre and drop the delta instead.
-        warpCursorSentinel(centerX, centerY);
-        lastMotionX = centerX;
-        lastMotionY = centerY;
-        updateCachedPointer(centerX, centerY, 0, true);
-        return;
-    }
-
+    // Every event generated before the recenter warp still carries a valid
+    // delta relative to the previous event. Keep forwarding those deltas
+    // while the warp is pending; only events bracketed by the warp sentinels
+    // are discarded. Dropping out-of-box deltas here made fast pointer motion
+    // lose most of its travel (and any motion larger than kCenterTolerance
+    // vanish entirely), which felt like a severe loss of pointer
+    // acceleration on the peer.
     const int deltaX = event.x_root - lastMotionX;
     const int deltaY = event.y_root - lastMotionY;
     lastMotionX = event.x_root;
@@ -1023,6 +1020,13 @@ void X11Capture::Impl::handleGrabMotion(const XMotionEvent &event)
     input.modifiers = canonicalModifiers(xkbState.mods);
     input.lockState = lockStateFromXkb();
     input.timestampUs = static_cast<uint64_t>(event.time) * 1000;
+
+    const bool outsideCenter = std::abs(event.x_root - centerX) > kCenterTolerance
+        || std::abs(event.y_root - centerY) > kCenterTolerance;
+    if (outsideCenter && !warpPending) {
+        warpPending = true;
+        warpCursorSentinel(centerX, centerY);
+    }
 
     updateCachedPointer(event.x_root, event.y_root, 0, true);
 
@@ -1351,6 +1355,7 @@ Status X11Capture::Impl::doGrab(const GrabOptions &options)
     lastMotionX = savedPointerX;
     lastMotionY = savedPointerY;
     discardingWarp = false;
+    warpPending = false;
     discardedMotions = 0;
 
     Status status = createGrabWindow(options);
@@ -1390,9 +1395,12 @@ Status X11Capture::Impl::doGrab(const GrabOptions &options)
     refreshXkbState();
     ioLockState = lockStateFromXkb();
     updateCachedLocks(ioLockState);
+    warpPending = true;
     warpCursorSentinel(centerX, centerY);
-    lastMotionX = centerX;
-    lastMotionY = centerY;
+    // Keep the baseline at the pre-grab pointer position until the warp
+    // sentinel arrives: motion events already queued ahead of the sentinel
+    // still describe movement from that position, and re-anchoring on the
+    // centre too early would turn them into a full-screen jump.
     updateCachedPointer(centerX, centerY, 0, true);
     lastEdge = Edge::NoEdge;
     edgeSuppress = false;
@@ -1488,6 +1496,9 @@ Status X11Capture::Impl::doUngrab(int returnX, int returnY, GrabState state)
 
     lastMotionX = returnX;
     lastMotionY = returnY;
+    warpPending = false;
+    discardingWarp = false;
+    discardedMotions = 0;
     lastEdge = Edge::NoEdge;
     edgeSuppress = true;
     refreshXkbState();
