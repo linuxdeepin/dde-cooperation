@@ -12,6 +12,7 @@
 #include "helper/sharehelper.h"
 
 #include <QApplication>
+#include <exception>
 #include <QNetworkInterface>
 #include <QStandardPaths>
 #include <QDir>
@@ -20,6 +21,22 @@ inline constexpr char DaemonProcIPC[] { "dde-cooperation-daemon" };
 
 using namespace cooperation_core;
 using namespace deepin_cross;
+
+namespace {
+// 解析来自旧协议 daemon 的 IPC JSON：畸形报文（字段缺失/类型不符）会让 picojson
+// 抛异常，这里捕获并丢弃，避免未认证对端构造畸形协同报文把前端进程打崩。
+template <typename T>
+bool parseCompatMessage(const picojson::value &json, T &out, const char *name)
+{
+    try {
+        out.from_json(json);
+        return true;
+    } catch (const std::exception &e) {
+        WLOG << "invalid " << name << " message: " << e.what();
+        return false;
+    }
+}
+}
 
 CompatWrapperPrivate::CompatWrapperPrivate(CompatWrapper *qq)
     : q(qq)
@@ -221,9 +238,14 @@ void CompatWrapperPrivate::ipcCompatSlot(int type, const QString& msg)
     case ipc::FRONT_SHARE_APPLY_CONNECT: {
         DLOG << "Received FRONT_SHARE_APPLY_CONNECT message";
         ipc::ShareConnectApply conApply;
-        conApply.from_json(json_obj);
+        if (!parseCompatMessage(json_obj, conApply, "FRONT_SHARE_APPLY_CONNECT"))
+            break;
         // "data":"zerowf,10.8.11.98" -> "data":"10.8.11.98,zerowf"
         QStringList parts = QString::fromStdString(conApply.data).split(",");
+        if (parts.size() < 2) {
+            WLOG << "invalid FRONT_SHARE_APPLY_CONNECT data: " << conApply.data;
+            break;
+        }
         QString info = parts.at(1) + "," + parts.at(0);
 
         LOG << "share apply info: " << json_obj;
@@ -235,7 +257,8 @@ void CompatWrapperPrivate::ipcCompatSlot(int type, const QString& msg)
     case ipc::FRONT_SHARE_APPLY_CONNECT_REPLY: {
         DLOG << "Received FRONT_SHARE_APPLY_CONNECT_REPLY message";
         ipc::ShareConnectReply conReply;
-        conReply.from_json(json_obj);
+        if (!parseCompatMessage(json_obj, conReply, "FRONT_SHARE_APPLY_CONNECT_REPLY"))
+            break;
 
         LOG << "share apply connect info: " << json_obj;
         q->metaObject()->invokeMethod(ShareHelper::instance(),
@@ -247,7 +270,8 @@ void CompatWrapperPrivate::ipcCompatSlot(int type, const QString& msg)
     case ipc::FRONT_SHARE_DISCONNECT: {
         DLOG << "Received FRONT_SHARE_DISCONNECT message";
         ipc::ShareDisConnect disCon;
-        disCon.from_json(json_obj);
+        if (!parseCompatMessage(json_obj, disCon, "FRONT_SHARE_DISCONNECT"))
+            break;
 
         LOG << "share disconnect info: " << json_obj;
         q->metaObject()->invokeMethod(ShareHelper::instance(),
@@ -258,7 +282,8 @@ void CompatWrapperPrivate::ipcCompatSlot(int type, const QString& msg)
     case ipc::FRONT_SHARE_DISAPPLY_CONNECT: {
         DLOG << "Received FRONT_SHARE_DISAPPLY_CONNECT message";
         ipc::ShareConnectDisApply param;
-        param.from_json(json_obj);
+        if (!parseCompatMessage(json_obj, param, "FRONT_SHARE_DISAPPLY_CONNECT"))
+            break;
         LOG << "share cancel apply : " << json_obj;
         q->metaObject()->invokeMethod(ShareHelper::instance(),
                                       "handleCancelCooperApply",

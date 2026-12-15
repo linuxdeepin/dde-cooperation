@@ -92,7 +92,7 @@ TEST(HandleRpcServiceTest, HandleRemoteLoginWrongVersion)
     lo.selfappName = "self";
     lo.auth = "";
     co::Json json = lo.as_json();
-    EXPECT_TRUE(svc.handleRemoteLogin(json));
+    EXPECT_TRUE(svc.handleRemoteLogin(json, QString()));
 }
 
 TEST(HandleRpcServiceTest, HandleRemoteLoginValidAuth)
@@ -109,7 +109,7 @@ TEST(HandleRpcServiceTest, HandleRemoteLoginValidAuth)
     lo.ip = "1.2.3.4";
     lo.auth = Util::encodeBase64("123456").c_str();
     co::Json json = lo.as_json();
-    EXPECT_TRUE(svc.handleRemoteLogin(json));
+    EXPECT_TRUE(svc.handleRemoteLogin(json, QString()));
     Comshare::instance()->updateStatus(CURRENT_STATUS_DISCONNECT);
 }
 
@@ -123,7 +123,7 @@ TEST(HandleRpcServiceTest, HandleRemoteLoginBadAuth)
     lo.selfappName = "self";
     lo.auth = Util::encodeBase64("wrong").c_str();
     co::Json json = lo.as_json();
-    EXPECT_TRUE(svc.handleRemoteLogin(json));
+    EXPECT_TRUE(svc.handleRemoteLogin(json, QString()));
 }
 
 TEST(HandleRpcServiceTest, HandleRemoteLoginNoAuthNoConfirm)
@@ -135,7 +135,7 @@ TEST(HandleRpcServiceTest, HandleRemoteLoginNoAuthNoConfirm)
     lo.selfappName = "self";
     lo.auth = "";
     co::Json json = lo.as_json();
-    EXPECT_TRUE(svc.handleRemoteLogin(json));
+    EXPECT_TRUE(svc.handleRemoteLogin(json, QString()));
 }
 
 TEST(HandleRpcServiceTest, HandleRemoteDisc)
@@ -407,3 +407,27 @@ TEST(HandleRpcServiceTest, HandleStartTimer)
     svc.handleStartTimer();
     SUCCEED();
 }
+
+TEST(CompatRpcAuthTest, ShareFlowMessagesDoNotRequireToken)
+{
+    // 旧协议键鼠协同全程无登录步骤：协同报文必须豁免令牌门禁，
+    // 否则 V20 发起协同时首条 APPLY_SHARE_CONNECT 会被丢弃（首次协同无反应）
+    EXPECT_FALSE(compatRpcRequiresAuth(APPLY_SHARE_CONNECT));
+    EXPECT_FALSE(compatRpcRequiresAuth(APPLY_SHARE_CONNECT_RES));
+    EXPECT_FALSE(compatRpcRequiresAuth(APPLY_SHARE_DISCONNECT));
+    EXPECT_FALSE(compatRpcRequiresAuth(SHARE_START));
+    EXPECT_FALSE(compatRpcRequiresAuth(SHARE_START_RES));
+    EXPECT_FALSE(compatRpcRequiresAuth(SHARE_STOP));
+    EXPECT_FALSE(compatRpcRequiresAuth(DISCONNECT_CB));
+    EXPECT_FALSE(compatRpcRequiresAuth(DISAPPLY_SHARE_CONNECT));
+}
+
+TEST(CompatRpcAuthTest, DataMessagesStillRequireToken)
+{
+    // 写用户数据/磁盘的消息仍然要求会话令牌，防未认证对端投递文件
+    EXPECT_TRUE(compatRpcRequiresAuth(TRANSJOB));
+    EXPECT_TRUE(compatRpcRequiresAuth(FS_DATA));
+    EXPECT_TRUE(compatRpcRequiresAuth(TRANS_APPLY));
+    EXPECT_TRUE(compatRpcRequiresAuth(MISC));
+}
+

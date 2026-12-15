@@ -197,6 +197,36 @@ TEST(CompatWrapperIpcCompatSlot, FrontShareApplyConnect)
         CompatWrapper::instance()->d->ipcCompatSlot(ipc::FRONT_SHARE_APPLY_CONNECT, toJsonStr(sca.as_json())));
 }
 
+// 畸形 data（空 / 无逗号）不能让前端崩溃：未认证对端可构造 APPLY_SHARE_CONNECT
+TEST(CompatWrapperIpcCompatSlot, FrontShareApplyConnectEmptyData)
+{
+    ipc::ShareConnectApply sca;
+    sca.data = "";
+    EXPECT_NO_FATAL_FAILURE(
+        CompatWrapper::instance()->d->ipcCompatSlot(ipc::FRONT_SHARE_APPLY_CONNECT, toJsonStr(sca.as_json())));
+}
+
+TEST(CompatWrapperIpcCompatSlot, FrontShareApplyConnectNoCommaData)
+{
+    ipc::ShareConnectApply sca;
+    sca.data = "noComma";
+    EXPECT_NO_FATAL_FAILURE(
+        CompatWrapper::instance()->d->ipcCompatSlot(ipc::FRONT_SHARE_APPLY_CONNECT, toJsonStr(sca.as_json())));
+}
+
+// 缺字段的 JSON 在 picojson from_json 会抛异常，须被捕获丢弃而不是崩前端
+TEST(CompatWrapperIpcCompatSlot, MalformedShareMessagesMissingFields)
+{
+    EXPECT_NO_FATAL_FAILURE(
+        CompatWrapper::instance()->d->ipcCompatSlot(ipc::FRONT_SHARE_APPLY_CONNECT, QString("{}")));
+    EXPECT_NO_FATAL_FAILURE(
+        CompatWrapper::instance()->d->ipcCompatSlot(ipc::FRONT_SHARE_APPLY_CONNECT_REPLY, QString("{}")));
+    EXPECT_NO_FATAL_FAILURE(
+        CompatWrapper::instance()->d->ipcCompatSlot(ipc::FRONT_SHARE_DISCONNECT, QString("{}")));
+    EXPECT_NO_FATAL_FAILURE(
+        CompatWrapper::instance()->d->ipcCompatSlot(ipc::FRONT_SHARE_DISAPPLY_CONNECT, QString("{}")));
+}
+
 // ===== FRONT_SHARE_APPLY_CONNECT_REPLY (110) =====
 
 TEST(CompatWrapperIpcCompatSlot, FrontShareApplyConnectReply)
