@@ -76,6 +76,8 @@ tests/coop/sharecooperationservice_test.cpp   in-process loopback integration te
 
 Implemented messages and behavior:
 
+- stream framing matches legacy `PacketStreamFilter`: every packet, including
+  Hello/HelloBack, carries a 4-byte big-endian payload length before the payload;
 - handshake `Barrier` + major/minor, Hello/HelloBack with peer name;
 - `QINF` / `DINF` / `CIAK` screen geometry exchange;
 - `CINN` / `COUT` enter/leave plus lock-modifier mask;

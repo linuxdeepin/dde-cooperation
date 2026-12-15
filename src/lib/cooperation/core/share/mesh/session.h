@@ -68,18 +68,23 @@ private:
 bool readExact(TlsStream &stream, void *data, std::size_t size, std::string *error);
 bool readExact(TlsStream &stream, std::string &out, std::size_t size, std::string *error);
 
-// Serialized full-frame write. `mutex` must be held across the whole frame,
-// including short writes.
+// Legacy Barrier wraps every stream write in PacketStreamFilter: a 4-byte
+// big-endian payload length followed by the payload. This applies to the
+// handshake frames as well as command/data messages. readFrame() reads one
+// such packet; writeAll() writes one such packet while holding `mutex` across
+// the whole frame, including short writes.
+bool readFrame(TlsStream &stream, std::string &payload, std::string *error);
 bool writeAll(TlsStream &stream, std::string_view data, std::mutex &mutex,
               std::string *error);
 
-// "Barrier" + 16-bit major/minor, without a length prefix.
+// Read one framed "Barrier" + 16-bit major/minor packet.
 bool readHello(TlsStream &stream, Hello &hello, std::string *error);
+// Read one framed "Barrier" + versions + length-prefixed name packet.
 bool readHelloBack(TlsStream &stream, HelloBack &hello, std::string *error);
 
-// Read one complete protocol message (4-byte code plus its payload). The
-// payload size is derived from the message code because the protocol has no
-// outer frame length. Malformed or oversized messages fail closed.
+// Read one complete framed protocol message (4-byte code plus its payload).
+// The payload size is validated from the message code inside the frame.
+// Malformed or oversized messages fail closed.
 bool readMessage(TlsStream &stream, std::string &message, std::string *error);
 
 // The protocol treats a hello name longer than 1024 bytes as a protocol error.
