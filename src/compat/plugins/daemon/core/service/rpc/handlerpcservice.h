@@ -15,6 +15,11 @@
 #include "co/json.h"
 
 class RemoteServiceBinder;
+
+// 兼容旧协议 RPC 消息的鉴权门禁：返回 true 表示该类型消息必须携带有效会话令牌。
+// 实现见 handlerpcservice.cpp，单测见 tests/daemon/handlerpc_test.cpp。
+bool compatRpcRequiresAuth(int type);
+
 class HandleRpcService : public QObject
 {
     Q_OBJECT
