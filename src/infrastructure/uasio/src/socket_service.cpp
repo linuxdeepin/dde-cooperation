@@ -33,7 +33,7 @@ constexpr int kSendFlags = 0;
 
 } // namespace
 
-#if !defined(UASIO_HAS_EPOLL_REACTOR)
+#if !defined(UASIO_HAS_WAIT_REACTOR)
 // Wait until the socket is ready for the requested event. Used to turn the
 // non-blocking file descriptors created by this service into asio-equivalent
 // asynchronous readiness notifications on platforms without the epoll reactor.
@@ -140,22 +140,13 @@ static uasio::endpoint from_native_address(const struct sockaddr* addr, socklen_
 socket_service::socket_service(io_context& io_context)
     : io_context_(io_context)
 {
-#ifdef _WIN32
-    // 初始化 Winsock
-    WSADATA wsaData;
-    if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
-        // 初始化失败
-        throw std::runtime_error("Failed to initialize Winsock");
-    }
-#endif
+    detail::ensure_winsock();
 }
 
 socket_service::~socket_service()
 {
-#ifdef _WIN32
-    // 清理 Winsock
-    WSACleanup();
-#endif
+    // Winsock 的生命周期由 detail::ensure_winsock() 的静态对象统一管理：
+    // acceptor 等其他路径也会引用它，这里不能单独 WSACleanup。
 }
 
 bool socket_service::open(uasio::address_family family, uasio::socket_type type, int& socket_fd, uasio::error_code&  ec)
@@ -165,7 +156,7 @@ bool socket_service::open(uasio::address_family family, uasio::socket_type type,
     if (socket_fd == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::bad_address);
 #endif
@@ -199,7 +190,7 @@ void socket_service::close(int socket_fd, uasio::error_code&  ec)
     if (detail::raw_close_socket(socket_fd) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::connection_aborted);
 #endif
@@ -221,7 +212,7 @@ bool socket_service::bind(int socket_fd, const uasio::endpoint& endpoint, uasio:
     if (::bind(socket_fd, reinterpret_cast<struct sockaddr*>(&addr), addrlen) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::access_denied);
 #endif
@@ -251,7 +242,7 @@ bool socket_service::connect(int socket_fd, const uasio::endpoint& endpoint, uas
             ec = uasio::make_error_code(uasio::error::operation_in_progress);
             return false;
         }
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         if (errno == SOCKET_WOULD_BLOCK || errno == SOCKET_IN_PROGRESS) {
             // 连接正在进行中，需要等待完成
@@ -288,8 +279,27 @@ void socket_service::async_connect(int socket_fd, const uasio::endpoint& endpoin
         return;
     }
     
-    // 连接正在进行中，需要等待完成
-    start_async_operation(socket_fd, kWaitWriteEvent, std::move(handler));
+    // 连接正在进行中，需要等待可写事件。可写只代表 connect 有了结果，失败时
+    // 必须通过 SO_ERROR 取出真正的错误；否则调用方会以为连接成功，随后在
+    // SSL 握手/发送时收到一个更难定位的错误。
+    auto finish = [socket_fd, handler = std::move(handler)](const uasio::error_code& wait_ec) mutable {
+        if (wait_ec) {
+            handler(wait_ec);
+            return;
+        }
+
+        int err = 0;
+        socklen_t len = sizeof(err);
+#ifdef _WIN32
+        if (::getsockopt(socket_fd, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&err), &len) == SOCKET_ERROR)
+            err = ::WSAGetLastError();
+#else
+        if (::getsockopt(socket_fd, SOL_SOCKET, SO_ERROR, &err, &len) == -1)
+            err = errno;
+#endif
+        handler(err ? detail::make_socket_error_code(err) : uasio::error_code());
+    };
+    start_async_operation(socket_fd, kWaitWriteEvent, std::move(finish));
 }
 
 std::size_t socket_service::send(int socket_fd, const void* data, std::size_t size, uasio::error_code&  ec)
@@ -304,7 +314,7 @@ std::size_t socket_service::send(int socket_fd, const void* data, std::size_t si
             ec = uasio::make_error_code(uasio::error::operation_in_progress);
             return 0;
         }
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         if (errno == SOCKET_WOULD_BLOCK || errno == SOCKET_AGAIN) {
             ec = uasio::make_error_code(uasio::error::operation_in_progress);
@@ -360,7 +370,7 @@ std::size_t socket_service::receive(int socket_fd, void* data, std::size_t max_s
             ec = uasio::make_error_code(uasio::error::operation_in_progress);
             return 0;
         }
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         if (errno == SOCKET_WOULD_BLOCK || errno == SOCKET_AGAIN) {
             ec = uasio::make_error_code(uasio::error::operation_in_progress);
@@ -418,7 +428,7 @@ uasio::endpoint socket_service::local_endpoint(int socket_fd, uasio::error_code&
     if (::getsockname(socket_fd, reinterpret_cast<struct sockaddr*>(&addr), &addrlen) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::not_connected);
 #endif
@@ -437,7 +447,7 @@ uasio::endpoint socket_service::remote_endpoint(int socket_fd, uasio::error_code
     if (::getpeername(socket_fd, reinterpret_cast<struct sockaddr*>(&addr), &addrlen) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::not_connected);
 #endif
@@ -454,7 +464,7 @@ bool socket_service::set_non_blocking(int socket_fd, uasio::error_code&  ec)
     u_long mode = 1;
     if (::ioctlsocket(socket_fd, FIONBIO, &mode) != 0) {
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
         return false;
     }
 #else
@@ -478,7 +488,7 @@ bool socket_service::set_non_blocking(int socket_fd, uasio::error_code&  ec)
 void socket_service::start_async_operation(int socket_fd, int events, 
                                         std::function<void(const error_code&)>&& handler)
 {
-#if defined(UASIO_HAS_EPOLL_REACTOR)
+#if defined(UASIO_HAS_WAIT_REACTOR)
     // Sockets owned by this service are non-blocking. Register the wait with
     // the io_context's epoll reactor; the completion handler is posted back to
     // the io_context thread.
@@ -524,6 +534,9 @@ bool socket_service::is_socket_valid(int socket_fd) const
 tcp_acceptor::acceptor_service::acceptor_service(io_context& io_context)
     : io_context_(io_context)
 {
+    // The acceptor is often the first socket object created (SSLServer opens
+    // it before any session exists), so it must initialize Winsock as well.
+    detail::ensure_winsock();
 }
 
 tcp_acceptor::acceptor_service::~acceptor_service()
@@ -537,7 +550,7 @@ bool tcp_acceptor::acceptor_service::open(uasio::address_family family, int& acc
     if (acceptor_fd == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::bad_address);
 #endif
@@ -557,7 +570,7 @@ bool tcp_acceptor::acceptor_service::open(uasio::address_family family, int& acc
     if (::setsockopt(acceptor_fd, SOL_SOCKET, SO_REUSEADDR, 
                    reinterpret_cast<const char*>(&option_value), sizeof(option_value)) == SOCKET_ERROR) {
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
         close(acceptor_fd, ec);
         acceptor_fd = -1;
         return false;
@@ -593,7 +606,7 @@ void tcp_acceptor::acceptor_service::close(int acceptor_fd, uasio::error_code&  
     if (detail::raw_close_socket(acceptor_fd) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::connection_aborted);
 #endif
@@ -615,7 +628,7 @@ bool tcp_acceptor::acceptor_service::bind(int acceptor_fd, const uasio::endpoint
     if (::bind(acceptor_fd, reinterpret_cast<struct sockaddr*>(&addr), addrlen) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::access_denied);
 #endif
@@ -631,7 +644,7 @@ bool tcp_acceptor::acceptor_service::listen(int acceptor_fd, int backlog, uasio:
     if (::listen(acceptor_fd, backlog) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::access_denied);
 #endif
@@ -655,7 +668,7 @@ bool tcp_acceptor::acceptor_service::accept(int acceptor_fd, socket& socket, uas
             ec = uasio::make_error_code(uasio::error::operation_in_progress);
             return false;
         }
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         if (errno == SOCKET_WOULD_BLOCK || errno == SOCKET_AGAIN) {
             ec = uasio::make_error_code(uasio::error::operation_in_progress);
@@ -722,7 +735,7 @@ uasio::endpoint tcp_acceptor::acceptor_service::local_endpoint(int acceptor_fd, 
     if (::getsockname(acceptor_fd, reinterpret_cast<struct sockaddr*>(&addr), &addrlen) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::not_connected);
 #endif
@@ -739,7 +752,7 @@ bool tcp_acceptor::acceptor_service::set_non_blocking(int acceptor_fd, uasio::er
     u_long mode = 1;
     if (::ioctlsocket(acceptor_fd, FIONBIO, &mode) != 0) {
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
         return false;
     }
 #else
@@ -763,7 +776,7 @@ bool tcp_acceptor::acceptor_service::set_non_blocking(int acceptor_fd, uasio::er
 void tcp_acceptor::acceptor_service::start_async_operation(int acceptor_fd, socket& socket,
                                                         std::function<void(const error_code&)>&& handler)
 {
-#if defined(UASIO_HAS_EPOLL_REACTOR)
+#if defined(UASIO_HAS_WAIT_REACTOR)
     // Wait for a pending connection through the io_context reactor, then
     // accept it on the io_context thread.
     io_context_.start_async_wait(acceptor_fd, io_context::wait_read,
@@ -837,7 +850,7 @@ std::size_t socket_service::send_to(int socket_fd, const void* data, std::size_t
             ec = uasio::make_error_code(uasio::error::try_again);
             return 0;
         }
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         if (errno == SOCKET_WOULD_BLOCK || errno == SOCKET_AGAIN) {
             ec = uasio::make_error_code(uasio::error::try_again);
@@ -906,7 +919,7 @@ std::size_t socket_service::receive_from(int socket_fd, void* data, std::size_t 
             ec = uasio::make_error_code(uasio::error::try_again);
             return 0;
         }
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         if (errno == SOCKET_WOULD_BLOCK || errno == SOCKET_AGAIN) {
             ec = uasio::make_error_code(uasio::error::try_again);
@@ -978,7 +991,7 @@ bool socket_service::setsockopt(int socket_fd, int level, int option_name,
                    static_cast<socklen_t>(option_size)) == SOCKET_ERROR) {
 #ifdef _WIN32
         int error = WSAGetLastError();
-        ec = uasio::make_error_code(error);
+        ec = detail::make_socket_error_code(error);
 #else
         ec = uasio::make_error_code(uasio::error::invalid_argument);
 #endif

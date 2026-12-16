@@ -337,15 +337,18 @@ void NetworkUtilPrivate::handleConnectStatus(int result, QString reason)
     // discovery/connect attempts must not tear down an active cooperation.
     // The reason may be the actual socket address instead of the advertised
     // one behind NAT.
-    // -1 disconnected, -2 error, -3 pingout, 110 timeout, 113 unreachable
+    // -1 disconnected, -2 error, -3 pingout, 110/113 (POSIX errno) or 9/10/29
+    // (uasio error values after mapping) for unreachable/timeout.
+    const bool unreachable = result == 113 || result == 110
+            || result == 9 || result == 10 || result == 29;
     if (tunnelManager && !tunnelManager->peer().isEmpty() && !reason.isEmpty()
         && (reason == tunnelManager->peer()
             || (!tunnelManager->peerRemote().isEmpty() && reason == tunnelManager->peerRemote()))
-        && (result == -1 || result == -2 || result == -3 || result == 110 || result == 113)) {
+        && (result == -1 || result == -2 || result == -3 || unreachable)) {
         tunnelManager->onPeerDisconnected();
     }
 
-    if (result == 113 || result == 110) {
+    if (unreachable) {
         DLOG << "Host unreachable or timeout, adding search device";
         // host unreachable or timeout
         q->metaObject()->invokeMethod(DiscoverController::instance(),

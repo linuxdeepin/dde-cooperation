@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -77,6 +77,11 @@ void TcpServer::stop() {
 }
 
 void TcpServer::startAccept() {
+    // A closed acceptor completes async_accept synchronously; without this
+    // guard the error handler would re-arm forever and exhaust the stack.
+    if (!m_acceptor || !m_acceptor->is_open()) {
+        return;
+    }
     DLOG << "Start accept connection" << std::endl;
     TcpConnection::ptr new_connection = std::make_shared<TcpConnection>(
         m_io_context,

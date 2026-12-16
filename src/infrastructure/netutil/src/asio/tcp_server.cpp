@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -202,11 +202,16 @@ void TCPServer::Accept()
         if (!IsStarted())
             return;
 
-        // Create a new session to accept
+        // Create a new session to accept. Keep it alive through the async
+        // accept handler: the acceptor only holds a reference to its socket,
+        // and reassigning _session before the handler runs would leave that
+        // reference dangling.
         _session = CreateSession(self);
+        auto session = _session;
 
-        auto async_accept_handler = make_alloc_handler(_acceptor_storage, [this, self](std::error_code ec)
+        auto async_accept_handler = make_alloc_handler(_acceptor_storage, [this, self, session](std::error_code ec)
         {
+            (void)session;
             if (!ec)
             {
                 RegisterSession();
@@ -215,7 +220,13 @@ void TCPServer::Accept()
                 _session->Connect();
             }
             else
+            {
                 SendError(ec);
+                // A closed acceptor completes synchronously with an error;
+                // re-arming it here would recurse until the stack is gone.
+                if (!_acceptor.is_open())
+                    return;
+            }
 
             // Perform the next server accept
             Accept();

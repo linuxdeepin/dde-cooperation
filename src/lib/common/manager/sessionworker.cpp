@@ -247,18 +247,18 @@ bool SessionWorker::onStateChanged(int state, std::string &msg)
     case RPC_ERROR: {
         // code = 110: timeout, unabled ping
         WLOG << "error remote code: " << msg;
-#ifdef ENABLE_AUTO_UNIT_TEST
+        // The peer's error text is not guaranteed to be numeric (a raw OS or
+        // SSL message reaches here on some platforms), so never let stoi's
+        // invalid_argument escape: an uncaught exception in this io_context
+        // thread terminates the whole application.
         int code = 0;
         try {
             code = std::stoi(msg);
-        } catch (...) {
+        } catch (const std::exception &) {
             ELOG << "invalid error code: " << msg;
             emit onConnectChanged(state, addr);
             return false;
         }
-#else
-        int code = std::stoi(msg);
-#endif
         if (asio::error::host_unreachable == code
             || asio::error::timed_out == code) {
             ELOG << "ping failed or timeout: " << msg;
@@ -578,8 +578,12 @@ bool SessionWorker::connect(QString &address, int port)
         wait_cout++;
     };
 
-    DLOG << "Connection status:" << _client->IsConnected();
-    return _client->IsConnected();
+    DLOG << "Connection status:" << _client->IsConnected()
+         << " handshaked:" << _client->IsHandshaked();
+    // A TCP connection without a finished TLS handshake cannot carry any RPC;
+    // reporting success there made the caller send a login request into a
+    // stream that silently dropped it.
+    return _client->IsConnected() && _client->IsHandshaked();
 }
 
 template<typename T>

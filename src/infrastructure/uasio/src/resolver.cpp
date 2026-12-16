@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -103,6 +103,9 @@ void resolver_results::add(const resolver_entry& entry)
 resolver::resolver(uasio::io_context& io_context)
     : io_context_(io_context)
 {
+    // getaddrinfo() is a Winsock entry point on Windows and needs the same
+    // process-wide initialization as socket creation.
+    detail::ensure_winsock();
     service_ = std::make_shared<resolver_service>(io_context);
 }
 
