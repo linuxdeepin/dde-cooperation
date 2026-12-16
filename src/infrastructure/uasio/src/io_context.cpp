@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -35,8 +35,10 @@ io_context::executor_type io_context::get_executor() noexcept
 std::size_t io_context::run()
 {
     owner_thread_id_ = std::this_thread::get_id();
-    stopped_ = false;
-    
+    // Do not reset stopped_ here: asio requires restart() before running a
+    // stopped context. Clearing it at entry loses a stop() that happened
+    // before this thread was scheduled and makes run() wait forever.
+
     std::size_t count = 0;
     for (;;) {
         std::function<void()> task;
@@ -73,7 +75,6 @@ std::size_t io_context::run()
 std::size_t io_context::run_one()
 {
     owner_thread_id_ = std::this_thread::get_id();
-    stopped_ = false;
     
     std::function<void()> task;
     {
@@ -108,7 +109,6 @@ std::size_t io_context::run_one()
 std::size_t io_context::poll()
 {
     owner_thread_id_ = std::this_thread::get_id();
-    stopped_ = false;
     
     std::size_t count = 0;
     std::function<void()> task;
@@ -140,7 +140,6 @@ std::size_t io_context::poll()
 std::size_t io_context::poll_one()
 {
     owner_thread_id_ = std::this_thread::get_id();
-    stopped_ = false;
     
     std::function<void()> task;
     {

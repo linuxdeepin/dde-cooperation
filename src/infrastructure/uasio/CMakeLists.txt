@@ -68,7 +68,7 @@ if(UNIX)
     endif()
     message(STATUS "Building for Unix-like system.")
 elseif(WIN32)
-    list(APPEND SOURCES src/win_iocp.cpp)
+    list(APPEND SOURCES src/win_iocp.cpp src/win_reactor.cpp)
     message(STATUS "Building for Windows.")
 else()
     message(FATAL_ERROR "Unsupported platform.")
@@ -83,10 +83,14 @@ if(MSVC)
     target_compile_options(uasio PRIVATE /WX- /wd4100 /wd4250)
 endif()
 
-# 仅桌面 Linux 使用 epoll reactor；Android 保持原有的就绪线程实现，
+# 桌面 Linux 使用 epoll reactor，Windows 使用 select reactor；两者都通过
+# io_context 的统一等待接口取消未完成的等待。Android 保持原有的就绪线程实现，
 # 避免在较旧的 bionic 上依赖 eventfd。
 if(UASIO_EPOLL_REACTOR)
-    target_compile_definitions(uasio PRIVATE UASIO_HAS_EPOLL_REACTOR=1)
+    target_compile_definitions(uasio PRIVATE UASIO_HAS_EPOLL_REACTOR=1 UASIO_HAS_WAIT_REACTOR=1)
+endif()
+if(WIN32)
+    target_compile_definitions(uasio PRIVATE UASIO_HAS_WIN_REACTOR=1 UASIO_HAS_WAIT_REACTOR=1)
 endif()
 
 # 设置包含目录

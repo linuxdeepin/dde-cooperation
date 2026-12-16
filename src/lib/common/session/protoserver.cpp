@@ -298,8 +298,16 @@ ProtoServer::CreateSession(const std::shared_ptr<NetUtil::Asio::SSLServer> &serv
 void ProtoServer::onError(int error, const std::string &category, const std::string &message)
 {
     // std::cout << "Protocol server caught an error with code " << error << " and category '" << category << "': " << message << std::endl;
+    std::cout << "Protocol server error, code:" << error << " category:" << category
+              << " message:" << message << std::endl;
 
-    std::string err(message);
+    if (!_callbacks)
+        return;
+
+    // The state callback carries a numeric error code (see ProtoClient::onError);
+    // the human readable message is only for the log. Passing it through used
+    // to reach std::stoi() in SessionWorker and abort the process.
+    std::string err = std::to_string(error);
     _callbacks->onStateChanged(RPC_ERROR, err);
 }
 

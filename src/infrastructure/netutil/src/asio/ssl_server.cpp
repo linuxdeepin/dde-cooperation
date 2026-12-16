@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -118,9 +118,17 @@ bool SSLServer::Start()
         if (IsStarted())
             return;
 
-        // Create a server acceptor
+        // Create a server acceptor. uasio's convenience overloads ignore the
+        // error code; a failed bind/listen would otherwise be invisible and the
+        // first accept would fail later with a confusing error.
         _acceptor = asio::ip::tcp::acceptor(*_io_service);
-        _acceptor.open(_endpoint.protocol());
+        asio::error_code ec;
+        if (!_acceptor.open(_endpoint.protocol(), ec))
+        {
+            _acceptor.close();
+            SendError(ec);
+            return;
+        }
         if (option_reuse_address())
             _acceptor.set_option(asio::ip::tcp::acceptor::reuse_address(true));
 #if (defined(unix) || defined(__unix) || defined(__unix__) || defined(__APPLE__)) && !defined(__CYGWIN__)
@@ -130,8 +138,18 @@ bool SSLServer::Start()
             _acceptor.set_option(reuse_port(true));
         }
 #endif
-        _acceptor.bind(_endpoint);
-        _acceptor.listen();
+        if (!_acceptor.bind(_endpoint, ec))
+        {
+            _acceptor.close();
+            SendError(ec);
+            return;
+        }
+        if (!_acceptor.listen(SOMAXCONN, ec))
+        {
+            _acceptor.close();
+            SendError(ec);
+            return;
+        }
 
         // Reset statistic
         _bytes_pending = 0;
@@ -217,11 +235,16 @@ void SSLServer::Accept()
         if (!IsStarted())
             return;
 
-        // Create a new session to accept
+        // Create a new session to accept. Keep it alive through the async
+        // accept handler: the acceptor only holds a reference to its socket,
+        // and reassigning _session before the handler runs would leave that
+        // reference dangling.
         _session = CreateSession(self);
+        auto session = _session;
 
-        auto async_accept_handler = make_alloc_handler(_acceptor_storage, [this, self](std::error_code ec)
+        auto async_accept_handler = make_alloc_handler(_acceptor_storage, [this, self, session](std::error_code ec)
         {
+            (void)session;
             if (!ec)
             {
                 RegisterSession();
@@ -230,7 +253,13 @@ void SSLServer::Accept()
                 _session->Connect();
             }
             else
+            {
                 SendError(ec);
+                // A closed acceptor completes synchronously with an error;
+                // re-arming it here would recurse until the stack is gone.
+                if (!_acceptor.is_open())
+                    return;
+            }
 
             // Perform the next server accept
             Accept();

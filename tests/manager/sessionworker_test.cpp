@@ -424,7 +424,8 @@ TEST_F(SessionWorkerTest, OnStateChangedErrorOther)
 
 TEST_F(SessionWorkerTest, OnStateChangedErrorInvalidNumber)
 {
-    // 源码已修复：在 ENABLE_AUTO_UNIT_TEST 模式下捕获 std::stoi 异常并返回 false
+    // 错误消息不一定是数字（服务端会把 OS/SSL 的文本消息传进来），解析失败
+    // 必须返回 false 而不是让 std::invalid_argument 逃逸出 io_context 线程。
     std::string msg = "not_a_number";
     bool result = worker->onStateChanged(RPC_ERROR, msg);
     EXPECT_FALSE(result);

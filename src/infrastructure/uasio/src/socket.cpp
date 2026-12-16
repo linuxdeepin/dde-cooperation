@@ -357,7 +357,7 @@ bool socket::open(address_family family, socket_type type, error_code& ec)
 void socket::close(error_code& ec)
 {
     if (socket_fd_ != -1) {
-#if defined(UASIO_HAS_EPOLL_REACTOR)
+#if defined(UASIO_HAS_WAIT_REACTOR)
         // Wake pending readiness waits before the descriptor number can be
         // reused; the reactor drops them and completes with operation_aborted.
         io_context_.cancel_async_wait(socket_fd_);
@@ -379,7 +379,7 @@ void socket::cancel(error_code& ec)
         return;
     }
 
-#if defined(UASIO_HAS_EPOLL_REACTOR)
+#if defined(UASIO_HAS_WAIT_REACTOR)
     // asio 语义：只取消未完成的异步操作（完成处理器收到 operation_aborted），
     // 描述符保持打开；只有 close() 才释放 socket。
     io_context_.cancel_async_wait(socket_fd_);
@@ -484,14 +484,16 @@ bool socket::connect(const endpoint& endpoint, error_code& ec)
             if (::getsockopt(socket_fd_, SOL_SOCKET, SO_ERROR,
                              reinterpret_cast<char*>(&error), &error_len) == -1
                 || error != 0) {
-                ec = std::make_error_code(std::errc::connection_refused);
+                if (error == 0)
+                    error = detail::last_socket_error();
+                ec = detail::make_socket_error_code(error);
                 return false;
             }
             ec.clear();
             connected_ = true;
             return true;
         }
-        ec = std::make_error_code(std::errc::connection_refused);
+        ec = detail::make_socket_error_code(detail::last_socket_error());
         return false;
     }
 
@@ -533,24 +535,25 @@ std::size_t socket::send(const void* data, std::size_t size, error_code& ec)
         return 0;
     }
 
-    detail::socket_io_result bytes_sent =
-        ::send(socket_fd_, static_cast<const char*>(data),
-               static_cast<detail::socket_buffer_size>(size), kSendFlags);
-    while (bytes_sent == -1 && detail::socket_would_block()) {
-        if (!wait_socket_ready(socket_fd_, POLLOUT)) {
-            ec = std::make_error_code(std::errc::broken_pipe);
+    for (;;) {
+        detail::socket_io_result bytes_sent =
+            ::send(socket_fd_, static_cast<const char*>(data),
+                   static_cast<detail::socket_buffer_size>(size), kSendFlags);
+        if (bytes_sent != -1) {
+            ec.clear();
+            return static_cast<std::size_t>(bytes_sent);
+        }
+
+        const int native = detail::last_socket_error();
+        if (!detail::socket_would_block(native)) {
+            ec = detail::make_socket_error_code(native);
             return 0;
         }
-        bytes_sent = ::send(socket_fd_, static_cast<const char*>(data),
-                            static_cast<detail::socket_buffer_size>(size), kSendFlags);
+        if (!wait_socket_ready(socket_fd_, POLLOUT)) {
+            ec = uasio::make_error_code(uasio::error::operation_aborted);
+            return 0;
+        }
     }
-    if (bytes_sent == -1) {
-        ec = std::make_error_code(std::errc::broken_pipe);
-        return 0;
-    }
-
-    ec.clear();
-    return static_cast<std::size_t>(bytes_sent);
 }
 
 std::size_t socket::receive(void* data, std::size_t size, error_code& ec)
@@ -560,29 +563,31 @@ std::size_t socket::receive(void* data, std::size_t size, error_code& ec)
         return 0;
     }
 
-    detail::socket_io_result bytes_received =
-        ::recv(socket_fd_, static_cast<char*>(data),
-               static_cast<detail::socket_buffer_size>(size), 0);
-    while (bytes_received == -1 && detail::socket_would_block()) {
-        if (!wait_socket_ready(socket_fd_, POLLIN)) {
-            ec = std::make_error_code(std::errc::broken_pipe);
+    for (;;) {
+        detail::socket_io_result bytes_received =
+            ::recv(socket_fd_, static_cast<char*>(data),
+                   static_cast<detail::socket_buffer_size>(size), 0);
+        if (bytes_received > 0) {
+            ec.clear();
+            return static_cast<std::size_t>(bytes_received);
+        }
+        if (bytes_received == 0) {
+            // Orderly shutdown: asio reports EOF, not a reset. The SSL layer
+            // relies on this to distinguish a peer close from a failure.
+            ec = uasio::make_error_code(uasio::error::eof);
             return 0;
         }
-        bytes_received = ::recv(socket_fd_, static_cast<char*>(data),
-                                static_cast<detail::socket_buffer_size>(size), 0);
-    }
-    if (bytes_received == -1) {
-        ec = std::make_error_code(std::errc::broken_pipe);
-        return 0;
-    }
 
-    if (bytes_received == 0) {
-        ec = std::make_error_code(std::errc::connection_reset);
-        return 0;
+        const int native = detail::last_socket_error();
+        if (!detail::socket_would_block(native)) {
+            ec = detail::make_socket_error_code(native);
+            return 0;
+        }
+        if (!wait_socket_ready(socket_fd_, POLLIN)) {
+            ec = uasio::make_error_code(uasio::error::operation_aborted);
+            return 0;
+        }
     }
-
-    ec.clear();
-    return static_cast<std::size_t>(bytes_received);
 }
 
 void socket::async_send(const void* data, std::size_t size,
@@ -831,7 +836,7 @@ void tcp_acceptor::close(error_code& ec)
     }
     
     if (service_) {
-#if defined(UASIO_HAS_EPOLL_REACTOR)
+#if defined(UASIO_HAS_WAIT_REACTOR)
         io_context_.cancel_async_wait(acceptor_fd_);
 #endif
         service_->close(acceptor_fd_, ec);
