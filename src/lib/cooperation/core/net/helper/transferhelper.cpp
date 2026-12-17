@@ -367,7 +367,7 @@ void TransferHelper::updateProgress(int value, const QString &remainTime)
         QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
         QString msg(tr("File receiving %1% | Remaining time %2").arg(QString::number(value), remainTime));
 
-        d->notifyMessage(msg, actions, 15 * 1000, hitMap, true);
+        d->notifyMessage(msg, actions, 0, hitMap, true);
         return;
     }
 #endif
