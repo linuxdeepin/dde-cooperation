@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include <QDir>
 #include <QCoreApplication>
+#include <QSignalSpy>
 #include "lib/cooperation/core/share/sharecooperationservice.h"
 #include "lib/cooperation/core/share/sharecooperationservicemanager.h"
 #include "lib/cooperation/core/discover/deviceinfo.h"
@@ -68,6 +69,24 @@ TEST(ShareCooperationServiceTest, SetMeshTypeRoundTrip)
 TEST(ShareCooperationServiceTest, IsRunningInitiallyFalse)
 {
     EXPECT_FALSE(ShareCooperationServiceManager::instance()->server()->isRunning());
+}
+
+// 只有 Connected -> 其它 的状态跳变才发 sessionDisconnected;初始 listening 和
+// 重复的 closed 通知不能误报。
+TEST(ShareCooperationServiceTest, SessionDisconnectedSignalOnlyOnConnectedEdge)
+{
+    auto svc = ShareCooperationServiceManager::instance()->server();
+    QSignalSpy spy(svc.data(), &ShareCooperationService::sessionDisconnected);
+
+    svc->trackSessionState(false);  // 初始 listening
+    svc->trackSessionState(true);   // 对端已连接
+    EXPECT_EQ(spy.count(), 0);
+
+    svc->trackSessionState(false);  // 对端掉线
+    EXPECT_EQ(spy.count(), 1);
+
+    svc->trackSessionState(false);  // 重复的 closed 通知
+    EXPECT_EQ(spy.count(), 1);
 }
 
 // 纯 setter:委托给 CooConfig,不崩即可。

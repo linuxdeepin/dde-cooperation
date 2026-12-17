@@ -115,6 +115,11 @@ public slots:
     bool startMesh();
     void stopMesh();
 
+signals:
+    // Emitted when an established mesh session drops (peer exit, network
+    // reset, ...). Listeners use it to clear per-peer UI state.
+    void sessionDisconnected();
+
 private:
     explicit ShareCooperationService(QObject *parent = nullptr);
 
@@ -141,6 +146,7 @@ private:
                               const coop::share::mesh::ScreenRect &localRect);
     void stopInputForwarding();
     void setSessionError(const QString &error);
+    void trackSessionState(bool connected);
     void createBackend();
     void destroyBackend();
     void localScreenGeometry(int &x, int &y, int &width, int &height);
@@ -166,6 +172,9 @@ private:
 
     std::atomic<bool> _expectedRunning { false };
     std::atomic<bool> _sessionRunning { false };
+    // True while the current session is in the Connected state; used to emit
+    // sessionDisconnected() exactly once on the Connected -> other edge.
+    std::atomic<bool> _sessionConnected { false };
     QString _lastError;
 
     // Runtime-only client target. The tunnel port is ephemeral and must not

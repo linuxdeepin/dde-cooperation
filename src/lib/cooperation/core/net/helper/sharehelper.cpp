@@ -14,6 +14,7 @@
 #include "common/constant.h"
 
 #include "share/sharecooperationservicemanager.h"
+#include "share/sharecooperationservice.h"
 #include "discover/discovercontroller.h"
 
 #include <sslcertconf.h>
@@ -324,6 +325,34 @@ void ShareHelper::registConnectBtn()
 
     CooperationUtil::instance()->registerDeviceOperation(ConnectInfo);
     CooperationUtil::instance()->registerDeviceOperation(DisconnectInfo);
+
+    // A dropped mesh session must clear the per-peer state. Otherwise the
+    // window keeps refusing new connections ("already cooperating with
+    // another device") until the application is restarted.
+    auto manager = ShareCooperationServiceManager::instance();
+    connect(manager->server().data(), &ShareCooperationService::sessionDisconnected,
+            d.data(), &ShareHelperPrivate::onSessionDisconnected, Qt::QueuedConnection);
+    connect(manager->client().data(), &ShareCooperationService::sessionDisconnected,
+            d.data(), &ShareHelperPrivate::onSessionDisconnected, Qt::QueuedConnection);
+}
+
+void ShareHelperPrivate::onSessionDisconnected()
+{
+    DLOG << "Cooperation session disconnected, target:"
+         << (targetDeviceInfo ? targetDeviceInfo->ipAddress().toStdString() : std::string("none"));
+    if (!targetDeviceInfo)
+        return;
+
+    // A new session may already have taken over between the signal and this
+    // queued slot; only clear when nothing is connected anymore.
+    auto manager = ShareCooperationServiceManager::instance();
+    if (manager->server()->isClientConnected() || manager->client()->isSessionConnected())
+        return;
+
+    const QString deviceName = targetDeviceInfo->deviceName();
+    WLOG << "Cooperation session with" << deviceName.toStdString()
+         << "ended unexpectedly, resetting target state";
+    q->handleDisConnectResult(deviceName);
 }
 
 void ShareHelper::connectToDevice(const DeviceInfoPointer info)

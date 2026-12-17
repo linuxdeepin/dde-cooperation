@@ -580,6 +580,21 @@ void ShareCooperationService::setSessionError(const QString &error)
     _lastError = error;
 }
 
+void ShareCooperationService::trackSessionState(bool connected)
+{
+    if (connected) {
+        _sessionConnected = true;
+        return;
+    }
+
+    // Only the Connected -> other edge matters: the initial Listening state
+    // and repeated Closed notifications must not look like a disconnect.
+    if (_sessionConnected.exchange(false)) {
+        DLOG << "mesh session left the connected state, notifying listeners";
+        Q_EMIT sessionDisconnected();
+    }
+}
+
 void ShareCooperationService::createBackend()
 {
     if (_backend)
@@ -668,6 +683,9 @@ void ShareCooperationService::startInputForwarding(ServerSession *session,
     session->setStateHandler([this, weak = std::weak_ptr<InputPump>(pump)](
                                      coop::share::mesh::SessionState state,
                                      const std::string &stateError) {
+        // This handler replaces the one installed in startServer(), so it must
+        // keep the disconnect tracking alive as well.
+        trackSessionState(state == coop::share::mesh::SessionState::Connected);
         if (!stateError.empty())
             setSessionError(QString::fromStdString(stateError));
         const char *stateName = coop::share::mesh::sessionStateName(state);
@@ -785,6 +803,7 @@ bool ShareCooperationService::startServer(std::string *error)
     auto session = std::make_unique<ServerSession>(options, _clipboard.get());
     session->setStateHandler([this](coop::share::mesh::SessionState state,
                                     const std::string &stateError) {
+        trackSessionState(state == coop::share::mesh::SessionState::Connected);
         if (!stateError.empty())
             setSessionError(QString::fromStdString(stateError));
         DLOG << "cooperation server state:" << coop::share::mesh::sessionStateName(state)
@@ -857,6 +876,7 @@ bool ShareCooperationService::startClient(std::string *error)
     auto session = std::make_unique<ClientSession>(options, _injector.get(), _clipboard.get());
     session->setStateHandler([this](coop::share::mesh::SessionState state,
                                     const std::string &stateError) {
+        trackSessionState(state == coop::share::mesh::SessionState::Connected);
         if (!stateError.empty())
             setSessionError(QString::fromStdString(stateError));
         const char *stateName = coop::share::mesh::sessionStateName(state);
