@@ -397,8 +397,12 @@ bool ClientSession::handleMessage(std::string_view message, std::string *error)
     if (code == msg::kClose)
         return fail(error, "server closed the connection");
 
-    if (code == msg::kKeepAlive)
-        return send(encodeSimpleMessage(msg::kKeepAlive), error);
+    if (code == msg::kKeepAlive) {
+        // The read loop already refreshed lastReceiveMs_. Echoing the
+        // keepalive back makes both sides answer each other forever and
+        // saturates the session with tiny frames.
+        return true;
+    }
 
     if (code == msg::kEnter) {
         EnterInfo info;
