@@ -1,0 +1,49 @@
+version = 1
+SPDX-PackageName = "dde-cooperation"
+SPDX-PackageSupplier = "2015 Deepin Technology Co., Ltd."
+SPDX-PackageDownloadLocation = "<https://github.com/linuxdeepin/dde-cooperation>"
+
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["", "2022 Deepin Technology Co., Ltd."]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "debian/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["", "2022 Deepin Technology Co., Ltd."]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "src/scrcpy-core/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["", "2022 barry-ran <870709864@qq.com>"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ".obs/workflows.yml"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "None"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = "android/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["", "2018 Huang JinQun <jinqun0730@gmail.com>"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "src/common/config.conf"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["", "2023 - 2026 UnionTech Software Technology Co., Ltd."]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# The archived treeland patch embeds diff hunks whose SPDX tags name other
+# projects' licenses; override them so REUSE does not treat those embedded
+# tags as licenses used by this repository.
+[[annotations]]
+path = "docs/patches/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 UnionTech Software Technology Co., Ltd."
+SPDX-License-Identifier = "GPL-3.0-or-later"
