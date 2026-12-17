@@ -659,7 +659,12 @@ bool ServerSession::forwardInput(const deskmesh::InputEvent &event, std::string 
         break;
     }
     case deskmesh::InputEvent::Type::PointerMotion: {
-        if (options_.config.relativeMouseMoves) {
+        // While the local pointer is grabbed the capture recenters it after
+        // every move, so its absolute x/y oscillates around the center and
+        // must not be used as the remote cursor position (see
+        // IInputGrabber). The deltas are the real pointer movement.
+        const bool grabbed = options_.grabber && options_.grabber->isGrabbed();
+        if (options_.config.relativeMouseMoves || grabbed) {
             WheelDelta delta;
             delta.dx = clamp16(event.deltaX);
             delta.dy = clamp16(event.deltaY);

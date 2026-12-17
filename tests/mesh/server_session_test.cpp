@@ -649,3 +649,93 @@ TEST(ServerSessionTest, SendsLocalClipboard)
     EXPECT_EQ(remoteText, "from server");
     session.stop();
 }
+
+namespace {
+
+class FakeGrabber final : public deskmesh::IInputGrabber {
+public:
+    deskmesh::Status grab(const deskmesh::GrabOptions &) override
+    {
+        grabbed = true;
+        return {};
+    }
+    deskmesh::Status ungrab(int, int) override
+    {
+        grabbed = false;
+        return {};
+    }
+    bool isGrabbed() const override { return grabbed; }
+    deskmesh::Status warpPointer(int, int) override { return {}; }
+    deskmesh::LockState lockState() const override { return {}; }
+    deskmesh::PointerState pointerState() const override { return {}; }
+    void setGrabCallback(
+            std::function<void(deskmesh::GrabState, const deskmesh::Status &)> callback) override
+    {
+        grabCallback = std::move(callback);
+    }
+
+    std::atomic<bool> grabbed { true };
+    std::function<void(deskmesh::GrabState, const deskmesh::Status &)> grabCallback;
+};
+
+} // namespace
+
+// While grabbed, the capture recenters the local cursor, so only the deltas
+// describe the remote movement. Sending the absolute position makes the remote
+// pointer oscillate around the center (jitter) and jump on large moves.
+TEST(ServerSessionTest, ForwardsGrabbedMotionAsRelativeMove)
+{
+    Profiles profiles;
+    std::string error;
+    ASSERT_TRUE(profiles.init(&error)) << error;
+
+    FakeGrabber grabber;
+
+    struct Captured {
+        WheelDelta relative;
+        bool sawRelative = false;
+        std::atomic<bool> done { false };
+    } captured;
+
+    ServerSessionOptions options = makeOptions(profiles);
+    options.grabber = &grabber;
+    ServerSession session(options, nullptr);
+    ASSERT_TRUE(session.start(&error)) << error;
+
+    FakeClient connectedClient(profiles.client, session.port(), {}, [&](FakeClient &fake) {
+        sendClientInfo(fake);
+        std::string message;
+        if (!fake.readUntil(msg::kEnter, message, &error)) {
+            ADD_FAILURE() << error;
+            return;
+        }
+        if (!fake.readUntil(msg::kMouseRelMove, message, &error)) {
+            ADD_FAILURE() << error;
+            return;
+        }
+        EXPECT_TRUE(decodeMouseRelMove(message, captured.relative, &error)) << error;
+        captured.sawRelative = true;
+        fake.readUntil(msg::kLeave, message, &error);
+        captured.done = true;
+    });
+    ASSERT_TRUE(connectedClient.start(&error)) << error;
+
+    EXPECT_TRUE(waitFor([&]() { return session.isClientConnected(); }));
+    EXPECT_TRUE(waitFor([&]() { return session.hasClientInfo(); }));
+    ASSERT_TRUE(session.enterClient(10, 20, &error)) << error;
+
+    deskmesh::InputEvent event;
+    event.type = deskmesh::InputEvent::Type::PointerMotion;
+    event.x = 500;
+    event.y = 500;
+    event.deltaX = 7;
+    event.deltaY = -3;
+    ASSERT_TRUE(session.forwardInput(event, &error)) << error;
+
+    ASSERT_TRUE(session.leaveClient(&error)) << error;
+    EXPECT_TRUE(waitFor([&]() { return captured.done.load(); }));
+    EXPECT_TRUE(captured.sawRelative);
+    EXPECT_EQ(captured.relative.dx, 7);
+    EXPECT_EQ(captured.relative.dy, -3);
+    session.stop();
+}

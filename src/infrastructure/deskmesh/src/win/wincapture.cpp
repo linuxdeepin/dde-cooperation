@@ -37,6 +37,28 @@ namespace {
 constexpr UINT kDrainCommandsMessage = WM_APP + 21;
 constexpr UINT_PTR kGrabWatchdogTimer = 1;
 constexpr int kCenterTolerance = 32;
+
+// Cursor for the 1x1 hider window: a fully transparent 1x1 cursor. The shape
+// is set per window, so nothing global (like the ShowCursor counter) changes.
+HCURSOR blankCursor()
+{
+    static HCURSOR cursor = []() -> HCURSOR {
+        const BYTE andMask[2] = { 0xFF, 0xFF };
+        const BYTE xorMask[2] = { 0x00, 0x00 };
+        return CreateCursor(GetModuleHandleW(nullptr), 0, 0, 1, 1, andMask, xorMask);
+    }();
+    return cursor;
+}
+
+LRESULT CALLBACK cursorHiderProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message == WM_SETCURSOR) {
+        if (HCURSOR cursor = blankCursor())
+            SetCursor(cursor);
+        return TRUE;
+    }
+    return DefWindowProcW(hwnd, message, wParam, lParam);
+}
 constexpr int kEdgeSuppressMargin = 2;
 // Missing from some MinGW winuser.h revisions (Brazilian ABNT keys).
 constexpr UINT kVkAbntC1 = 0xC1;
@@ -196,6 +218,19 @@ struct WindowsCapture::Impl {
     std::chrono::steady_clock::time_point lastMotionAt{};
     int desktopFailures = 0;
 
+    // Raw mouse input is independent of the cursor warps used to keep the
+    // pointer near the screen center, so its deltas stay correct while the
+    // hook's absolute positions jump back and forth.
+    POINT rawLastAbsolute{};
+    bool rawAbsoluteValid = false;
+    bool rawInputRegistered = false;
+
+    // A 1x1 topmost window under the recentered pointer. The cursor shape is
+    // owned by the window underneath it, so hiding works only while that
+    // window belongs to the thread that calls ShowCursor (Barrier does the
+    // same in MSWindowsDesks::deskLeave).
+    HWND cursorHider = nullptr;
+
     // Keyboard layout/group cache (capture thread only).
     HKL cachedLayout = nullptr;
     uint32_t cachedGroup = 0;
@@ -236,6 +271,7 @@ struct WindowsCapture::Impl {
     void handleKey(const KBDLLHOOKSTRUCT &info, bool pressed);
     void handleMouse(WPARAM message, const MSLLHOOKSTRUCT &info);
     void handleMotion(const MSLLHOOKSTRUCT &info);
+    void handleRawInput(HRAWINPUT handle);
     void handleWheel(bool horizontal, int delta, const POINT &point,
                      uint64_t timestampUs);
     void handleButton(int button, bool pressed, const POINT &point,
@@ -629,6 +665,20 @@ void WindowsCapture::Impl::threadMain()
         return;
     }
 
+    // Subscribe to raw mouse input for the duration of the capture. The hook
+    // coordinates are warped back to the center while grabbed, but raw deltas
+    // are not, so they are the only reliable relative motion source.
+    RAWINPUTDEVICE rawInput{};
+    rawInput.usUsagePage = 0x01;
+    rawInput.usUsage = 0x02;
+    rawInput.dwFlags = RIDEV_INPUTSINK;
+    rawInput.hwndTarget = window;
+    rawInputRegistered = RegisterRawInputDevices(&rawInput, 1, sizeof(rawInput));
+    if (!rawInputRegistered) {
+        logMessage(LogLevel::Warning,
+                   "cannot register raw mouse input: " + win::lastErrorMessage());
+    }
+
     // Seed the cached state so the first mouse event already carries the
     // modifiers/locks that were active before capture started.
     ioLockState = queryLockState(currentLayout());
@@ -669,6 +719,15 @@ void WindowsCapture::Impl::threadMain()
         UnhookWindowsHookEx(keyboardHook);
         keyboardHook = nullptr;
     }
+    if (rawInputRegistered) {
+        RAWINPUTDEVICE remove{};
+        remove.usUsagePage = 0x01;
+        remove.usUsage = 0x02;
+        remove.dwFlags = RIDEV_REMOVE;
+        remove.hwndTarget = nullptr;
+        RegisterRawInputDevices(&remove, 1, sizeof(remove));
+        rawInputRegistered = false;
+    }
 
     DestroyWindow(window);
     commandWindow = nullptr;
@@ -697,6 +756,11 @@ LRESULT CALLBACK WindowsCapture::Impl::commandWndProc(HWND hwnd, UINT message,
         if (self && wParam == kGrabWatchdogTimer)
             self->onWatchdog();
         return 0;
+    case WM_INPUT:
+        if (self)
+            self->handleRawInput(reinterpret_cast<HRAWINPUT>(lParam));
+        // DefWindowProc performs the cleanup required for WM_INPUT.
+        return DefWindowProcW(hwnd, message, wParam, lParam);
     case WM_CLOSE:
         DestroyWindow(hwnd);
         return 0;
@@ -815,6 +879,33 @@ Status WindowsCapture::Impl::doGrab(const GrabOptions &options)
     cursorClipped = true;
 
     if (options.hideCursor) {
+        // Put a 1x1 topmost window under the pointer so the cursor belongs to
+        // this thread; ShowCursor's display counter is per thread, so hiding
+        // from here otherwise has no effect on the window that owns the cursor.
+        static const wchar_t kCursorHiderClass[] = L"DeskmeshCursorHider";
+        WNDCLASSW windowClass{};
+        windowClass.lpfnWndProc = cursorHiderProc;
+        windowClass.hInstance = GetModuleHandleW(nullptr);
+        windowClass.lpszClassName = kCursorHiderClass;
+        RegisterClassW(&windowClass);
+        cursorHider = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                                    kCursorHiderClass, L"", WS_POPUP, cx, cy, 1, 1,
+                                    nullptr, nullptr, windowClass.hInstance, nullptr);
+        if (cursorHider) {
+            ShowWindow(cursorHider, SW_SHOWNOACTIVATE);
+            if (HCURSOR blank = blankCursor()) {
+                SetCursor(blank);
+                // SetCursorPos does not always deliver WM_SETCURSOR, so run
+                // the normal cursor-resolution path explicitly.
+                SendMessageW(cursorHider, WM_SETCURSOR,
+                             reinterpret_cast<WPARAM>(cursorHider),
+                             MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+            }
+        } else {
+            logMessage(LogLevel::Warning,
+                       "cannot create the cursor hider window: " + win::lastErrorMessage());
+        }
+
         int calls = 0;
         int result = 0;
         do {
@@ -822,6 +913,22 @@ Status WindowsCapture::Impl::doGrab(const GrabOptions &options)
             ++calls;
         } while (result >= 0);
         cursorHideSteps = calls;
+
+        // The cursor shape is owned by the foreground thread's input queue.
+        // Attach to it briefly so the blank cursor applies there too; the next
+        // WM_SETCURSOR after ungrab restores the normal shape.
+        if (HCURSOR blank = blankCursor()) {
+            HWND foreground = GetForegroundWindow();
+            const DWORD foregroundThread = foreground
+                    ? GetWindowThreadProcessId(foreground, nullptr)
+                    : 0;
+            const DWORD thisThread = GetCurrentThreadId();
+            if (foregroundThread && foregroundThread != thisThread
+                && AttachThreadInput(thisThread, foregroundThread, TRUE)) {
+                SetCursor(blank);
+                AttachThreadInput(thisThread, foregroundThread, FALSE);
+            }
+        }
     }
 
     warpPending = true;
@@ -861,6 +968,10 @@ Status WindowsCapture::Impl::doUngrab(int returnX, int returnY, GrabState state,
     grabbed = false;
     KillTimer(commandWindow.load(), kGrabWatchdogTimer);
     releaseGrabInput();
+    if (cursorHider) {
+        DestroyWindow(cursorHider);
+        cursorHider = nullptr;
+    }
     restoreCursor();
 
     const int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
@@ -1401,14 +1512,67 @@ void WindowsCapture::Impl::handleMotion(const MSLLHOOKSTRUCT &info)
         updateCachedPointer(recentered ? centerX : info.pt.x,
                             recentered ? centerY : info.pt.y,
                             ioButtons, true);
-        if (deltaX != 0 || deltaY != 0)
-            emit(event);
+        // The pointer delta is delivered from raw input. The hook position is
+        // warped back to the center, so differences between hook positions are
+        // not the real movement and used to make the remote cursor jump.
         return;
     }
 
     updateCachedPointer(info.pt.x, info.pt.y, ioButtons, false);
     emit(event);
     checkEdges(info.pt.x, info.pt.y, event.timestampUs);
+}
+
+void WindowsCapture::Impl::handleRawInput(HRAWINPUT handle)
+{
+    if (!handle || !grabbed.load())
+        return;
+
+    UINT size = 0;
+    if (GetRawInputData(handle, RID_INPUT, nullptr, &size, sizeof(RAWINPUTHEADER)) != 0
+        || size == 0 || size > sizeof(RAWINPUT)) {
+        return;
+    }
+
+    RAWINPUT raw{};
+    if (GetRawInputData(handle, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) != size)
+        return;
+    if (raw.header.dwType != RIM_TYPEMOUSE)
+        return;
+
+    const RAWMOUSE &mouse = raw.data.mouse;
+    int deltaX = 0;
+    int deltaY = 0;
+    if ((mouse.usFlags & MOUSE_MOVE_ABSOLUTE) != 0) {
+        // Tablets and remote sessions report absolute positions. Emit their
+        // difference and keep the first sample as the reference.
+        if (rawAbsoluteValid) {
+            deltaX = mouse.lLastX - rawLastAbsolute.x;
+            deltaY = mouse.lLastY - rawLastAbsolute.y;
+        }
+        rawLastAbsolute = POINT{ mouse.lLastX, mouse.lLastY };
+        rawAbsoluteValid = true;
+    } else {
+        rawAbsoluteValid = false;
+        deltaX = mouse.lLastX;
+        deltaY = mouse.lLastY;
+    }
+    if (deltaX == 0 && deltaY == 0)
+        return;
+
+    InputEvent event;
+    event.type = InputEvent::Type::PointerMotion;
+    POINT point{};
+    if (GetCursorPos(&point)) {
+        event.x = point.x;
+        event.y = point.y;
+    }
+    event.deltaX = deltaX;
+    event.deltaY = deltaY;
+    event.modifiers = ioModifiers;
+    event.lockState = ioLockState;
+    event.timestampUs = static_cast<uint64_t>(GetTickCount64()) * 1000;
+    emit(event);
 }
 
 void WindowsCapture::Impl::handleWheel(bool horizontal, int delta,
