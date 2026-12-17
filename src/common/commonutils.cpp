@@ -17,6 +17,7 @@
 #include <QProcess>
 #include <QRandomGenerator>
 #include <QTcpSocket>
+#include <QUdpSocket>
 
 using namespace deepin_cross;
 
@@ -43,6 +44,28 @@ static bool isVirtualInterface(const QNetworkInterface &netInterface)
     }
 
     return false;
+}
+
+std::string CommonUitls::getIpForTarget(const QString &target)
+{
+    if (!target.isEmpty()) {
+        const QHostAddress address(target);
+        if (!address.isNull()) {
+            // A UDP connect sends no packet but makes the kernel pick the
+            // interface (and source address) for the target route.
+            QUdpSocket probe;
+            probe.connectToHost(address, 9, QIODevice::WriteOnly);
+            if (probe.waitForConnected(200)) {
+                const QHostAddress local = probe.localAddress();
+                if (!local.isNull() && local != QHostAddress::LocalHost) {
+                    DLOG << "Local IP for target" << target.toStdString() << "is"
+                         << local.toString().toStdString();
+                    return local.toString().toStdString();
+                }
+            }
+        }
+    }
+    return getFirstIp();
 }
 
 std::string CommonUitls::getFirstIp()

@@ -198,7 +198,9 @@ int SessionManager::sessionConnect(QString ip, int port, QString password)
     std::string pinString(pinHash.constData(), pinHash.size());
 
     LoginMessage req;
-    req.name = deepin_cross::CommonUitls::getFirstIp();
+    // Advertise the local address that can actually reach this peer: on a
+    // multi-homed host the first interface may be on another network.
+    req.name = deepin_cross::CommonUitls::getIpForTarget(ip);
     req.auth = pinString;
 
     QString jsonMsg = req.as_json().serialize().c_str();
@@ -296,7 +298,10 @@ void SessionManager::sendFiles(QString &ip, int port, QStringList paths, bool us
     if (tunnelActive)
         _tunnel_jobs.insert(ip, TunnelJob { serviceId, true });
 
-    QString localIp = deepin_cross::CommonUitls::getFirstIp().data();
+    // The peer must be able to reach this endpoint, so advertise the address
+    // of the interface used for that peer instead of the first interface.
+    QString localIp = QString::fromStdString(
+            deepin_cross::CommonUitls::getIpForTarget(ip));
     QString accesstoken = QString::fromStdString(token);
     QString endpoint = QString("%1:%2:%3").arg(localIp).arg(port).arg(accesstoken);
     int64_t total = _file_counter->countFiles(ip, paths);
