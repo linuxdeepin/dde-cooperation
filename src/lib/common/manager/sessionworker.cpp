@@ -533,7 +533,7 @@ bool SessionWorker::connect(QString &address, int port)
         _client = std::make_shared<ProtoClient>(_asioService, context, address.toStdString(), port);
 
         // Set real IP for NAT/Router scenarios
-        std::string realIP = _realIP.isEmpty() ? deepin_cross::CommonUitls::getFirstIp() : _realIP.toStdString();
+        std::string realIP = _realIP.isEmpty() ? deepin_cross::CommonUitls::getIpForTarget(address) : _realIP.toStdString();
         if (!realIP.empty()) {
             _client->setRealIP(realIP);
             DLOG << "Set real IP for client: " << realIP << (_realIP.isEmpty() ? " (auto-detected)" : " (manually set)");
@@ -552,7 +552,7 @@ bool SessionWorker::connect(QString &address, int port)
             _client = std::make_shared<ProtoClient>(_asioService, context, address.toStdString(), port);
 
             // Set real IP for NAT/Router scenarios
-            std::string realIP = _realIP.isEmpty() ? deepin_cross::CommonUitls::getFirstIp() : _realIP.toStdString();
+            std::string realIP = _realIP.isEmpty() ? deepin_cross::CommonUitls::getIpForTarget(address) : _realIP.toStdString();
             if (!realIP.empty()) {
                 _client->setRealIP(realIP);
                 DLOG << "Set real IP for new client: " << realIP << (_realIP.isEmpty() ? " (auto-detected)" : " (manually set)");

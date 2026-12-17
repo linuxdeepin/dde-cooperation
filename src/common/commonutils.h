@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -14,6 +14,11 @@ class CommonUitls
 {
 public:
     static std::string getFirstIp();
+
+    // Local address the kernel would use to reach `target`. On a multi-homed
+    // host this is the only reliable choice for messages that tell the peer how
+    // to connect back; falls back to getFirstIp() when target is empty.
+    static std::string getIpForTarget(const QString &target);
 
     static void loadTranslator();
 

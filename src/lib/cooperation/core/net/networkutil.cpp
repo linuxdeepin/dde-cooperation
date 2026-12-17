@@ -817,7 +817,7 @@ void NetworkUtil::sendTransApply(const QString &ip, bool compat)
         ApplyMessage msg;
         msg.flag = ASK_NEEDCONFIRM;
         msg.nick = deviceName.toStdString();   // user define nice name
-        msg.host = CooperationUtil::localIPAddress().toStdString();
+        msg.host = deepin_cross::CommonUitls::getIpForTarget(ip);
         msg.tunnel = d->tunnelManager != nullptr;   // this peer can use the tunnel
         QString jsonMsg = msg.as_json().serialize().c_str();
         d->sessionManager->sendRpcRequest(ip, APPLY_TRANS, jsonMsg);
@@ -870,7 +870,7 @@ void NetworkUtil::sendShareApply(const QString &ip, bool compat)
         ApplyMessage msg;
         msg.flag = ASK_NEEDCONFIRM;
         msg.nick = selfinfo->deviceName().toStdString();
-        msg.host = CooperationUtil::localIPAddress().toStdString();
+        msg.host = deepin_cross::CommonUitls::getIpForTarget(ip);
         msg.fingerprint = _selfFingerPrint.toStdString();   // send self fingerprint
         msg.tunnel = true;   // this build supports the reverse tunnel
         QString jsonMsg = msg.as_json().serialize().c_str();
@@ -888,7 +888,7 @@ void NetworkUtil::sendDisconnectShareEvents(const QString &ip)
         ApplyMessage msg;
         msg.flag = ASK_NEEDCONFIRM;
         msg.nick = selfinfo->deviceName().toStdString();
-        msg.host = CooperationUtil::localIPAddress().toStdString();
+        msg.host = deepin_cross::CommonUitls::getIpForTarget(ip);
         QString jsonMsg = msg.as_json().serialize().c_str();
         d->sessionManager->sendRpcRequest(ip, APPLY_SHARE_STOP, jsonMsg);
     } else {
@@ -911,7 +911,7 @@ void NetworkUtil::replyTransRequest(bool agree, const QString &targetIp)
         // send transfer reply, skip result
         ApplyMessage msg;
         msg.flag = agree ? REPLY_ACCEPT : REPLY_REJECT;
-        msg.host = CooperationUtil::localIPAddress().toStdString();
+        msg.host = deepin_cross::CommonUitls::getIpForTarget(targetIp);
         // Tell the sender whether this side can serve the reverse tunnel.
         // Selecting the peer happens here on the GUI thread.
         msg.tunnel = agree && d->transTunnelOffered.load()
@@ -946,7 +946,7 @@ void NetworkUtil::replyShareRequest(bool agree, const QString &selfprint, const 
         // send transfer reply, skip result
         ApplyMessage msg;
         msg.flag = agree ? REPLY_ACCEPT : REPLY_REJECT;
-        msg.host = CooperationUtil::localIPAddress().toStdString();
+        msg.host = deepin_cross::CommonUitls::getIpForTarget(targetIp);
         msg.fingerprint = selfprint.toStdString();   // send self fingerprint
         msg.tunnel = tunnelSupported;
         QString jsonMsg = msg.as_json().serialize().c_str();
@@ -971,7 +971,7 @@ void NetworkUtil::sendMeshReady(const QString &ip)
     DLOG << "Sending cooperation ready to:" << ip.toStdString();
     ApplyMessage msg;
     msg.flag = DO_DONE;
-    msg.host = CooperationUtil::localIPAddress().toStdString();
+    msg.host = deepin_cross::CommonUitls::getIpForTarget(ip);
     msg.port = UNI_SHARE_SERVER_PORT;
     msg.tunnel = true;
     QString jsonMsg = msg.as_json().serialize().c_str();
@@ -1008,7 +1008,7 @@ void NetworkUtil::replyShareRequestBusy(const QString &targetIp)
     ApplyMessage msg;
     msg.flag = REPLY_REJECT;
     msg.nick = "BUSY_COOPERATING"; // Special marker for busy status
-    msg.host = CooperationUtil::localIPAddress().toStdString();
+    msg.host = deepin_cross::CommonUitls::getIpForTarget(targetIp);
     msg.fingerprint = ""; // No fingerprint needed for busy response
     QString jsonMsg = msg.as_json().serialize().c_str();
 
