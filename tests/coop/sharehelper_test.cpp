@@ -16,6 +16,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QCoreApplication>
 #include <QSignalSpy>
 #include <QString>
 
@@ -227,6 +228,34 @@ TEST_F(ShareHelperTest, HandleDisConnectResultWithTarget)
     ShareHelperStubScope s;
     helper->d->targetDeviceInfo = makeConnectedDev("10.0.0.23", "dev23");
     EXPECT_NO_FATAL_FAILURE(helper->handleDisConnectResult("dev23"));
+}
+
+// A dropped mesh session must clear the stale target, otherwise the window
+// keeps refusing new connections until the application is restarted.
+TEST_F(ShareHelperTest, SessionDisconnectResetsTargetDevice)
+{
+    ShareHelperStubScope s;
+    helper->d->targetDeviceInfo = makeConnectedDev("10.42.0.100", "deep");
+
+    helper->d->onSessionDisconnected();
+
+    EXPECT_FALSE(helper->d->targetDeviceInfo);
+}
+
+// The service's sessionDisconnected signal must reach the helper through the
+// real queued connection wired in registConnectBtn().
+TEST_F(ShareHelperTest, SessionDisconnectedSignalClearsTargetDevice)
+{
+    ShareHelperStubScope s;
+    helper->registConnectBtn();
+    helper->d->targetDeviceInfo = makeConnectedDev("10.42.0.100", "deep");
+
+    auto svc = ShareCooperationServiceManager::instance()->server();
+    svc->trackSessionState(true);   // peer connected
+    svc->trackSessionState(false);  // peer dropped
+    QCoreApplication::processEvents();
+
+    EXPECT_FALSE(helper->d->targetDeviceInfo);
 }
 
 // ===== onVerifyTimeout: recvMode + 未 replied → notifyMessage (stubbed) =====

@@ -39,6 +39,7 @@ public Q_SLOTS:
     void onActionTriggered(const QString &action);
     void stopCooperation();
     void cancelShareApply();
+    void onSessionDisconnected();
     void onAppAttributeChanged(const QString &group, const QString &key, const QVariant &value);
 
 public:
