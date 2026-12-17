@@ -7,6 +7,8 @@
 #include "lib/cooperation/core/share/mesh/clipboard_codec.h"
 #include "lib/cooperation/core/share/mesh/clipboard_stream.h"
 
+#include <deskmesh/factory.h>
+
 #include <string>
 #include <vector>
 
@@ -345,3 +347,16 @@ TEST(ClipboardImageTest, RejectsInvalidInput)
     EXPECT_FALSE(bmpDibToPng(truncated, output, &error));
 }
 #endif // COOP_MESH_HAVE_PNG
+
+// Each platform clipboard owns a private implementation; the destructor calls
+// stop(), which must not lock a null Impl. The Windows backend was missing the
+// constructor that creates it.
+TEST(ClipboardBackendTest, CreateAndDestroy)
+{
+    auto backend = deskmesh::createBackend();
+    ASSERT_NE(backend, nullptr);
+    auto clipboard = backend->createClipboard();
+    if (!clipboard)
+        GTEST_SKIP() << "clipboard capability is unavailable";
+    clipboard.reset();
+}
