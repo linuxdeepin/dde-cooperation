@@ -310,6 +310,7 @@ std::vector<uint8_t> uriListToHdrop(const std::vector<uint8_t> &data)
 
 class WindowsClipboard final : public IClipboard, public IClipboardSelection {
 public:
+    WindowsClipboard();
     ~WindowsClipboard() override { stop(); }
 
     Status start() override;
@@ -360,6 +361,11 @@ struct WindowsClipboard::Impl {
     std::vector<std::string> enumerateMimeTypes() const;
     std::vector<uint8_t> readFormatPayload(UINT format) const;
 };
+
+WindowsClipboard::WindowsClipboard()
+    : impl_(std::make_unique<Impl>())
+{
+}
 
 void WindowsClipboard::Impl::finishStart(const Status &status)
 {
@@ -679,7 +685,8 @@ std::vector<uint8_t> WindowsClipboard::read(const std::string &mime)
         if (!raw.empty())
             return bytesOf(utf16PayloadToUtf8(raw));
 
-        const UINT utf8Format = clipboardFormatForMime("text/plain;charset=utf-8");
+        const std::wstring utf8Name = registerFormat("text/plain;charset=utf-8");
+        const UINT utf8Format = utf8Name.empty() ? 0 : RegisterClipboardFormatW(utf8Name.c_str());
         if (utf8Format != 0) {
             std::vector<uint8_t> utf8 = impl_->readFormatPayload(utf8Format);
             while (!utf8.empty() && utf8.back() == 0)
@@ -736,7 +743,12 @@ Status WindowsClipboard::write(const std::string &mime, const std::vector<uint8_
             std::memcpy(utf16.data(), wide.c_str(), wide.size() * sizeof(wchar_t));
         payloads.push_back({CF_UNICODETEXT, std::move(utf16)});
 
-        const UINT utf8Format = clipboardFormatForMime("text/plain;charset=utf-8");
+        // Keep a UTF-8 companion for peers that exchange the exact MIME type,
+        // but never register it as CF_UNICODETEXT: that would overwrite the
+        // UTF-16 payload above with raw UTF-8 and every native Windows
+        // consumer would see mojibake.
+        const std::wstring utf8Name = registerFormat("text/plain;charset=utf-8");
+        const UINT utf8Format = utf8Name.empty() ? 0 : RegisterClipboardFormatW(utf8Name.c_str());
         if (utf8Format != 0)
             payloads.push_back({utf8Format, data});
     } else if (isPngMime(mime)) {
