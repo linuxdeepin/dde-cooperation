@@ -76,13 +76,9 @@ CooperationTaskDialog *ShareHelperPrivate::taskDialog()
 
 void ShareHelperPrivate::initConnect()
 {
-#ifdef __linux__
-    DLOG << "Linux platform, initializing NoticeUtil";
+    DLOG << "Initializing NoticeUtil";
     notice = new NoticeUtil(q);
     connect(notice, &NoticeUtil::ActionInvoked, this, &ShareHelperPrivate::onActionTriggered);
-#else
-    DLOG << "Non-Linux platform, skipping NoticeUtil initialization";
-#endif
 
     confirmTimer.setInterval(10 * 1000);
     confirmTimer.setSingleShot(true);
@@ -126,17 +122,7 @@ void ShareHelperPrivate::cancelShareApply()
 
 void ShareHelperPrivate::notifyMessage(const QString &body, const QStringList &actions, int expireTimeout)
 {
-#ifdef __linux__
     notice->notifyMessage(tr("Cooperation"), body, actions, QVariantMap(), expireTimeout);
-#else
-    Q_UNUSED(actions)
-    Q_UNUSED(expireTimeout)
-
-    DLOG << "Non-Linux platform, activating window and showing task dialog";
-    CooperationUtil::instance()->activateWindow();
-    taskDialog()->switchInfomationPage(tr("Cooperation"), body);
-    taskDialog()->show();
-#endif
 }
 
 void ShareHelperPrivate::stopCooperation()
@@ -393,6 +379,14 @@ void ShareHelper::connectToDevice(const DeviceInfoPointer info)
 
 void ShareHelper::disconnectToDevice(const DeviceInfoPointer info)
 {
+    if (!info) {
+        WLOG << "Cannot disconnect a null device";
+        return;
+    }
+    // Keep the name locally: the target pointer below can be cleared while the
+    // cooperation service is stopped.
+    const QString deviceName = info->deviceName();
+
     NetworkUtil::instance()->sendDisconnectShareEvents(info->ipAddress());
 
     d->meshReadyTimer.stop();
@@ -420,8 +414,17 @@ void ShareHelper::disconnectToDevice(const DeviceInfoPointer info)
     NetworkUtil::instance()->updateCooperationStatus(0);  // 0 = CURRENT_STATUS_DISCONNECT
 #endif
 
+    // Stopping the service or the compat IPC can deliver the queued
+    // sessionDisconnected slot synchronously. handleDisConnectResult() has
+    // then already reset the target and notified the user, so dereferencing
+    // the target here would crash and the notification would be duplicated.
+    if (d->targetDeviceInfo.isNull()) {
+        DLOG << "Disconnection already handled by the session state, skipping notification";
+        return;
+    }
+
     static QString body(tr("Coordination with \"%1\" has ended"));
-    d->notifyMessage(body.arg(CommonUitls::elidedText(d->targetDeviceInfo->deviceName(), Qt::ElideMiddle, 15)), {}, 3 * 1000);
+    d->notifyMessage(body.arg(CommonUitls::elidedText(deviceName, Qt::ElideMiddle, 15)), {}, 3 * 1000);
     DLOG << "Disconnection completed";
 }
 
@@ -529,14 +532,7 @@ void ShareHelper::notifyConnectRequest(const QString &info)
     }
     DLOG << "Peer supports tunnel:" << d->peerSupportsTunnel;
 
-#ifdef __linux__
     d->notifyMessage(body.arg(CommonUitls::elidedText(d->targetDevName, Qt::ElideMiddle, 15)), actions, 10 * 1000);
-#else
-    DLOG << "Showing confirmation dialog";
-    CooperationUtil::instance()->activateWindow();
-    d->taskDialog()->switchConfirmPage(tr("Cooperation"), body.arg(CommonUitls::elidedText(d->targetDevName, Qt::ElideMiddle, 15)));
-    d->taskDialog()->show();
-#endif
 }
 
 void ShareHelper::handleConnectResult(int result, const QString &clientprint)
@@ -900,14 +896,7 @@ void ShareHelper::handleCancelCooperApply()
             return;
         }
         static QString body(tr("The other party has cancelled the connection request !"));
-#ifdef __linux__
         d->notifyMessage(body, {}, 3 * 1000);
-#else
-        DLOG << "Non-Linux platform, showing information page";
-        static QString title(tr("connect failed"));
-        d->taskDialog()->switchInfomationPage(title, body);
-        d->taskDialog()->show();
-#endif
     }
 }
 

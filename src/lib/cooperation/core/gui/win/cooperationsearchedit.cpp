@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -25,12 +25,12 @@ CooperationSearchEdit::CooperationSearchEdit(QWidget *parent)
     setFixedSize(480, 35);
     setFocusPolicy(Qt::StrongFocus);
 
-    searchIcon = new QLabel(this);
+    searchIcon = new CooperationLabel(this);
     searchIcon->setPixmap(QIcon(iconpath).pixmap(17, 17));
     searchIcon->setGeometry(125, 7, 20, 20);
     searchIcon->setStyleSheet("background-color: none;");
 
-    searchText = new QLabel(this);
+    searchText = new CooperationLabel(this);
     searchText->setText(tr("Search"));
     searchText->setGeometry(148, 7, 250, 20);
     QFont font;

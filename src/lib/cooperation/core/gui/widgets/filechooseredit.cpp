@@ -1,9 +1,10 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "filechooseredit.h"
 #include "common/log.h"
+#include "../utils/cooperationguihelper.h"
 
 #ifdef linux
 #    include <DStyle>
@@ -45,14 +46,7 @@ void FileChooserEdit::initUI()
     margins.setRight(8);
     pathLabel->setContentsMargins(margins);
     fileChooserBtn = new FileChooserBtn(this);
-    fileChooserBtn->setStyleSheet(
-            "QPushButton {"
-            "   background-color: #0098FF;"
-            "   border-radius: 10px;"
-            "   color: white;"
-            "   font-weight: bold;"
-            "}");
-    DLOG << "File chooser button style set";
+    DLOG << "File chooser button created";
 #endif
     fileChooserBtn->setFocusPolicy(Qt::NoFocus);
     connect(fileChooserBtn, &QPushButton::clicked, this, &FileChooserEdit::onButtonClicked);
@@ -151,38 +145,28 @@ void InformationDialog::initUI()
 {
     setFixedSize(380, 234);
     setContentsMargins(0, 0, 0, 0);
+
     QWidget *contentWidget = new QWidget(this);
-    QPushButton *okBtn = new QPushButton(this);
+    CooperationButton *okBtn = new CooperationButton(contentWidget);
     okBtn->setText(tr("OK"));
     connect(okBtn, &QPushButton::clicked, this, &InformationDialog::close);
 
-#ifdef linux
-    DLOG << "Initializing InformationDialog UI for Linux";
-    setIcon(QIcon::fromTheme("dde-cooperation"));
+    setIcon(CooperationGuiHelper::appIcon());
     setTitle(tr("the file save location is invalid"));
     addContent(contentWidget);
-#else
-    DLOG << "Initializing InformationDialog UI for non-Linux";
-    QVBoxLayout *layout = new QVBoxLayout(this);
-    layout->addSpacing(30);
-    layout->addWidget(contentWidget);
-    setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
-    titleLabel = new CooperationLabel(this);
-    titleLabel->setText(tr("the file save location is invalid"));
-    titleLabel->setAlignment(Qt::AlignCenter);
-#endif
-    iconLabel = new CooperationLabel(this);
-    msgLabel = new CooperationLabel(this);
-    msgLabel->setAlignment(Qt::AlignCenter);
-    msgLabel->setText(tr("This path is a read-only directory. Please choose a different location for saving the file."));
-    msgLabel->setWordWrap(true);
-    iconLabel = new CooperationLabel(this);
+
+    iconLabel = new CooperationLabel(contentWidget);
     iconLabel->setAlignment(Qt::AlignHCenter);
     QIcon icon(QString(":/icons/deepin/builtin/icons/transfer_fail_128px.svg"));
     iconLabel->setPixmap(icon.pixmap(48, 48));
+
+    msgLabel = new CooperationLabel(contentWidget);
+    msgLabel->setAlignment(Qt::AlignCenter);
+    msgLabel->setText(tr("This path is a read-only directory. Please choose a different location for saving the file."));
+    msgLabel->setWordWrap(true);
+
     QVBoxLayout *vLayout = new QVBoxLayout(contentWidget);
     vLayout->setContentsMargins(0, 0, 0, 0);
-    vLayout->addWidget(titleLabel, Qt::AlignTop);
     vLayout->addWidget(iconLabel);
     vLayout->addWidget(msgLabel, Qt::AlignVCenter);
     vLayout->addWidget(okBtn, 0, Qt::AlignBottom);

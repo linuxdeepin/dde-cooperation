@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -7,6 +7,7 @@
 
 #include <QWidget>
 #include <QLabel>
+#include <QIcon>
 
 namespace cooperation_core {
 
@@ -21,6 +22,8 @@ public:
 
     static bool isDarkTheme();
     static void setFontColor(QWidget *widget, QColor color);
+    // Application icon: theme icon on UOS, bundled resource elsewhere.
+    static QIcon appIcon();
 
     static void setLabelFont(QLabel *label, int pointSize, int minpointSize, int weight);
     static void setAutoFont(QWidget *widget, int size, int weight);

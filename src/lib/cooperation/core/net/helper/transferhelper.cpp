@@ -15,7 +15,9 @@
 
 #include <QDesktopServices>
 #include <QApplication>
+#include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QTime>
 #include <QProcess>
@@ -79,25 +81,19 @@ TransferHelperPrivate::~TransferHelperPrivate()
         dialog->deleteLater();
         dialog = nullptr;
     }
-#ifdef __linux__
     if (notice) {
         notice->deleteLater();
         notice = nullptr;
     }
-#endif
     transHistory->clear();
 }
 
 void TransferHelperPrivate::initConnect()
 {
-#ifdef __linux__
-    DLOG << "Linux platform, initializing NoticeUtil";
+    DLOG << "Initializing NoticeUtil";
     notice = new NoticeUtil(q);
     connect(notice, &NoticeUtil::onConfirmTimeout, q, &TransferHelper::onVerifyTimeout);
     connect(notice, &NoticeUtil::ActionInvoked, q, &TransferHelper::onActionTriggered);
-#else
-    DLOG << "Non-Linux platform, skipping NoticeUtil initialization";
-#endif
 
     confirmTimer.setInterval(10 * 1000);
     confirmTimer.setSingleShot(true);
@@ -132,16 +128,7 @@ void TransferHelperPrivate::reportTransferResult(bool result)
 void TransferHelperPrivate::notifyMessage(const QString &body, const QStringList &actions, int expireTimeout,
                                           const QVariantMap &hitMap, bool replaceExisting)
 {
-#ifdef __linux__
     notice->notifyMessage(tr("File transfer"), body, actions, hitMap, expireTimeout, replaceExisting);
-#else
-    Q_UNUSED(body)
-    Q_UNUSED(actions)
-    Q_UNUSED(expireTimeout)
-    Q_UNUSED(hitMap)
-    Q_UNUSED(replaceExisting)
-    DLOG << "Non-Linux platform, skipping notification message";
-#endif
 }
 
 QVariantMap TransferHelperPrivate::createViewFileHints(const QString &path) {
@@ -326,7 +313,6 @@ void TransferHelper::onVerifyTimeout()
 
 void TransferHelper::transferResult(bool result, const QString &msg)
 {
-#ifdef __linux__
     if (d->role != Server) {
         DLOG << "Role is not Server, closing notification";
         d->notice->closeNotification(); // close previous progress notification
@@ -344,7 +330,6 @@ void TransferHelper::transferResult(bool result, const QString &msg)
         }
         return;
     }
-#endif
 
     d->transDialog()->showResultDialog(result, msg, d->role != Server);
     d->reportTransferResult(result);
@@ -358,7 +343,6 @@ void TransferHelper::updateProgress(int value, const QString &remainTime)
         return;
     }
 
-#ifdef __linux__
     if (d->role != Server) {
         DLOG << "Role is not Server, updating notification";
         // 在通知中心中，如果通知内容包含“%”且actions中存在“cancel”，则不会在通知中心显示
@@ -370,7 +354,6 @@ void TransferHelper::updateProgress(int value, const QString &remainTime)
         d->notifyMessage(msg, actions, 15 * 1000, hitMap, true);
         return;
     }
-#endif
 
     QString title = d->role == Server ? tr("Sending files to \"%1\"") : tr("Receiving files from \"%1\"");
 
@@ -397,9 +380,7 @@ void TransferHelper::onActionTriggered(const QString &action)
         NetworkUtil::instance()->replyTransRequest(true, d->targetDeviceIp);
     } else if (action == NotifyCloseAction) {
         DLOG << "Action is NotifyCloseAction";
-#ifdef __linux__
         d->notice->closeNotification();
-#endif
     } else if (action == NotifyViewAction) {
         DLOG << "Action is NotifyViewAction";
         auto fileurl = d->recvFilesSavePath;
@@ -408,22 +389,64 @@ void TransferHelper::onActionTriggered(const QString &action)
             auto value = ConfigManager::instance()->appAttribute(AppSettings::GenericGroup, AppSettings::StoragePathKey);
             fileurl = value.isValid() ? value.toString() : QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         }
-
+#ifdef __linux__
         // has been opened by notify center
-        // openFileLocation(fileurl);
+        Q_UNUSED(fileurl)
+#else
+        // The Windows notification is drawn by the application, so the view
+        // action has to open the file manager itself.
+        openFileLocation(fileurl);
+#endif
     } else {
         DLOG << "Unknown action:" << action.toStdString();
     }
 }
 
+TransferHelper::FileLocationMode TransferHelper::fileLocationMode(const QString &path)
+{
+    if (path.isEmpty())
+        return NoLocation;
+
+    const QFileInfo info(path);
+    if (info.isDir())
+        return OpenDirectory;
+    if (info.exists())
+        return SelectFile;
+    return NoLocation;
+}
+
+QStringList TransferHelper::explorerSelectArguments(const QString &path)
+{
+    return { QStringLiteral("/select,") + QDir::toNativeSeparators(path) };
+}
+
 void TransferHelper::openFileLocation(const QString &path)
 {
     DLOG << "Opening file location:" << path.toStdString();
+    if (path.isEmpty()) {
+        WLOG << "File location is empty, nothing to open";
+        return;
+    }
+
 #ifdef __linux__
     QProcess::execute("dde-file-manager", QStringList() << path);
 #else
-    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
-    d->transDialog()->close();
+    switch (fileLocationMode(path)) {
+    case OpenDirectory:
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QDir::toNativeSeparators(path)));
+        break;
+    case SelectFile:
+        // Select the received file in its folder.
+        QProcess::startDetached("explorer.exe", explorerSelectArguments(path));
+        break;
+    case NoLocation:
+    default:
+        WLOG << "File location does not exist:" << path.toStdString();
+        return;
+    }
+
+    if (d->dialog)
+        d->dialog->close();
 #endif
 }
 
@@ -437,31 +460,21 @@ void TransferHelper::notifyTransferRequest(const QString &nick, const QString &i
     static QString msg(tr("\"%1\" send some files to you"));
     d->who = nick;
     d->targetDeviceIp = ip;
-#ifdef __linux__
-    DLOG << "Linux platform, sending notification";
 
+    DLOG << "Sending transfer request notification";
     QStringList actions { NotifyRejectAction, tr("Reject"),
                           NotifyAcceptAction, tr("Accept"),
                           NotifyCloseAction, tr("Close") };
     QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
 
     d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25)), actions, 10 * 1000, hitMap);
-#else
-    DLOG << "Showing transfer confirmation dialog";
-    d->transDialog()->showConfirmDialog(nick);
-#endif
 }
 
 void TransferHelper::handleCancelTransferApply()
 {
     static QString body(tr("The other party has cancelled the transfer request !"));
-#ifdef __linux__
     QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
     d->notifyMessage(body, {}, 3 * 1000, hitMap);
-#else
-    DLOG << "Non-Linux platform, showing result dialog";
-    d->transDialog()->showResultDialog(false, body);
-#endif
 }
 
 void TransferHelper::onConnectStatusChanged(int result, const QString &msg, const bool isself)

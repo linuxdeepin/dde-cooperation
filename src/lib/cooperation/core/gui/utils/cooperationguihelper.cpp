@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -7,9 +7,16 @@
 #include "common/log.h"
 
 #ifdef linux
-#    include <DGuiApplicationHelper>
-#    include <DFontSizeManager>
+#    ifndef COOPERATION_USE_DDTK
+#        include <DGuiApplicationHelper>
+#        include <DFontSizeManager>
+#        define COOPERATION_HAS_DTK 1
 DGUI_USE_NAMESPACE
+#    endif
+#endif
+
+#ifdef COOPERATION_USE_DDTK
+#    include <ddtk/dtheme.h>
 #endif
 
 #ifdef DTKWIDGET_CLASS_DSizeMode
@@ -32,9 +39,14 @@ CooperationGuiHelper::CooperationGuiHelper(QObject *parent)
 void CooperationGuiHelper::initConnection()
 {
     DLOG << "Initializing connections";
-#ifdef linux
+#ifdef COOPERATION_HAS_DTK
     connect(DGuiApplicationHelper::instance(), &DGuiApplicationHelper::themeTypeChanged, this, &CooperationGuiHelper::themeTypeChanged);
     DLOG << "Connected to theme change signals";
+#elif defined(COOPERATION_USE_DDTK)
+    connect(ddtk::DTheme::instance(), &ddtk::DTheme::themeChanged, this, [this](bool) {
+        Q_EMIT themeTypeChanged();
+    });
+    DLOG << "Connected to the ddtk theme change signal";
 #endif
     DLOG << "Connections initialized";
 }
@@ -76,8 +88,10 @@ bool CooperationGuiHelper::autoUpdateTextColor(QWidget *widget, const QList<QCol
 
 bool CooperationGuiHelper::isDarkTheme()
 {
-#ifdef linux
+#ifdef COOPERATION_HAS_DTK
     return DGuiApplicationHelper::instance()->themeType() == DGuiApplicationHelper::DarkType;
+#elif defined(COOPERATION_USE_DDTK)
+    return ddtk::DTheme::instance()->isDark();
 #else
     DLOG << "Non-Linux platform, default to light theme";
     return false;
@@ -90,6 +104,15 @@ void CooperationGuiHelper::setFontColor(QWidget *widget, QColor color)
     palette.setColor(QPalette::WindowText, color);
     widget->setPalette(palette);
     DLOG << "Font color set successfully";
+}
+
+QIcon CooperationGuiHelper::appIcon()
+{
+#ifdef linux
+    return QIcon::fromTheme("dde-cooperation");
+#else
+    return QIcon(":/icons/deepin/builtin/icons/dde-cooperation_128px.svg");
+#endif
 }
 
 void CooperationGuiHelper::setLabelFont(QLabel *label, int pointSize, int minpointSize, int weight)
@@ -120,7 +143,7 @@ void CooperationGuiHelper::setLabelFont(QLabel *label, int pointSize, int minpoi
 void CooperationGuiHelper::setAutoFont(QWidget *widget, int size, int weight)
 {
     DLOG << "Setting auto font - size:" << size << "weight:" << weight;
-#ifdef linux
+#ifdef COOPERATION_HAS_DTK
     switch (size) {
     case 16:
         DFontSizeManager::instance()->bind(widget, DFontSizeManager::T5, weight);
@@ -145,8 +168,35 @@ void CooperationGuiHelper::setAutoFont(QWidget *widget, int size, int weight)
 #else
     DLOG << "Non-Linux platform, setting font directly";
     QFont font;
+#ifdef COOPERATION_USE_DDTK
+    // Map the requested pixel size to the same DTK font role that the Linux
+    // implementation binds, so the rendered size matches UOS.
+    ddtk::FontSize role = ddtk::T6;
+    switch (size) {
+    case 16:
+        role = ddtk::T5;
+        break;
+    case 14:
+        role = ddtk::T6;
+        break;
+    case 12:
+        role = ddtk::T8;
+        break;
+    case 11:
+        role = ddtk::T9;
+        break;
+    case 10:
+        role = ddtk::T10;
+        break;
+    default:
+        role = ddtk::T6;
+        break;
+    }
+    font = ddtk::DTheme::instance()->font(role, static_cast<QFont::Weight>(weight));
+#else
     font.setPixelSize(size);
     font.setWeight((QFont::Weight)weight);
+#endif
     widget->setFont(font);
 #endif
     DLOG << "Auto font set successfully";

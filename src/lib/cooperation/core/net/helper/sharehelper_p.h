@@ -13,6 +13,8 @@
 #ifdef linux
 #    include <QDBusInterface>
 #    include <net/linux/noticeutil.h>
+#else
+#    include <net/win/noticeutil.h>
 #endif
 #include <QTimer>
 
@@ -68,9 +70,7 @@ public:
     QString recvServerPrint { "" };
     QString selfFingerPrint { "" };
 
-#ifdef __linux__
     NoticeUtil *notice { nullptr };
-#endif
 };
 
 }   // namespace cooperation_core

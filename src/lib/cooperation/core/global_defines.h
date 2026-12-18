@@ -1,7 +1,11 @@
 ﻿#ifndef TYPE_DEFINES_H
 #define TYPE_DEFINES_H
 
-#if defined(_WIN32) || defined(_WIN64)
+#if defined(_WIN32) || defined(_WIN64) || defined(DDTK_FORCE_COMPAT)
+// The DTK look-alike widget layer is used instead of DTK. DDTK_FORCE_COMPAT
+// lets the UI gallery build the same code against ddtk on Linux for the image
+// comparison against the real DTK rendering.
+#    define COOPERATION_USE_DDTK 1
 #    include <QMainWindow>
 #    include <QApplication>
 #    include <QDialog>
@@ -12,15 +16,21 @@
 #    include <QCheckBox>
 #    include <QPainter>
 #    include <QMouseEvent>
+#    include <ddtk/ddialog.h>
+#    include <ddtk/dtheme.h>
+#    include <ddtk/dwidgets.h>
 typedef QMainWindow CooperationMainWindow;
-typedef QDialog CooperationDialog;
+typedef ddtk::DDialog CooperationDialog;
 typedef QToolButton CooperationIconButton;
 typedef QDialog CooperationAbstractDialog;
-typedef QPushButton CooperationSuggestButton;
+typedef ddtk::DSuggestButton CooperationSuggestButton;
 typedef QToolButton CooperationFloatingEdit;
-typedef QLabel CooperationSpinner;
+typedef ddtk::DSpinner CooperationSpinner;
 typedef QLineEdit CooperationLineEdit;
-typedef QLabel CooperationLabel;
+typedef ddtk::DLabel CooperationLabel;
+typedef ddtk::DPushButton CooperationButton;
+typedef ddtk::DProgressBar CooperationProgressBar;
+typedef ddtk::DCheckBox CooperationCheckBox;
 class CooperationSwitchButton : public QPushButton
 {
 public:
@@ -72,6 +82,9 @@ protected:
 #    include <DFloatingButton>
 #    include <DLineEdit>
 #    include <DLabel>
+#    include <DPushButton>
+#    include <DProgressBar>
+#    include <DCheckBox>
 typedef DTK_WIDGET_NAMESPACE::DDialog CooperationDialog;
 typedef DTK_WIDGET_NAMESPACE::DSpinner CooperationSpinner;
 typedef DTK_WIDGET_NAMESPACE::DMainWindow CooperationMainWindow;
@@ -83,6 +96,9 @@ typedef DTK_WIDGET_NAMESPACE::DIconButton CooperationIconButton;
 typedef DTK_WIDGET_NAMESPACE::DFloatingButton CooperationFloatingEdit;
 typedef DTK_WIDGET_NAMESPACE::DLineEdit CooperationLineEdit;
 typedef DTK_WIDGET_NAMESPACE::DLabel CooperationLabel;
+typedef DTK_WIDGET_NAMESPACE::DPushButton CooperationButton;
+typedef DTK_WIDGET_NAMESPACE::DProgressBar CooperationProgressBar;
+typedef DTK_WIDGET_NAMESPACE::DCheckBox CooperationCheckBox;
 #endif
 
 namespace OperationKey {
