@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -45,6 +45,13 @@ void CompatWrapperPrivate::onTimeConnectBackend()
     DLOG << "Connecting to backend IPC:" << ipcName.toStdString();
     backendOk = ipcInterface->connectToServer(ipcName);
     if (backendOk) {
+        // A frontend killed before its normal cleanup leaves the daemon
+        // running with the previous session's SHARE_START status. A fresh
+        // frontend owns no cooperation session yet, so clear that stale
+        // status before it can make us reject incoming share requests as busy.
+        bool statusReset = ipcInterface->call("updateCooperationStatus", Q_ARG(int, 0));
+        DLOG << "Reset stale backend cooperation status:" << statusReset;
+
         // bind SIGNAL to SLOT
         ipcInterface->remoteConnect(SIGNAL(cooperationSignal(int, QString)), this, SLOT(ipcCompatSlot(int, QString)));
 

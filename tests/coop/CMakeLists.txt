@@ -58,6 +58,7 @@ add_executable(coop_tests ${COOP_SRC}
     ${CMAKE_CURRENT_SOURCE_DIR}/transferhelper_core_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/noticeutil_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/compatwrapper_test.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/compat_test_backend.h
     ${CMAKE_CURRENT_SOURCE_DIR}/transferwrapper_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/sharecooperationservice_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/dfmconfig_test.cpp
