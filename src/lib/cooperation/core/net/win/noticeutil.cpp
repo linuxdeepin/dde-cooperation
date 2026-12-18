@@ -9,7 +9,7 @@
 
 #include <ddtk/dnotification.h>
 
-#include <QGuiApplication>
+#include <QCoreApplication>
 
 using namespace cooperation_core;
 
@@ -61,10 +61,9 @@ uint NoticeUtil::sendNotify(const QString &title, const QString &body, const QSt
 
     const uint shownId = replacesId != 0 ? replacesId : nextNotifyId++;
     toast_->setId(shownId);
-    const QString appName = QGuiApplication::applicationDisplayName();
-    toast_->setAppName(appName.isEmpty() ? tr("Cooperation") : appName);
+    toast_->setAppName(QCoreApplication::translate("Application", "Cooperation"));
     toast_->setAppIcon(CooperationGuiHelper::appIcon());
-    toast_->setTimestamp(tr("Just now"));
+    toast_->setTimestamp(QCoreApplication::translate("Application", "Just now"));
     toast_->setTitle(title);
     toast_->setBody(body);
     toast_->setActions(actions);
