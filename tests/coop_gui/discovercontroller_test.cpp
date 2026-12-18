@@ -235,16 +235,6 @@ TEST_F(DiscoverControllerStateTest, OnAppAttributeChangedGenericGroupUnknownKey)
         AppSettings::GenericGroup, "unknown_key", QVariant()));
 }
 
-// compatRemoveDeivce: 转发到 deviceLosted
-TEST_F(DiscoverControllerStateTest, CompatRemoveDeivceRemovesDevice)
-{
-    DeviceInfoPointer info(new DeviceInfo("10.0.0.50", "dev50"));
-    info->setConnectStatus(DeviceInfo::Connectable);
-    ctrl->updateDeviceState(info);
-    ctrl->compatRemoveDeivce("10.0.0.50");
-    EXPECT_EQ(ctrl->findDeviceByIP("10.0.0.50"), nullptr);
-}
-
 // finishDiscoveryWithError: 发出 discoveryFinished(false)
 TEST_F(DiscoverControllerStateTest, FinishDiscoveryWithErrorEmitsDiscoveryFinished)
 {
@@ -281,12 +271,4 @@ TEST_F(DiscoverControllerStateTest, AddSearchDeivceInvalidEmitsDiscoveryFinished
     ctrl->addSearchDeivce("not json");
     EXPECT_EQ(spy.count(), 1);
     EXPECT_FALSE(spy.takeFirst().at(0).toBool());
-}
-
-// compatAddDeivces: 空 map → 无 deviceOnline 信号
-TEST_F(DiscoverControllerStateTest, CompatAddDeivcesEmptyMapNoSignal)
-{
-    QSignalSpy spy(ctrl, &DiscoverController::deviceOnline);
-    EXPECT_NO_FATAL_FAILURE(ctrl->compatAddDeivces(StringMap{}));
-    EXPECT_EQ(spy.count(), 0);
 }

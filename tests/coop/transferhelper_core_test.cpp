@@ -163,16 +163,6 @@ TEST_F(TransferHelperCoreTest, TransferResultFalseDoesNotCrash)
     EXPECT_NO_FATAL_FAILURE(helper->transferResult(false, "error"));
 }
 
-TEST_F(TransferHelperCoreTest, CompatFileTransStatusChangedDoesNotCrash)
-{
-    EXPECT_NO_FATAL_FAILURE(helper->compatFileTransStatusChanged(1000, 500, 200));
-}
-
-TEST_F(TransferHelperCoreTest, CompatTransJobStatusChangedDoesNotCrash)
-{
-    EXPECT_NO_FATAL_FAILURE(helper->compatTransJobStatusChanged(1, 0, "ok"));
-}
-
 TEST_F(TransferHelperCoreTest, OnTransChangedIdleDoesNotCrash)
 {
     EXPECT_NO_FATAL_FAILURE(helper->onTransChanged(0, "/tmp", 100));
@@ -359,28 +349,6 @@ TEST_F(TransferHelperCoreTest, OnVerifyTimeoutConfirmingShowsDialog)
     EXPECT_EQ(helper->transferStatus(), TransferHelper::Idle);
 }
 
-// compatTransJobStatusChanged: success branch (result>=0)
-TEST_F(TransferHelperCoreTest, CompatTransJobStatusChangedSuccess)
-{
-    TransferHelperStubScope s;
-    EXPECT_NO_FATAL_FAILURE(helper->compatTransJobStatusChanged(1, 1, "/tmp/job"));
-}
-
-// compatTransJobStatusChanged: canceled branch (result == JOB_TRANS_CANCELED 13)
-TEST_F(TransferHelperCoreTest, CompatTransJobStatusChangedCanceled)
-{
-    TransferHelperStubScope s;
-    EXPECT_NO_FATAL_FAILURE(helper->compatTransJobStatusChanged(1, 13, "/tmp/job"));
-}
-
-// compatFileTransStatusChanged: progress update
-TEST_F(TransferHelperCoreTest, CompatFileTransStatusChangedProgress)
-{
-    TransferHelperStubScope s;
-    helper->d->status.storeRelease(TransferHelper::Transfering);
-    EXPECT_NO_FATAL_FAILURE(helper->compatFileTransStatusChanged(1000, 500, 200));
-}
-
 // ===== 状态机分支断言 (验证 transferStatus 转换, 而非仅 NO_FATAL_FAILURE) =====
 
 // onTransferExcepted: 非 Idle → cancelTransfer(true) + 转移到 Idle
@@ -414,57 +382,6 @@ TEST_F(TransferHelperCoreTest, OnTransferExceptedOtherBranchNoCrash)
     TransferHelperStubScope s;
     helper->d->status.storeRelease(TransferHelper::Transfering);
     EXPECT_NO_FATAL_FAILURE(helper->onTransferExcepted(EX_OTHER, "10.0.0.73"));
-}
-
-// compatTransJobStatusChanged: JOB_TRANS_FAILED + Server → 隐藏 dialog 早返回
-TEST_F(TransferHelperCoreTest, CompatTransJobStatusChangedFailedServer)
-{
-    TransferHelperStubScope s;
-    helper->d->role = TransferHelper::Server;
-    EXPECT_NO_FATAL_FAILURE(helper->compatTransJobStatusChanged(1, JOB_TRANS_FAILED, "fail"));
-    EXPECT_EQ(helper->transferStatus(), TransferHelper::Idle);
-}
-
-// compatTransJobStatusChanged: JOB_TRANS_FAILED + Client + "::not enough"
-TEST_F(TransferHelperCoreTest, CompatTransJobStatusChangedFailedNotEnough)
-{
-    TransferHelperStubScope s;
-    helper->d->role = TransferHelper::Client;
-    EXPECT_NO_FATAL_FAILURE(helper->compatTransJobStatusChanged(1, JOB_TRANS_FAILED, "io::not enough space"));
-}
-
-// compatTransJobStatusChanged: JOB_TRANS_FAILED + Client + "::off line"
-TEST_F(TransferHelperCoreTest, CompatTransJobStatusChangedFailedOffLine)
-{
-    TransferHelperStubScope s;
-    helper->d->role = TransferHelper::Client;
-    EXPECT_NO_FATAL_FAILURE(helper->compatTransJobStatusChanged(1, JOB_TRANS_FAILED, "peer::off line"));
-}
-
-// compatTransJobStatusChanged: JOB_TRANS_DOING → Transfering
-TEST_F(TransferHelperCoreTest, CompatTransJobStatusChangedDoing)
-{
-    TransferHelperStubScope s;
-    helper->compatTransJobStatusChanged(1, JOB_TRANS_DOING, "");
-    EXPECT_EQ(helper->transferStatus(), TransferHelper::Transfering);
-}
-
-// compatTransJobStatusChanged: JOB_TRANS_FINISHED + Client → Idle, recvFilesSavePath 被写入
-TEST_F(TransferHelperCoreTest, CompatTransJobStatusChangedFinishedClient)
-{
-    TransferHelperStubScope s;
-    helper->d->role = TransferHelper::Client;
-    helper->compatTransJobStatusChanged(1, JOB_TRANS_FINISHED, "/home/user/192.168.1.1");
-    EXPECT_EQ(helper->transferStatus(), TransferHelper::Idle);
-    EXPECT_EQ(helper->d->recvFilesSavePath, "/home/user/192.168.1.1");
-}
-
-// compatFileTransStatusChanged: total <= current → progressValue=100 早返回 (无 updateProgress)
-TEST_F(TransferHelperCoreTest, CompatFileTransStatusChangedComplete)
-{
-    TransferHelperStubScope s;
-    helper->d->status.storeRelease(TransferHelper::Transfering);
-    EXPECT_NO_FATAL_FAILURE(helper->compatFileTransStatusChanged(1000, 1000, 1000));
 }
 
 // accepted: Confirming → Transfering + role=Server (doSendFiles 已 stub)

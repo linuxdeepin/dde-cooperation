@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 - 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -57,7 +57,7 @@ private:
     bool transable(const DeviceInfoPointer devInfo);
 private:
     QSharedPointer<TransferHelperPrivate> d { nullptr };
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
     QTimer *backendWatcher { nullptr };
 #endif
 };

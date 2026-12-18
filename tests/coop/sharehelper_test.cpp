@@ -42,8 +42,6 @@ using ::DeviceInfoPointer;
 // stub: ShareHelperPrivate::notifyMessage (DBus) → no-op
 static void stub_shp_notifyMessage(ShareHelperPrivate *, const QString &, const QStringList &, int) {}
 static void stub_cancelApply(NetworkUtil *, const QString &, const QString &) {}
-static void stub_compatSendStartShare(NetworkUtil *, const QString &) {}
-static void stub_updateCooperationStatus(NetworkUtil *, int) {}
 static void stub_disconnectRemote(NetworkUtil *, const QString &) {}
 static void stub_scs_stop(ShareCooperationServiceManager *) {}
 static void stub_updateDeviceState(DiscoverController *, const DeviceInfoPointer) {}
@@ -60,8 +58,6 @@ struct ShareHelperStubScope {
     {
         stub.set(ADDR(ShareHelperPrivate, notifyMessage), stub_shp_notifyMessage);
         stub.set(ADDR(NetworkUtil, cancelApply), stub_cancelApply);
-        stub.set(ADDR(NetworkUtil, compatSendStartShare), stub_compatSendStartShare);
-        stub.set(ADDR(NetworkUtil, updateCooperationStatus), stub_updateCooperationStatus);
         stub.set(ADDR(NetworkUtil, disconnectRemote), stub_disconnectRemote);
         stub.set(ADDR(NetworkUtil, replyShareRequest), stub_replyShareRequest);
         stub.set(ADDR(NetworkUtil, tryShareApply), stub_tryShareApply);
@@ -336,7 +332,7 @@ TEST_F(ShareHelperTest, StopCooperationNoTarget)
     EXPECT_NO_FATAL_FAILURE(helper->d->stopCooperation());
 }
 
-// updateCooperationStatus 期间同步收到 sessionDisconnected：handleDisConnectResult
+// disconnectToDevice 期间同步收到 sessionDisconnected：handleDisConnectResult
 // 会清空 targetDeviceInfo，disconnectToDevice 不能再解引用它或重复通知。
 static bool g_sessionResetDone = false;
 static int g_notifyCount = 0;
@@ -344,7 +340,7 @@ static void stub_shp_notifyMessage_count(ShareHelperPrivate *, const QString &, 
 {
     ++g_notifyCount;
 }
-static void stub_updateCooperationStatus_resetTarget(NetworkUtil *, int)
+static void stub_updateDeviceState_resetTarget(DiscoverController *, const DeviceInfoPointer)
 {
     if (g_sessionResetDone)
         return;
@@ -357,9 +353,8 @@ TEST_F(ShareHelperTest, DisconnectToDeviceWhenSessionResetsTarget)
     Stub stub;
     stub.set(ADDR(NetworkUtil, sendDisconnectShareEvents), stub_sendDisconnectShareEvents);
     stub.set(ADDR(ShareCooperationServiceManager, stop), stub_scs_stop);
-    stub.set(ADDR(DiscoverController, updateDeviceState), stub_updateDeviceState);
+    stub.set(ADDR(DiscoverController, updateDeviceState), stub_updateDeviceState_resetTarget);
     stub.set(ADDR(ShareHelperPrivate, notifyMessage), stub_shp_notifyMessage_count);
-    stub.set(ADDR(NetworkUtil, updateCooperationStatus), stub_updateCooperationStatus_resetTarget);
 
     g_sessionResetDone = false;
     g_notifyCount = 0;

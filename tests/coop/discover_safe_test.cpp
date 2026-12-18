@@ -85,25 +85,6 @@ TEST_F(DiscoverSafeTest, StartDiscoverEmitsDiscoveryFinishedFalseBeforeInit)
     EXPECT_FALSE(lastOk);
 }
 
-TEST_F(DiscoverSafeTest, UnpublishEmitsCompatUnregistration)
-{
-    DiscoverController *c = DiscoverController::instance();
-    int calls = 0;
-    bool lastReg = true;
-    QString lastJson = "sentinel";
-    QObject sink;
-    QObject::connect(c, &DiscoverController::registCompatAppInfo, &sink, [&](bool reg, const QString &json) {
-        ++calls;
-        lastReg = reg;
-        lastJson = json;
-    });
-
-    EXPECT_NO_FATAL_FAILURE(c->unpublish());
-    EXPECT_GE(calls, 1);
-    EXPECT_FALSE(lastReg);
-    EXPECT_TRUE(lastJson.isEmpty());
-}
-
 TEST_F(DiscoverSafeTest, SelfInfoReturnsNonNullDeviceInfo)
 {
     DeviceInfoPointer info = DiscoverController::selfInfo();

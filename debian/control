@@ -35,14 +35,6 @@ Standards-Version: 4.1.3
 Section: utils
 Homepage: https://github.com/linuxdeepin/dde-cooperation
 
-Package: dde-cooperation-dev
-Section: libdevel
-Architecture: any
-Depends: dde-cooperation (= ${binary:Version}), ${misc:Depends},
- libzstd-dev
-Description: Development package for deepin cooperation application
- This package contains the header files and static libraries
-
 Package: deepin-data-transfer
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
@@ -54,10 +46,6 @@ Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends},
  libqrencode4,
  dde-cooperation-transfer
-Replaces:
- dde-cooperation-daemon (<< 1.0.0),
-Breaks:
- dde-cooperation-daemon (<< 1.0.0),
 Description: deepin cooperation application
  Deepin Desktop Environment (DDE) - cooperation application.
 

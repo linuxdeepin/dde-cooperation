@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 - 2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -10,7 +10,7 @@
 #include <QTimer>
 #include <QMap>
 
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
 class SlotIPCInterface;
 #endif
 namespace cooperation_transfer {
@@ -27,7 +27,7 @@ public:
 
 private:
     TransferHelper *q;
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
     SlotIPCInterface *ipcInterface { nullptr };
 
     bool backendOk { false };

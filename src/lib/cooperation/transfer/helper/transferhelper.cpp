@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 - 2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -10,7 +10,7 @@
 #include "discover/deviceinfo.h"
 #include "gui/mainwindow.h"
 
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
 #include <slotipc/interface.h>
 #endif
 
@@ -52,7 +52,7 @@ TransferHelperPrivate::TransferHelperPrivate(TransferHelper *qq)
       q(qq)
 {
     DLOG << "TransferHelperPrivate constructor entered";
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
     ipcInterface = new SlotIPCInterface();
     DLOG << "SlotIPCInterface created for compatibility mode";
 #endif
@@ -61,7 +61,7 @@ TransferHelperPrivate::TransferHelperPrivate(TransferHelper *qq)
 TransferHelperPrivate::~TransferHelperPrivate()
 {
     DLOG << "TransferHelperPrivate destructor entered";
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
     // Ensure IPC interface is properly disconnected and cleaned up
     if (ipcInterface) {
         if (backendOk) {
@@ -88,7 +88,7 @@ TransferHelper::TransferHelper(QObject *parent)
     backendWatcher->start();
     DLOG << "Backend watcher timer started with 2s interval";
 
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
     // try connect backend by delay 500ms
     QTimer::singleShot(500, this, &TransferHelper::timeConnectBackend);
     DLOG << "Scheduled backend connection attempt in 500ms";
@@ -191,7 +191,7 @@ bool TransferHelper::buttonClickable(const QString &id, const DeviceInfoPointer 
 void TransferHelper::timeConnectBackend()
 {
     DLOG << "Attempting to connect to backend IPC";
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
     QString ipcName = CommonUitls::ipcServerName(BackendProcIPC);
     DLOG << "Connecting to backend IPC:" << ipcName.toStdString();
     d->backendOk = d->ipcInterface->connectToServer(ipcName);
@@ -358,7 +358,7 @@ void TransferHelper::gracefulShutdown()
 {
     DLOG << "Starting graceful shutdown process";
     
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
     // Disconnect IPC interface first to ensure clean resource cleanup
     if (d && d->ipcInterface && d->backendOk) {
         DLOG << "Disconnecting from IPC interface";

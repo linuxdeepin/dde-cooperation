@@ -70,10 +70,6 @@ public Q_SLOTS:
     void notifyTransferRequest(const QString &nick, const QString &ip);
     void handleCancelTransferApply();
 
-    // compat old protocol
-    void compatTransJobStatusChanged(int id, int result, const QString &msg);
-    void compatFileTransStatusChanged(quint64 total, quint64 current, quint64 millisec);
-
     // exception: network connection(ping out) or other io
     void onTransferExcepted(int type, const QString &remote);
 

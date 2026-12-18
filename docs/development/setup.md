@@ -78,7 +78,7 @@ ninja
 ## Configuration Options
 
 ### Common CMake Options
-- `-DENABLE_SLOTIPC=ON/OFF`: Enable/disable compatibility mode (default: ON)
+- `-DENABLE_SLOTIPC=ON/OFF`: Enable/disable the local SlotIPC used by the file-manager transfer entry (default: ON)
 - `-DCMAKE_BUILD_TYPE`: Debug/Release/RelWithDebInfo
 - `-DQT_VERSION_MAJOR`: Specify Qt version (5 or 6)
 

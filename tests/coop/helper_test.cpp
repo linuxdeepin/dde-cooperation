@@ -334,7 +334,7 @@ TEST(HelperTransferInfoClear, ZeroesAllCounters)
 
 // ----------------------------------------------------------------------------
 // Progress arithmetic reproduced from TransferHelper::updateTransProgress /
-// compatFileTransStatusChanged. These are the pure numeric transformations
+// progress reporting. These are the pure numeric transformations
 // driving the progress bar; we lock the formula down.
 // ----------------------------------------------------------------------------
 TEST(HelperProgressMath, ComputesProgressPercentage)
@@ -406,7 +406,7 @@ TEST(HelperTimeFormat, RemainTimeWrapsBeyondADay)
 }
 
 // ----------------------------------------------------------------------------
-// IP regex extraction from compatTransJobStatusChanged (JOB_TRANS_FINISHED).
+// IP regex extraction from transfer completion paths.
 // ----------------------------------------------------------------------------
 TEST(HelperIpRegex, ExtractsFirstIpv4FromString)
 {
@@ -427,7 +427,7 @@ TEST(HelperIpRegex, NoMatchYieldsEmpty)
 }
 
 // ----------------------------------------------------------------------------
-// Compat message classification used in compatTransJobStatusChanged.
+// Transfer message classification.
 // ----------------------------------------------------------------------------
 TEST(HelperCompatMessage, DetectsNotEnoughSubstr)
 {

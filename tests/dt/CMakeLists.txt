@@ -36,12 +36,8 @@ file(GLOB DT_SRC
     "${CD}/utils/*.h" "${CD}/net/*.h" "${CD}/net/*_p.h" "${CD}/net/helper/*.h"
     "${CD}/net/networkutil.h"
 )
-# 排除 compat (引用 slotipc) 与 networkutil 真实现 (用 stub 替代)
+# 排除 networkutil 真实现 (用 stub 替代)
 list(REMOVE_ITEM DT_SRC
-    "${CD}/net/compatwrapper.cpp"
-    "${CD}/net/compatwrapper.h"
-    "${CD}/net/compatwrapper_p.h"
-    "${CD}/net/compatstruct.h"
     "${CD}/net/networkutil.cpp"
     "${CD}/net/networkutill_p.h")
 

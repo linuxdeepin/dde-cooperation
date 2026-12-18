@@ -25,9 +25,8 @@
 # 已知测试行为 (不影响报告生成, 仅为说明):
 #   - netutil 的 SSL/TCP 连接测试(client->Connect())会无限阻塞, 已用 timeout
 #     保护; 被杀则 netutil 覆盖率丢失。需要时单独跑: ./build-full/.../netutil_tests
-#   - logging/netutil 有部分用例失败, slotipc/interface_test 会段错误 —— 这些是
-#     测试自身问题, 报告仍会生成(覆盖已跑过的部分)。
-#   - slotipc 测试有链接错误, 故默认 SLOTIPC_BUILD_TESTS=OFF。
+#   - logging/netutil 有部分用例失败 —— 这些是测试自身问题, 报告仍会生成
+#     (覆盖已跑过的部分)。
 # =============================================================================
 set -uo pipefail
 
@@ -66,8 +65,6 @@ cmake -S . -B "$BUILD_DIR" \
   -DBUILD_LOGGING_TESTS=ON \
   -DBUILD_NETUTIL_TESTS=ON \
   -DBUILD_TESTS=ON \
-  -DSLOTIPC_BUILD_TESTS=OFF \
-  -DENABLE_SLOTIPC=ON \
   -DCMAKE_BUILD_TYPE=Debug \
   -DCMAKE_CXX_FLAGS="-fprofile-arcs -ftest-coverage -g -O0" \
   -DCMAKE_EXE_LINKER_FLAGS="-fprofile-arcs -ftest-coverage"
@@ -125,17 +122,15 @@ lcov -r "$COV_DIR/src.info" \
      "*/${BUILD_DIR}/*" \
      '*/autogen_*' '*/moc_*.cpp' '*_qml_files*' '*_autogen/*' \
      '*/tests/*' '*/test/*' '*/3rdparty/*' '*/_deps/*' \
-     '*/compat/protocol/message.pb.*' \
      '*/lib/common/proto/fbe_models.*' '*/lib/common/proto/fbe_final_models.*' \
      '*/lib/common/proto/fbe_protocol.*' '*/lib/common/proto/proto_final_protocol.*' \
      '*/lib/common/proto/proto_protocol.*' '*/lib/common/proto/proto_models.*' \
      '*/lib/common/proto/proto_final_models.*' \
-     '*/apps/*/main.cpp' '*/compat/apps/*/main.cpp' \
+     '*/apps/*/main.cpp' \
      '*/cooperationcoreplugin.cpp' \
      '*/transfer/transferplugin.cpp' \
      '*/datatransfercoreplugin.cpp' \
      '*/lib/data-transfer/core/net/networkutil.cpp' \
-     '*/lib/data-transfer/core/net/compatwrapper.cpp' \
      -o "$COV_DIR/final.info" "${LCOV_RC[@]}" -q 2>/dev/null
 ok "final 文件数: $(grep -c '^SF:' "$COV_DIR/final.info")  (残留 build 生成文件: $(grep -c "${BUILD_DIR}" "$COV_DIR/final.info"))"
 
@@ -153,14 +148,14 @@ lcov --summary "$COV_DIR/final.info" "${LCOV_RC[@]}" 2>/dev/null
 
 echo -e "\n--- 按模块拆分 ---"
 printf "  %-22s %s\n" "模块" "行覆盖率"
-for mod in basekit logging netutil slotipc uasio fmt sslconf; do
+for mod in basekit logging netutil uasio fmt sslconf; do
   tmp="/tmp/cov_${mod}_$$.info"
   lcov -e "$COV_DIR/final.info" "*/src/infrastructure/$mod/*" -o "$tmp" "${LCOV_RC[@]}" -q 2>/dev/null
   s="$(lcov --summary "$tmp" "${LCOV_RC[@]}" 2>/dev/null | grep 'lines')"
   [[ -n "$s" ]] && printf "  infra/%-16s %s\n" "$mod" "$s" || printf "  infra/%-16s (未插桩/无数据)\n" "$mod"
   rm -f "$tmp"
 done
-for mod in lib compat common base configs singleton apps; do
+for mod in lib common base configs singleton apps; do
   tmp="/tmp/cov_${mod}_$$.info"
   lcov -e "$COV_DIR/final.info" "*/src/$mod/*" -o "$tmp" "${LCOV_RC[@]}" -q 2>/dev/null
   s="$(lcov --summary "$tmp" "${LCOV_RC[@]}" 2>/dev/null | grep 'lines')"

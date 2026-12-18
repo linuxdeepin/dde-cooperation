@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 - 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -27,18 +27,8 @@ public:
     void cancelTrans(const QString &reason = "");
     void doSendFiles(const QStringList &fileList);
 
-    // compat login
-    void compatLogin();
-
 public slots:
     void handleMiscMessage(const QString &msg);
-    // compat old protocol
-#ifdef ENABLE_COMPAT
-    void handleCompatConnectResult(int result, const QString &ip);
-    void compatTransJobStatusChanged(int id, int result, const QString &msg);
-    void compatFileTransStatusChanged(const QString &path, quint64 total, quint64 current, quint64 millisec);
-    void stop();
-#endif
 
 private:
     explicit NetworkUtil(QObject *parent = nullptr);
@@ -46,7 +36,6 @@ private:
 
 private:
     QSharedPointer<NetworkUtilPrivate> d { nullptr };
-    QPair<QString, QString> _loginCombi;
 };
 
 #endif   // NETWORKUTIL_H
