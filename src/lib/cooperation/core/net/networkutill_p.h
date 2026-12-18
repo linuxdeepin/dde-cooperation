@@ -7,10 +7,15 @@
 
 #include "global_defines.h"
 #include "discover/deviceinfo.h"
+#include "manager/ipdirect_session.h"
+#include "helper/dialogs/ipdirectdialog.h"
 
 #include <QObject>
+#include <QHash>
+#include <QPointer>
 
 #include <atomic>
+#include <memory>
 
 class SessionManager;
 class TunnelManager;
@@ -40,6 +45,15 @@ public Q_SLOTS:
     void handleAsyncRpcResult(int32_t type, const QString response);
 
 private:
+    void connectPeer(const QString &ip);
+    void startIpDirectRequest(const QString &ip);
+    void showIpDirectPrompt(const IpDirect::Coordinator::PromptInfo &info);
+    void closeIpDirectPrompt(const QByteArray &requestId);
+    void handleIpDirectChallenge(const QString &address, const QString &serverDeviceName,
+                                 const QString &sas);
+    void handleIpDirectResult(const IpDirect::Coordinator::RequestResult &result);
+
+private:
     NetworkUtil *q { nullptr };
     SessionManager *sessionManager { nullptr };
     TunnelManager *tunnelManager { nullptr };
@@ -54,6 +68,11 @@ private:
     // GUI thread.
     std::atomic<bool> transTunnelOffered { false };   // peer offers the tunnel
     std::atomic<bool> peerTransTunnel { false };      // peer can forward for us
+
+    std::shared_ptr<IpDirect::Coordinator> ipDirect;
+    QHash<QByteArray, QPointer<IpDirectDialog>> ipDirectPromptDialogs;
+    QPointer<IpDirectDialog> ipDirectRequestDialog;
+    QString ipDirectRequestIp;
 };
 
 }
