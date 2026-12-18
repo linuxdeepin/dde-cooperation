@@ -86,7 +86,6 @@ include(android-openssl)
 dde_android_openssl()
 
 # Modules netutil
-include_directories("${PROJECT_ROOT_DIR}/3rdparty")
 add_subdirectory("${PROJECT_ROOT_DIR}/src/infrastructure" "${CMAKE_BINARY_DIR}/infrastructure")
 
 
