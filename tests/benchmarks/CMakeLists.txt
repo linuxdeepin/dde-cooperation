@@ -18,7 +18,6 @@ target_include_directories(httpweb_transfer_benchmark PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/src/lib/common
     ${CMAKE_SOURCE_DIR}/src/lib/common/httpweb
-    ${CMAKE_SOURCE_DIR}/3rdparty/include
 )
 
 set_target_properties(httpweb_transfer_benchmark PROPERTIES FOLDER "benchmarks")
