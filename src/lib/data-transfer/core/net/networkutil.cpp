@@ -46,8 +46,8 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
 
     sessionManager = new SessionManager(this);
     sessionManager->setSessionExtCallback(msg_cb);
-
-    sessionManager->sessionListen(DATA_SESSION_PORT);
+    // Listener is started in updatePassword() only after a non-empty pairing
+    // code has been configured.
 
     connect(sessionManager, &SessionManager::notifyConnection, this, &NetworkUtilPrivate::handleConnectStatus, Qt::QueuedConnection);
     connect(sessionManager, &SessionManager::notifyTransChanged, this, &NetworkUtilPrivate::handleTransChanged, Qt::QueuedConnection);
@@ -233,7 +233,15 @@ void NetworkUtil::updateStorageConfig()
 
 void NetworkUtil::updatePassword(const QString &code)
 {
+    if (code.trimmed().isEmpty()) {
+        WLOG << "Ignoring empty pairing password";
+        return;
+    }
     d->sessionManager->updatePin(code);
+    if (!d->sessionListening) {
+        d->sessionListening = true;
+        d->sessionManager->sessionListen(DATA_SESSION_PORT);
+    }
 }
 
 bool NetworkUtil::doConnect(const QString &ip, const QString &password)

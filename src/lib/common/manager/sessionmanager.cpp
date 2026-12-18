@@ -131,7 +131,7 @@ void SessionManager::clearTunnelHandlers()
 
 void SessionManager::updatePin(QString code)
 {
-    DLOG << "updatePin: " << code.toStdString();
+    DLOG << "Updating pairing PIN";
     _session_worker->updatePincode(code);
 }
 
@@ -159,6 +159,7 @@ void SessionManager::updateLoginStatus(QString &ip, bool logined)
 {
     DLOG << "updateLoginStatus ip: " << ip.toStdString() << " logined: " << logined;
     _session_worker->updateLogin(ip, logined);
+    _session_worker->setClientSessionAuthenticated(logined);
 }
 
 void SessionManager::sessionListen(int port)

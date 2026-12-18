@@ -53,6 +53,17 @@ protected:
         msg.json_msg = json;
         return msg;
     }
+
+    void loginLocal(const QString &pin = QStringLiteral("1234"))
+    {
+        worker->updatePincode(pin);
+        LoginMessage loginMsg;
+        loginMsg.name = "test-host";
+        loginMsg.auth = QByteArray(pin.toUtf8()).toBase64().toStdString();
+        auto req = makeMsg(REQ_LOGIN, loginMsg.as_json().serialize());
+        proto::OriginMessage resp;
+        worker->onReceivedMessage(req, &resp);
+    }
 };
 
 TEST_F(SessionWorkerTest, ConstructDestruct)
@@ -116,6 +127,18 @@ TEST_F(SessionWorkerTest, IsServerLoginedOnlyWithConnectedSession)
                                                 "127.0.0.1", port);
     client->ConnectAsync();
     ASSERT_TRUE(waitFor([&] { return client->IsHandshaked(); }));
+
+    // A bare authenticated-looking map entry or connection without REQ_LOGIN
+    // must not make the session reusable.
+    EXPECT_FALSE(worker->isServerLogined(ip));
+
+    worker->updatePincode("1234");
+    LoginMessage loginMsg;
+    loginMsg.name = "test-peer";
+    loginMsg.auth = QByteArray("1234").toBase64().toStdString();
+    auto loginReq = makeMsg(REQ_LOGIN, loginMsg.as_json().serialize());
+    proto::OriginMessage loginResp;
+    worker->onReceivedMessage("peer-session", "127.0.0.1", loginReq, &loginResp);
     ASSERT_TRUE(waitFor([&] { return worker->isServerLogined(ip); }));
 
     EXPECT_FALSE(worker->isServerLogined(QStringLiteral("10.0.0.10")));
@@ -213,6 +236,7 @@ TEST_F(SessionWorkerTest, OnReceivedMessageLoginDenied)
 
 TEST_F(SessionWorkerTest, OnReceivedMessageFreeSpace)
 {
+    loginLocal();
     FreeSpaceMessage msg;
     msg.total = 1024;
     msg.free = 512;
@@ -225,7 +249,7 @@ TEST_F(SessionWorkerTest, OnReceivedMessageFreeSpace)
 
 TEST_F(SessionWorkerTest, OnReceivedMessageTransDatasNoAuth)
 {
-    // without pin/host login, REQ_TRANS_DATAS should be rejected
+    // without login, REQ_TRANS_DATAS must be rejected
     TransDataMessage msg;
     msg.id = "192.168.1.1";
     msg.names = {"file.txt"};
@@ -236,14 +260,14 @@ TEST_F(SessionWorkerTest, OnReceivedMessageTransDatasNoAuth)
 
     proto::OriginMessage resp;
     worker->onReceivedMessage(req, &resp);
-    EXPECT_EQ(resp.mask, DO_SUCCESS);
+    EXPECT_EQ(resp.mask, DO_FAILED);
+    EXPECT_TRUE(resp.json_msg.empty());
 }
 
 TEST_F(SessionWorkerTest, OnReceivedMessageTransDatasWithAuth)
 {
-    // set pin and login first
-    worker->updatePincode("9999");
-    worker->updateLogin("10.0.0.1", true);
+    // authenticate the connection first
+    loginLocal("9999");
 
     TransDataMessage msg;
     msg.id = "192.168.1.1";
@@ -265,6 +289,7 @@ TEST_F(SessionWorkerTest, OnReceivedMessageTransDatasWithAuth)
 
 TEST_F(SessionWorkerTest, OnReceivedMessageTransCancel)
 {
+    loginLocal();
     TransCancelMessage msg;
     msg.id = "cancel-id";
     msg.name = "all";
@@ -280,6 +305,7 @@ TEST_F(SessionWorkerTest, OnReceivedMessageTransCancel)
 
 TEST_F(SessionWorkerTest, OnReceivedMessageCastInfo)
 {
+    loginLocal();
     auto req = makeMsg(CAST_INFO, R"({"info":"test"})");
     proto::OriginMessage resp;
     worker->onReceivedMessage(req, &resp);
@@ -288,6 +314,7 @@ TEST_F(SessionWorkerTest, OnReceivedMessageCastInfo)
 
 TEST_F(SessionWorkerTest, OnReceivedMessageInfoTransCount)
 {
+    loginLocal();
     TransDataMessage msg;
     msg.id = "count-id";
     msg.names = {"a.txt", "b.txt"};
@@ -304,6 +331,7 @@ TEST_F(SessionWorkerTest, OnReceivedMessageInfoTransCount)
 
 TEST_F(SessionWorkerTest, OnReceivedMessageUnknownType)
 {
+    loginLocal();
     auto req = makeMsg(99999, R"({"test":"data"})");
     proto::OriginMessage resp;
     worker->onReceivedMessage(req, &resp);
@@ -318,8 +346,9 @@ TEST_F(SessionWorkerTest, OnReceivedMessageExternalHandlerHandled)
         *res = R"({"handled":true})";
         return true;
     });
+    loginLocal();
 
-    auto req = makeMsg(REQ_LOGIN, R"({"name":"x","auth":"y"})");
+    auto req = makeMsg(99999, R"({"x":1})");
     proto::OriginMessage resp;
     worker->onReceivedMessage(req, &resp);
 
@@ -334,18 +363,15 @@ TEST_F(SessionWorkerTest, OnReceivedMessageExternalHandlerNotHandled)
         handlerCalled = true;
         return false;
     });
-
-    worker->updatePincode("1234");
-    LoginMessage loginMsg;
-    loginMsg.name = "host";
-    loginMsg.auth = "MTIzNA==";
-    auto req = makeMsg(REQ_LOGIN, loginMsg.as_json().serialize());
+    loginLocal("1234");
+    auto req = makeMsg(REQ_FREE_SPACE, R"({"total":1,"free":1})");
 
     proto::OriginMessage resp;
     worker->onReceivedMessage(req, &resp);
 
     EXPECT_TRUE(handlerCalled);
-    // should proceed to normal handling
+    EXPECT_EQ(resp.mask, DO_SUCCESS);
+    EXPECT_FALSE(resp.json_msg.empty());
 }
 
 // ---- onStateChanged tests ----

@@ -25,6 +25,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QScreen>
+#include <QRandomGenerator>
 
 using namespace cooperation_core;
 NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
@@ -293,7 +294,11 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
     });
 
     sessionManager->setSessionExtCallback(msg_cb);
-    sessionManager->updatePin(COO_HARD_PIN);
+    // Generate a fresh pairing PIN from the OS CSPRNG and configure it before
+    // opening the session listener; never fall back to a static PIN.
+    pairingPin = QString("%1").arg(QRandomGenerator::system()->bounded(1000000),
+                                   6, 10, QChar('0'));
+    sessionManager->updatePin(pairingPin);
     sessionManager->sessionListen(servePort);
 
     connect(sessionManager, &SessionManager::notifyConnection, this, &NetworkUtilPrivate::handleConnectStatus);
@@ -530,6 +535,11 @@ QString NetworkUtil::getConfirmTargetAddress() const
     return d->confirmTargetAddress;
 }
 
+QString NetworkUtil::pairingPin() const
+{
+    return d->pairingPin;
+}
+
 void NetworkUtil::trySearchDevice(const QString &ip)
 {
     DLOG << "searching " << ip.toStdString();
@@ -537,7 +547,7 @@ void NetworkUtil::trySearchDevice(const QString &ip)
     _nextCombi.first = APPLY_INFO;
     _nextCombi.second = ip;
     // session connect and then send rpc request
-    int logind = d->sessionManager->sessionConnect(ip, d->servePort, COO_HARD_PIN);
+    int logind = d->sessionManager->sessionConnect(ip, d->servePort, QString());
     if (logind < 0) {
         DLOG << "try apply search FAILED";
     } else if (logind > 0) {
@@ -611,7 +621,7 @@ void NetworkUtil::tryTransApply(const QString &ip)
     _nextCombi.second = ip;
 
     // session connect and then send rpc request
-    int logind = d->sessionManager->sessionConnect(ip, d->servePort, COO_HARD_PIN);
+    int logind = d->sessionManager->sessionConnect(ip, d->servePort, QString());
     if (logind < 0) {
         DLOG << "try apply trans FAILED";
     } else if (logind > 0) {
@@ -649,7 +659,7 @@ void NetworkUtil::tryShareApply(const QString &ip, const QString &selfprint)
 
     _selfFingerPrint = selfprint;
 
-    int logind = d->sessionManager->sessionConnect(ip, d->servePort, COO_HARD_PIN);
+    int logind = d->sessionManager->sessionConnect(ip, d->servePort, QString());
     if (logind < 0) {
         DLOG << "try apply share FAILED";
     } else if (logind > 0) {

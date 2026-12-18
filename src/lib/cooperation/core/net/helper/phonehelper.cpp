@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2024 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -70,7 +70,7 @@ void PhoneHelper::registConnectBtn(MainWindow *window)
 
     window->addMobileOperation(DisconnectInfo);
     DLOG << "Generating QR code for mobile connection";
-    generateQRCode(CooperationUtil::localIPAddress(), QString::number(COO_SESSION_PORT), COO_HARD_PIN);
+    generateQRCode(CooperationUtil::localIPAddress(), QString::number(COO_SESSION_PORT), NetworkUtil::instance()->pairingPin());
     DLOG << "Mobile connection buttons registered";
 }
 

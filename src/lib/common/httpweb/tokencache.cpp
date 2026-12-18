@@ -174,6 +174,14 @@ bool TokenCache::verifyToken(std::string &token)
         if (it_iss->second.get<std::string>() != "deepin")
             return false;
 
+        auto it_exp = obj.find("exp");
+        if (it_exp == obj.end() || !it_exp->second.is<double>())
+            return false;
+        const auto nowSeconds = std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
+        if (static_cast<int64_t>(it_exp->second.get<double>()) <= nowSeconds)
+            return false;
+
         std::lock_guard<std::mutex> lock(_cache_lock);
         cleanupExpiredTokens();
         auto it = _cache.find(jti);
@@ -190,6 +198,28 @@ bool TokenCache::verifyToken(std::string &token)
     }
 
     return true;
+}
+
+bool TokenCache::verifyToken(std::string &token, const std::string &resource)
+{
+    if (!verifyToken(token))
+        return false;
+    if (resource.empty())
+        return true;
+    try {
+        const auto webs = getWebfromToken(token);
+        for (const auto &web : webs) {
+            if (web.empty())
+                continue;
+            if (resource == web)
+                return true;
+            if (resource.size() > web.size() && resource.compare(0, web.size(), web) == 0
+                && (resource[web.size()] == '/' || web.back() == '/'))
+                return true;
+        }
+    } catch (...) {
+    }
+    return false;
 }
 
 void TokenCache::cleanupExpiredTokens()
@@ -214,8 +244,11 @@ std::vector<std::string> TokenCache::getWebfromToken(const std::string &token)
 {
     std::vector<std::string> web_vector;
 
-    // Decode before the try block, matching the previous jwt-cpp behavior:
-    // malformed tokens throw instead of silently returning an empty list.
+    // Never trust unverified claims: verify signature, issuer and expiry first.
+    std::string verified = token;
+    if (!verifyToken(verified))
+        throw std::invalid_argument("invalid JWT token");
+
     std::string payload_json = jwt_es256k_get_payload(token);
     if (payload_json.empty())
         throw std::invalid_argument("invalid JWT token");
@@ -257,6 +290,9 @@ TokenCache::DtpCapability TokenCache::getDtpFromToken(const std::string &token) 
 {
     DtpCapability capability;
     try {
+        std::string verified = token;
+        if (!const_cast<TokenCache *>(this)->verifyToken(verified))
+            return capability;
         const std::string payload_json = jwt_es256k_get_payload(token);
         if (payload_json.empty())
             return capability;

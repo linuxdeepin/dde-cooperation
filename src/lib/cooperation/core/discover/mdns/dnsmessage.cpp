@@ -50,6 +50,8 @@ QByteArray DnsMessage::decodeName(const QByteArray &data, int offset, int *consu
             if (pos + 1 >= data.size())
                 break;
             quint16 ptr = ((len & 0x3F) << 8) | static_cast<quint8>(data[pos + 1]);
+            if (ptr >= static_cast<quint16>(data.size()))
+                break;
             if (!jumped) {
                 jumpedFrom = pos + 2;
                 jumped = true;
@@ -57,6 +59,8 @@ QByteArray DnsMessage::decodeName(const QByteArray &data, int offset, int *consu
             pos = ptr;
             continue;
         }
+        if ((len & 0xC0) != 0 || len > 63)
+            break;
         // Normal label
         pos++;
         if (pos + len > data.size())
@@ -146,12 +150,17 @@ DnsResourceRecord DnsMessage::parseRecord(const QByteArray &data, int &offset)
 {
     DnsResourceRecord rr;
 
+    if (offset < 0 || offset >= data.size()) {
+        offset = data.size();
+        return rr;
+    }
     int consumed = 0;
     rr.name = decodeName(data, offset, &consumed);
     offset += consumed;
-
-    if (offset + 10 > data.size())
+    if (consumed <= 0 || offset < 0 || offset + 10 > data.size()) {
+        offset = data.size();
         return rr;
+    }
 
     rr.type   = qFromBigEndian<quint16>(reinterpret_cast<const uchar *>(data.constData() + offset));
     rr.rClass = qFromBigEndian<quint16>(reinterpret_cast<const uchar *>(data.constData() + offset + 2));
@@ -163,18 +172,25 @@ DnsResourceRecord DnsMessage::parseRecord(const QByteArray &data, int &offset)
     rr.rClass &= 0x7FFF;
 
     int rdataStart = offset;
+    if (rdataStart < 0 || rdataStart > data.size()
+        || rdlength > static_cast<quint16>(data.size() - rdataStart)) {
+        rr.rdata.clear();
+        offset = data.size();
+        return rr;
+    }
+    const int rdataEnd = rdataStart + rdlength;
     rr.rdata = data.mid(rdataStart, rdlength);
 
     // Parse RDATA based on type
     switch (rr.type) {
     case DNS_TYPE_A: {
-        if (rdlength >= 4)
+        if (rdlength == 4 && rdataEnd <= data.size())
             rr.aAddress = QHostAddress(qFromBigEndian<quint32>(
                 reinterpret_cast<const uchar *>(data.constData() + rdataStart)));
         break;
     }
     case DNS_TYPE_AAAA: {
-        if (rdlength >= 16) {
+        if (rdlength == 16 && rdataEnd <= data.size()) {
             Q_IPV6ADDR addr;
             memcpy(addr.c, data.constData() + rdataStart, 16);
             rr.aAddress = QHostAddress(addr);
@@ -183,11 +199,12 @@ DnsResourceRecord DnsMessage::parseRecord(const QByteArray &data, int &offset)
     }
     case DNS_TYPE_PTR: {
         int ptrConsumed = 0;
-        rr.ptrName = decodeName(data, rdataStart, &ptrConsumed);
+        if (rdlength > 0 && rdataStart < rdataEnd)
+            rr.ptrName = decodeName(data, rdataStart, &ptrConsumed);
         break;
     }
     case DNS_TYPE_SRV: {
-        if (rdlength >= 6) {
+        if (rdlength >= 6 && rdataStart + 6 <= rdataEnd && rdataEnd <= data.size()) {
             rr.srvPriority = qFromBigEndian<quint16>(
                 reinterpret_cast<const uchar *>(data.constData() + rdataStart));
             rr.srvWeight = qFromBigEndian<quint16>(
@@ -201,7 +218,7 @@ DnsResourceRecord DnsMessage::parseRecord(const QByteArray &data, int &offset)
     }
     case DNS_TYPE_TXT: {
         int txtPos = rdataStart;
-        int txtEnd = rdataStart + rdlength;
+        int txtEnd = rdataEnd;
         while (txtPos < txtEnd) {
             quint8 txtLen = static_cast<quint8>(data[txtPos]);
             txtPos++;
@@ -222,7 +239,7 @@ DnsResourceRecord DnsMessage::parseRecord(const QByteArray &data, int &offset)
         break;
     }
 
-    offset = rdataStart + rdlength;
+    offset = rdataEnd;
     return rr;
 }
 

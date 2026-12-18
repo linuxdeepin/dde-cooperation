@@ -17,7 +17,6 @@ namespace uasio {
 namespace ssl {
 
 // 兼容 asio::ssl 的验证模式常量
-static constexpr verify_mode verify_none = verify_mode::none;
 static constexpr verify_mode verify_peer = verify_mode::peer;
 static constexpr verify_mode verify_fail_if_no_peer_cert = verify_mode::fail_if_no_peer_cert;
 

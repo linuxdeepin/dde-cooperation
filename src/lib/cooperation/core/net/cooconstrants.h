@@ -6,7 +6,6 @@
 #define COO_CONSTRANTS_H
 
 #define COO_SESSION_PORT 51598
-#define COO_HARD_PIN "515616"
 
 typedef enum apply_type_t {
     APPLY_LOGIN = 1000,   // 登录认证申请 REQ_LOGIN

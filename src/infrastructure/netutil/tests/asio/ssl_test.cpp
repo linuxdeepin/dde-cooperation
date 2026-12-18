@@ -231,7 +231,7 @@ TEST_CASE("SSL functionality", "[ssl]") {
         auto context = std::make_shared<SSLContext>(asio::ssl::context_base::tls);
         
         // 禁用证书验证（仅用于测试）
-        context->set_verify_mode(asio::ssl::verify_none);
+        context->set_verify_mode(asio::ssl::verify_mode::none);
         
         auto client = std::make_shared<SSLClient>(service, context, "127.0.0.1", PORT);
         
@@ -250,7 +250,7 @@ TEST_CASE("SSL functionality", "[ssl]") {
         auto context = std::make_shared<SSLContext>(asio::ssl::context_base::tls);
         
         // 禁用证书验证（仅用于测试）
-        context->set_verify_mode(asio::ssl::verify_none);
+        context->set_verify_mode(asio::ssl::verify_mode::none);
         
         auto client = std::make_shared<TestSSLClient>(service, context, "127.0.0.1", PORT);
         
@@ -282,7 +282,7 @@ TEST_CASE("SSL functionality", "[ssl]") {
         auto context = std::make_shared<SSLContext>(asio::ssl::context_base::tls);
         
         // 禁用证书验证（仅用于测试）
-        context->set_verify_mode(asio::ssl::verify_none);
+        context->set_verify_mode(asio::ssl::verify_mode::none);
         
         auto client = std::make_shared<TestSSLClient>(service, context, "127.0.0.1", PORT);
         

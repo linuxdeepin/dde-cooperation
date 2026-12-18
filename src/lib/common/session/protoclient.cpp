@@ -149,6 +149,7 @@ void ProtoClient::onDisconnected()
 
     bool retry = true;
     if (_callbacks) {
+        _callbacks->onSessionClosed("__client__");
         //can not get the remote address if has not connected yet.
         std::string host = connectedHost();
         retry = _callbacks->onStateChanged(RPC_DISCONNECTED, host);
@@ -203,7 +204,7 @@ void ProtoClient::onReceive(const ::proto::OriginMessage &response)
     proto::OriginMessage reply;
 
     if (_callbacks) {
-        _callbacks->onReceivedMessage(response, &reply);
+        _callbacks->onReceivedMessage("__client__", connectedHost(), response, &reply);
     } else {
         reply.id = response.id;
         reply.mask = response.mask;

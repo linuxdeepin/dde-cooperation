@@ -36,6 +36,8 @@ public:
     std::string genToken(std::string info, bool includeDtp = true);
 
     bool verifyToken(std::string &token);
+    // Verify signature/cache and ensure token grants the requested resource.
+    bool verifyToken(std::string &token, const std::string &resource);
 
     std::vector<std::string> getWebfromToken(const std::string &token);
 

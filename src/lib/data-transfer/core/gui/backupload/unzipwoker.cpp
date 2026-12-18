@@ -11,7 +11,43 @@
 #include <utils/transferutil.h>
 
 #include <QTimer>
+#include <QDir>
+#include <QFileInfo>
 #include <zip.h>
+
+namespace {
+bool safeRelativePath(const QString &raw, QString *cleanOut = nullptr)
+{
+    if (raw.isEmpty() || raw.contains(QChar('\0')) || raw.contains('\\'))
+        return false;
+    if (raw.startsWith('/') || (raw.size() >= 2 && raw.at(1) == ':'))
+        return false;
+    const QStringList parts = raw.split('/', Qt::KeepEmptyParts);
+    for (const QString &part : parts) {
+        if (part == ".." || part == ".")
+            return false;
+        if (part.isEmpty() && &part != &parts.last())
+            continue;
+    }
+    const QString clean = QDir::cleanPath(raw);
+    if (clean == "." || clean == ".." || clean.startsWith("../") || clean.startsWith("/" )
+        || clean.contains("/../") || clean.endsWith("/.."))
+        return false;
+    if (cleanOut)
+        *cleanOut = clean;
+    return true;
+}
+
+bool insideRoot(const QString &root, const QString &candidate)
+{
+    const QString cleanRoot = QDir::cleanPath(QDir(root).absolutePath());
+    const QString cleanCandidate = QDir::cleanPath(QFileInfo(candidate).absoluteFilePath());
+    if (cleanCandidate == cleanRoot)
+        return true;
+    const QString prefix = cleanRoot.endsWith('/') ? cleanRoot : cleanRoot + '/';
+    return cleanCandidate.startsWith(prefix);
+}
+}
 
 inline constexpr char datajson[] { "transfer.json" };
 
@@ -20,10 +56,15 @@ UnzipWorker::UnzipWorker(QString filepath)
 {
     DLOG << "UnzipWorker constructor called with file:" << filepath.toStdString();
     QFileInfo fileInfo(filepath);
-    targetDir = QDir::homePath() + "/" + fileInfo.baseName();
+    QString base = fileInfo.baseName();
+    if (base.isEmpty() || base == "." || base == ".." || base.contains('/') || base.contains('\\'))
+        base = QStringLiteral("transfer_extract");
+    targetDir = QDir::cleanPath(QDir(QDir::homePath()).absoluteFilePath(base));
     while (QFile::exists(targetDir)) {
         targetDir = targetDir + "tmp";
     }
+    if (!insideRoot(QDir::homePath(), targetDir))
+        targetDir = QDir::cleanPath(QDir(QDir::homePath()).absoluteFilePath("transfer_extract"));
     count = getNumFiles(filepath);
     timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, [this]() {
@@ -116,9 +157,58 @@ bool UnzipWorker::isValid(QString filepath)
     return res;
 }
 
+bool UnzipWorker::validateArchive(const QString &filepath, QString *error)
+{
+    int err = 0;
+    zip_t *z = zip_open(QFile::encodeName(filepath).constData(), 0, &err);
+    if (!z) {
+        if (error) *error = QStringLiteral("unable to open zip archive");
+        return false;
+    }
+    const zip_int64_t count = zip_get_num_entries(z, 0);
+    for (zip_int64_t i = 0; i < count; ++i) {
+        const char *rawName = zip_get_name(z, static_cast<zip_uint64_t>(i), 0);
+        if (!rawName) {
+            if (error) *error = QStringLiteral("invalid archive entry name");
+            zip_close(z);
+            return false;
+        }
+        const QString name = QString::fromUtf8(rawName);
+        if (!safeRelativePath(name)) {
+            if (error) *error = QStringLiteral("unsafe archive entry: ") + name;
+            zip_close(z);
+            return false;
+        }
+        zip_stat_t st;
+        zip_stat_index(z, static_cast<zip_uint64_t>(i), 0, &st);
+        zip_uint8_t opsys = 0;
+        zip_uint32_t attr = 0;
+        if (zip_file_get_external_attributes(z, static_cast<zip_uint64_t>(i), 0, &opsys, &attr) == 0
+            && opsys == ZIP_OPSYS_UNIX && ((attr >> 16) & 0xF000) == 0xA000) {
+            if (error) *error = QStringLiteral("symlink archive entry: ") + name;
+            zip_close(z);
+            return false;
+        }
+    }
+    zip_close(z);
+    return true;
+}
+
 bool UnzipWorker::extract()
 {
     LOG << "UnzipWorker::extract started with file:" << filepath.toStdString();
+    QString error;
+    if (!validateArchive(filepath, &error)) {
+        WLOG << "UnzipWorker::extract rejected archive: " << error.toStdString();
+        emit TransferHelper::instance()->transferContent(tr("Decompressing"), error, 100, -1);
+        return false;
+    }
+    if (!insideRoot(QDir::homePath(), targetDir)) {
+        WLOG << "UnzipWorker::extract rejected target dir";
+        return false;
+    }
+    if (!QDir().mkpath(targetDir))
+        return false;
     QStringList arguments;
     arguments << "-O"
               << "utf-8"
@@ -156,7 +246,7 @@ bool UnzipWorker::extract()
         LOG << "Error message:" << process.errorString().toStdString();
     process.waitForFinished();
     LOG << "UnzipWorker::extract extraction result:" << process.exitCode();
-    return true;
+    return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
 }
 
 bool UnzipWorker::set()
@@ -188,17 +278,30 @@ bool UnzipWorker::setUesrFile(QJsonObject jsonObj)
 {
     DLOG << "UnzipWorker::setUesrFile started with jsonObj";
     QJsonValue userFileValue = jsonObj["user_file"];
-    if (userFileValue.isArray()) {
-        DLOG << "user_file is an array";
-        const QJsonArray &userFileArray = userFileValue.toArray();
-        for (const auto &value : userFileArray) {
-            QString file = value.toString();
-            QString targetFile = QDir::homePath() + "/" + file;
-            QString filepath = targetDir + file.mid(file.indexOf('/'));
-            bool success = QFile::rename(filepath, targetFile);
-            LOG << filepath.toStdString() << success;
+    if (!userFileValue.isArray())
+        return true;
+    DLOG << "user_file is an array";
+    const QJsonArray &userFileArray = userFileValue.toArray();
+    bool allOk = true;
+    for (const auto &value : userFileArray) {
+        QString clean;
+        const QString file = value.toString();
+        if (!safeRelativePath(file, &clean) || clean.isEmpty()) {
+            WLOG << "Rejected unsafe user_file path: " << file.toStdString();
+            allOk = false;
+            continue;
         }
+        const QString targetFile = QDir::cleanPath(QDir(QDir::homePath()).absoluteFilePath(clean));
+        const QString sourcePath = QDir::cleanPath(QDir(targetDir).absoluteFilePath(clean));
+        if (!insideRoot(QDir::homePath(), targetFile) || !insideRoot(targetDir, sourcePath)) {
+            WLOG << "Rejected user_file escaping destination/source root: " << file.toStdString();
+            allOk = false;
+            continue;
+        }
+        const bool success = QFile::rename(sourcePath, targetFile);
+        LOG << sourcePath.toStdString() << success;
+        if (!success)
+            allOk = false;
     }
-    LOG << jsonObj["user_file"].toString().toStdString();
-    return true;
+    return allOk;
 }

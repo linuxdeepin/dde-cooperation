@@ -4,10 +4,10 @@
 
 #include "protoserver.h"
 
-using MessageHandler = std::function<void(const proto::OriginMessage &request, proto::OriginMessage *response)>;
+using MessageHandler = std::function<void(const std::string &sessionId, const std::string &remote, const proto::OriginMessage &request, proto::OriginMessage *response)>;
 using NotifyHandler = std::function<void(const std::string &addr)>;
 using RealIPHandler = std::function<void(const std::string &real_ip, const std::string &remote_ip)>;
-using TunnelHandler = std::function<bool(const std::string &remote, const proto::OriginMessage &request)>;
+using TunnelHandler = std::function<bool(const std::string &sessionId, const std::string &remote, const proto::OriginMessage &request)>;
 
 class ProtoSession : public NetUtil::Asio::SSLSession, public FBE::proto::FinalClient
 {
@@ -63,7 +63,8 @@ protected:
             remote = socket().remote_endpoint().address().to_string();
         } catch (...) {
         }
-        if (_tunnelhandler && _tunnelhandler(remote, request))
+        const std::string sessionId = id().string();
+        if (_tunnelhandler && _tunnelhandler(sessionId, remote, request))
             return;
 
         // Validate request
@@ -80,7 +81,7 @@ protected:
         proto::OriginMessage response;
 
         if (_msghandler) {
-            _msghandler(request, &response);
+            _msghandler(sessionId, remote, request, &response);
         } else {
             response.id = request.id;
             response.mask = request.mask;
@@ -264,14 +265,16 @@ std::shared_ptr<NetUtil::Asio::SSLSession>
 ProtoServer::CreateSession(const std::shared_ptr<NetUtil::Asio::SSLServer> &server)
 {
     // data and state handle callback
-    MessageHandler msg_cb([this](const proto::OriginMessage &request, proto::OriginMessage *response) {
+    MessageHandler msg_cb([this](const std::string &sessionId, const std::string &remote,
+                                 const proto::OriginMessage &request, proto::OriginMessage *response) {
         // A response is matched by its request id. A message that does not
         // match any pending request was initiated by the peer and is handled
         // as such, even while another RPC is still waiting for its result.
         if (FinalClient::onReceiveResponse(request))
             return;
 
-        _callbacks->onReceivedMessage(request, response);
+        if (_callbacks)
+            _callbacks->onReceivedMessage(sessionId, remote, request, response);
     });
 
     NotifyHandler nft_cb([this](const std::string &addr) {
@@ -282,8 +285,8 @@ ProtoServer::CreateSession(const std::shared_ptr<NetUtil::Asio::SSLServer> &serv
         handleRealIPMapping(real_ip, remote_ip);
     });
 
-    TunnelHandler tunnel_cb([this](const std::string &remote, const proto::OriginMessage &request) {
-        return _callbacks && _callbacks->onTunnelMessage(remote, request);
+    TunnelHandler tunnel_cb([this](const std::string &sessionId, const std::string &remote, const proto::OriginMessage &request) {
+        return _callbacks && _callbacks->onTunnelMessage(sessionId, remote, request);
     });
 
     auto session = std::make_shared<ProtoSession>(server);
@@ -331,6 +334,8 @@ void ProtoServer::onDisconnected(std::shared_ptr<NetUtil::Asio::SSLSession>& ses
     // std::cout << "onDisconnected from: id: " << session->id() << std::endl;
 
     auto search_uuid = session->id();
+    if (_callbacks)
+        _callbacks->onSessionClosed(search_uuid.string());
     std::string addr = "";
     std::string real_ip = "";
     bool replaced = false;

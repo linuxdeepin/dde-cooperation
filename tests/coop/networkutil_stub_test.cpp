@@ -656,3 +656,12 @@ TEST(NetworkUtilMsgCb, UnknownMaskReturnsFalse)
     picojson::value v = applyMsgJson(0, "x", "10.0.0.99", 1234);
     EXPECT_FALSE(g_capturedMsgCb(99999, v, &res));
 }
+
+TEST(NetworkUtilSecurity, PairingPinIsSixDigitsAndNotHardcoded)
+{
+    const QString pin = NetworkUtil::instance()->pairingPin();
+    EXPECT_EQ(pin.size(), 6);
+    for (QChar c : pin)
+        EXPECT_TRUE(c.isDigit());
+    EXPECT_NE(pin, QStringLiteral("000000"));
+}

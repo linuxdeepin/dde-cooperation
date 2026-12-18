@@ -495,8 +495,8 @@ protected:
 
             std::string method = path.substr(0, path.find('/'));
 
-            // 检查token是否正确
-            if (TokenCache::GetInstance().verifyToken(token)) {
+            // 检查 token 签名并绑定到本次请求的资源名
+            if (TokenCache::GetInstance().verifyToken(token, name)) {
                 BaseKit::Path diskpath = WebBinder::GetInstance().getPath(name);
 
                 if (diskpath.empty()) {

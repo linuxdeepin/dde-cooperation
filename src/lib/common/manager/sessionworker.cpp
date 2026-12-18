@@ -39,8 +39,20 @@ SessionWorker::~SessionWorker()
 
 bool SessionWorker::onTunnelMessage(const std::string &remote, const proto::OriginMessage &msg)
 {
+    return onTunnelMessage(QStringLiteral("__local__").toStdString(), remote, msg);
+}
+
+bool SessionWorker::onTunnelMessage(const std::string &sessionId, const std::string &remote,
+                                    const proto::OriginMessage &msg)
+{
     if (!isTunnelMessageType(msg.mask))
         return false;
+
+    if (!isSessionAuthenticated(sessionId)) {
+        WLOG << "onTunnelMessage: rejected unauthenticated session:" << sessionId
+             << "remote:" << remote;
+        return false;
+    }
 
     if (static_cast<int64_t>(msg.json_msg.size()) > TUNNEL_MAX_FRAME_SIZE) {
         WLOG << "onTunnelMessage: drop oversized frame, mask:" << msg.mask
@@ -58,19 +70,97 @@ bool SessionWorker::onTunnelMessage(const std::string &remote, const proto::Orig
 
 void SessionWorker::onReceivedMessage(const proto::OriginMessage &request, proto::OriginMessage *response)
 {
-    DLOG << "onReceivedMessage id=" << request.id << " mask=" << request.mask << " json_msg: " << request.json_msg;
-    // mark this rpc has received.
+    handleIncomingMessage(QStringLiteral("__local__").toStdString(), "", request, response);
+}
+
+void SessionWorker::onReceivedMessage(const std::string &sessionId, const std::string &remote,
+                                      const proto::OriginMessage &request, proto::OriginMessage *response)
+{
+    handleIncomingMessage(sessionId, remote, request, response);
+}
+
+bool SessionWorker::pinMatches(const QString &candidate) const
+{
+    if (candidate.isEmpty())
+        return false;
+    std::lock_guard<std::mutex> locker(_authMutex);
+    if (_savedPin.isEmpty())
+        return false;
+    const QByteArray a = candidate.toUtf8();
+    const QByteArray b = _savedPin.toUtf8();
+    if (a.size() != b.size())
+        return false;
+    unsigned char diff = 0;
+    for (int i = 0; i < a.size(); ++i)
+        diff |= static_cast<unsigned char>(a.at(i) ^ b.at(i));
+    return diff == 0;
+}
+
+bool SessionWorker::isSessionAuthenticated(const std::string &sessionId) const
+{
+    std::lock_guard<std::mutex> locker(_authMutex);
+    const QString token = _sessionTokens.value(QString::fromStdString(sessionId));
+    return !token.isEmpty();
+}
+
+void SessionWorker::setSessionAuthenticated(const std::string &sessionId, const QString &remote,
+                                            const QString &token, const QString &name)
+{
+    std::lock_guard<std::mutex> locker(_authMutex);
+    const QString key = QString::fromStdString(sessionId);
+    _sessionTokens.insert(key, token);
+    _sessionRemotes.insert(key, remote);
+    _sessionNames.insert(key, name);
+}
+
+void SessionWorker::clearSessionAuth(const std::string &sessionId)
+{
+    std::lock_guard<std::mutex> locker(_authMutex);
+    const QString key = QString::fromStdString(sessionId);
+    _sessionTokens.remove(key);
+    _sessionRemotes.remove(key);
+    _sessionNames.remove(key);
+}
+
+void SessionWorker::onSessionClosed(const std::string &sessionId)
+{
+    const QString key = QString::fromStdString(sessionId);
+    QString remote;
+    {
+        std::lock_guard<std::mutex> locker(_authMutex);
+        remote = _sessionRemotes.value(key);
+        _sessionTokens.remove(key);
+        _sessionRemotes.remove(key);
+        _sessionNames.remove(key);
+    }
+    if (!remote.isEmpty())
+        DLOG << "Cleared session authentication for:" << remote.toStdString();
+}
+
+void SessionWorker::setClientSessionAuthenticated(bool authenticated)
+{
+    std::lock_guard<std::mutex> locker(_authMutex);
+    if (authenticated)
+        _sessionTokens.insert(QStringLiteral("__client__"), QStringLiteral("client-validated"));
+    else {
+        _sessionTokens.remove(QStringLiteral("__client__"));
+        _sessionRemotes.remove(QStringLiteral("__client__"));
+        _sessionNames.remove(QStringLiteral("__client__"));
+    }
+}
+
+void SessionWorker::handleIncomingMessage(const std::string &sessionId, const std::string &remote,
+                                          const proto::OriginMessage &request, proto::OriginMessage *response)
+{
+    DLOG << "onReceivedMessage id=" << request.id << " mask=" << request.mask;
     response->id = request.id;
     response->mask = DO_SUCCESS;
 
     if (request.json_msg.empty()) {
-        DLOG << "empty json message: ";
+        DLOG << "empty json message";
         return;
     }
-#ifdef QT_DEBUG
-    DLOG << "onReceivedMessage mask=" << request.mask << " json_msg: " << request.json_msg << std::endl;
-#endif
-    // Frist: 解析响应数据
+
     picojson::value v;
     std::string err = picojson::parse(v, request.json_msg);
     if (!err.empty()) {
@@ -78,7 +168,42 @@ void SessionWorker::onReceivedMessage(const proto::OriginMessage &request, proto
         return;
     }
 
-    // if these exten mssages are handled, return
+    try {
+    const int type = request.mask;
+    if (type == REQ_LOGIN) {
+        LoginMessage req, res;
+        req.from_json(v);
+        QString nice = QString::fromStdString(req.name);
+        const QByteArray pinByte = QByteArray::fromStdString(req.auth);
+        const QString dePin = QString::fromUtf8(QByteArray::fromBase64(pinByte));
+        const bool accepted = !pinByte.isEmpty() && !dePin.isEmpty() && pinMatches(dePin);
+        if (accepted) {
+            DLOG << "PIN code matched";
+            const QString token = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            setSessionAuthenticated(sessionId, QString::fromStdString(remote), token, nice);
+            res.auth = token.toStdString();
+            updateLogin(nice, true);
+            emit onConnectChanged(LOGIN_SUCCESS, nice);
+        } else {
+            DLOG << "PIN code mismatch";
+            clearSessionAuth(sessionId);
+            res.auth = "";
+            emit onConnectChanged(LOGIN_DENIED, nice);
+            emit onRejectConnection();
+        }
+        res.name = deepin_cross::CommonUitls::getFirstIp();
+        response->json_msg = res.as_json().serialize();
+        return;
+    }
+
+    if (!isSessionAuthenticated(sessionId)) {
+        WLOG << "Rejected unauthenticated RPC mask:" << type
+             << "session:" << sessionId << "remote:" << remote;
+        response->mask = DO_FAILED;
+        response->json_msg.clear();
+        return;
+    }
+
     if (_extMsghandler) {
         DLOG << "External message handler exists, trying to handle message";
         std::string res_json;
@@ -90,73 +215,32 @@ void SessionWorker::onReceivedMessage(const proto::OriginMessage &request, proto
         }
     }
 
-    int type = request.mask;
     switch (type) {
-    case REQ_LOGIN: {
-        LoginMessage req, res;
-        req.from_json(v);
-        DLOG << "Login: " << req.name << " " << req.auth;
-
-        QString nice = QString::fromStdString(req.name);
-        QByteArray pinByte = QByteArray::fromStdString(req.auth);
-        QString dePin = QString::fromUtf8(QByteArray::fromBase64(pinByte));
-        if (dePin == _savedPin) {
-            DLOG << "PIN code matched";
-            res.auth = QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString();
-            updateLogin(nice, true);
-            emit onConnectChanged(LOGIN_SUCCESS, nice);
-        } else {
-            DLOG << "PIN code mismatch";
-            // return empty auth token.
-            res.auth = "";
-            emit onConnectChanged(LOGIN_DENIED, nice);
-
-            emit onRejectConnection();
-        }
-
-        res.name = deepin_cross::CommonUitls::getFirstIp();
-        response->json_msg = res.as_json().serialize();
-        return;
-    }
-    break;
     case REQ_FREE_SPACE: {
         DLOG << "Handling REQ_FREE_SPACE";
         FreeSpaceMessage req, res;
         req.from_json(v);
-
-        int remainSpace = 0;//TransferHelper::getRemainSize(); // xx G
+        int remainSpace = 0;
         res.free = remainSpace;
         response->json_msg = res.as_json().serialize();
-    }
-    break;
+    } break;
     case REQ_TRANS_DATAS: {
         DLOG << "Handling REQ_TRANS_DATAS";
         TransDataMessage req, res;
         req.from_json(v);
 
-        if (_savedPin.isEmpty() || _login_hosts.isEmpty()) {
-            WLOG << "REQ_TRANS_DATAS rejected: no authenticated session";
-            res.id = req.id;
-            res.flag = false;
-            response->json_msg = res.as_json().serialize();
-            return;
-        }
-
         QString endpoint = QString::fromStdString(req.endpoint);
         QStringList nameList;
-        for (auto name : req.names) {
+        for (auto name : req.names)
             nameList.append(QString::fromStdString(name));
-        }
 
         res.id = req.id;
         res.names = req.names;
         res.flag = true;
-        res.size = 0;//TransferHelper::getRemainSize();
+        res.size = 0;
         response->json_msg = res.as_json().serialize();
 
-        emit onTransData(endpoint, nameList, req.tunnel,
-                         QString::fromStdString(req.service));
-
+        emit onTransData(endpoint, nameList, req.tunnel, QString::fromStdString(req.service));
         uint64_t total = req.size;
         if (total > 0) {
             DLOG << "Total transfer size is known:" << total;
@@ -164,54 +248,47 @@ void SessionWorker::onReceivedMessage(const proto::OriginMessage &request, proto
             emit onTransCount(oneName, total);
         }
         return;
-    }
-    break;
+    } break;
     case REQ_TRANS_CANCLE: {
         TransCancelMessage req, res;
         req.from_json(v);
-
         DLOG << "recv cancel id: " << req.id << " " << req.reason;
-
         res.id = req.id;
         res.name = req.name;
         res.reason = "";
         response->json_msg = res.as_json().serialize();
-
-        QString jobid = QString::fromStdString(req.id);
-        QString reason = QString::fromStdString(req.reason);
-        emit onCancelJob(jobid, reason);
+        emit onCancelJob(QString::fromStdString(req.id), QString::fromStdString(req.reason));
         return;
-    }
-    break;
-    case CAST_INFO: {
+    } break;
+    case CAST_INFO:
         DLOG << "Handling CAST_INFO";
-    }
-    break;
+        break;
     case INFO_TRANS_COUNT: {
         DLOG << "Handling INFO_TRANS_COUNT";
         TransDataMessage req, res;
         req.from_json(v);
-
         QStringList nameList;
-        for (auto name : req.names) {
+        for (auto name : req.names)
             nameList.append(QString::fromStdString(name));
-        }
         QString oneName = nameList.join(";");
         uint64_t total = req.size;
-
         res.id = req.id;
         res.names = req.names;
         res.flag = req.flag;
         res.size = total;
         response->json_msg = res.as_json().serialize();
-
         emit onTransCount(oneName, total);
         return;
-    }
-    break;
+    } break;
     default:
         DLOG << "unkown type: " << type;
         break;
+    }
+    } catch (const std::exception &ex) {
+        WLOG << "Rejected malformed RPC payload: " << ex.what()
+             << " mask:" << request.mask;
+        response->mask = DO_FAILED;
+        response->json_msg.clear();
     }
 }
 
@@ -437,14 +514,26 @@ void SessionWorker::sendTunnelMessage(const QString &target, int mask, const QBy
 
 void SessionWorker::updatePincode(QString code)
 {
+    if (code.trimmed().isEmpty()) {
+        WLOG << "Ignoring empty pincode update";
+        return;
+    }
     DLOG << "Updating pincode";
+    std::lock_guard<std::mutex> locker(_authMutex);
     _savedPin = code;
+    // Changing the pairing secret invalidates existing authenticated sessions.
+    _sessionTokens.clear();
+    _sessionRemotes.clear();
+    _sessionNames.clear();
 }
 
 void SessionWorker::updateLogin(QString ip, bool logined)
 {
     DLOG << "Updating login status for ip:" << ip.toStdString() << "logined:" << logined;
-    _login_hosts.insert(ip, logined);
+    {
+        std::lock_guard<std::mutex> locker(_authMutex);
+        _login_hosts.insert(ip, logined);
+    }
     if (_client) {
         DLOG << "Starting client heartbeat";
         _client->startHeartbeat();
@@ -454,32 +543,31 @@ void SessionWorker::updateLogin(QString ip, bool logined)
 bool SessionWorker::isClientLogin(QString &ip)
 {
     DLOG << "Checking if client is logged in:" << ip.toStdString();
-    bool foundValue = false;
     bool hasConnected = false;
-    auto it = _login_hosts.find(ip);
-    if (it != _login_hosts.end()) {
-        foundValue = it.value();
-        DLOG << "Found login status in hosts:" << foundValue;
-    }
-
+    bool authenticated = isSessionAuthenticated("__client__");
     if (_client && _client->hasConnected(ip.toStdString())) {
         hasConnected = _client->IsConnected();
         DLOG << "Client connection status:" << hasConnected;
     }
-
-    return foundValue && hasConnected;
+    return authenticated && hasConnected;
 }
 
 bool SessionWorker::isServerLogined(const QString &ip)
 {
-    auto it = _login_hosts.constFind(ip);
-    if (it == _login_hosts.constEnd() || !it.value())
-        return false;
-
     const bool connected = _server && _server->hasConnected(ip.toStdString());
+    bool authenticated = false;
+    {
+        std::lock_guard<std::mutex> locker(_authMutex);
+        for (auto it = _sessionRemotes.cbegin(); it != _sessionRemotes.cend(); ++it) {
+            if (it.value() == ip && !_sessionTokens.value(it.key()).isEmpty()) {
+                authenticated = true;
+                break;
+            }
+        }
+    }
     DLOG << "Checking server session for:" << ip.toStdString()
-         << "connected:" << connected;
-    return connected;
+         << "connected:" << connected << "authenticated:" << authenticated;
+    return connected && authenticated;
 }
 
 void SessionWorker::setRealIP(const QString &realIP)
@@ -608,10 +696,22 @@ void SessionWorker::handleRemoteDisconnected(const QString &remote)
         DLOG << "Clearing connected address";
         _connectedAddress = "";
     }
-    auto it = _login_hosts.find(remote);
-    if (it != _login_hosts.end()) {
-        DLOG << "Removing host from login list";
-        _login_hosts.erase(it);
+    {
+        std::lock_guard<std::mutex> locker(_authMutex);
+        auto it = _login_hosts.find(remote);
+        if (it != _login_hosts.end()) {
+            DLOG << "Removing host from login list";
+            _login_hosts.erase(it);
+        }
+        for (auto itTok = _sessionTokens.begin(); itTok != _sessionTokens.end();) {
+            if (_sessionRemotes.value(itTok.key()) == remote) {
+                _sessionRemotes.remove(itTok.key());
+                _sessionNames.remove(itTok.key());
+                itTok = _sessionTokens.erase(itTok);
+            } else {
+                ++itTok;
+            }
+        }
     }
 }
 

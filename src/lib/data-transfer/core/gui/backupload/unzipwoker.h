@@ -21,6 +21,7 @@ public:
     static int getNumFiles(QString filepath);
 
     static bool isValid(QString filepath);
+    static bool validateArchive(const QString &filepath, QString *error = nullptr);
 
 private:
     bool setUesrFile(QJsonObject jsonObj);

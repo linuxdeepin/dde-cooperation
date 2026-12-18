@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 #include <QFile>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QString>
 #include <QTemporaryDir>
@@ -32,6 +33,16 @@ static void stub_tryTransApply(NetworkUtil *, const QString &) {}
 static void stub_cancelApply(NetworkUtil *, const QString &, const QString &) {}
 static QString stub_getStorageFolder(NetworkUtil *) { return QString(); }
 static QString stub_getConfirmTargetAddress(NetworkUtil *) { return QString(); }
+
+// stub: QProcess::execute (避免测试真的拉起文件管理器)
+static int g_execCalls = 0;
+static QStringList g_execArgs;
+static int stub_processExecute(const QString &, const QStringList &args)
+{
+    ++g_execCalls;
+    g_execArgs = args;
+    return 0;
+}
 
 struct TransferHelperStubScope {
     Stub stub;
@@ -121,6 +132,24 @@ TEST_F(TransferHelperCoreTest, OnVerifyTimeoutDoesNotCrash)
 TEST_F(TransferHelperCoreTest, OpenFileLocationWithInvalidPathDoesNotCrash)
 {
     EXPECT_NO_FATAL_FAILURE(helper->openFileLocation("/nonexistent/path"));
+}
+
+// 有效路径 → 拉起文件管理器 (stub QProcess::execute, 不真的起进程)
+TEST_F(TransferHelperCoreTest, OpenFileLocationLaunchesFileManager)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+
+    Stub s;
+    using Sig = int (*)(const QString &, const QStringList &);
+    s.set(static_cast<Sig>(&QProcess::execute), stub_processExecute);
+    g_execCalls = 0;
+    g_execArgs.clear();
+
+    helper->openFileLocation(dir.path());
+
+    EXPECT_EQ(1, g_execCalls);
+    EXPECT_EQ(QStringList { dir.path() }, g_execArgs);
 }
 
 TEST_F(TransferHelperCoreTest, OnActionTriggeredWithUnknownActionDoesNotCrash)

@@ -32,8 +32,10 @@
 #include <cerrno>
 #endif
 
+#include <stdexcept>
+
 #ifndef PICOJSON_ASSERT
-#define PICOJSON_ASSERT(x) assert(x)
+#define PICOJSON_ASSERT(x) do { if (!(x)) throw std::runtime_error("picojson: " #x); } while (0)
 #endif
 
 namespace picojson {
