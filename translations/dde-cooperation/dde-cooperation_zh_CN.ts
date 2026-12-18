@@ -2,6 +2,10 @@
 <context>
     <name>Application</name>
     <message>
+        <source>Just now</source>
+        <translation>刚刚</translation>
+    </message>
+    <message>
         <location filename="../../src/apps/dde-cooperation/main.cpp" line="50"/>
         <source>Cooperation</source>
         <translation>跨端协同</translation>
@@ -208,6 +212,14 @@
         <location filename="../../src/lib/cooperation/core/discover/discovercontroller.cpp" line="258"/>
         <source>Unable to discover and be discovered by other devices when LAN discovery service is not turned onRight click on Windows Start menu -&gt;Computer Management -&gt;Services and Applications -&gt;Services to enable Bonjour service</source>
         <translation>未打开局域网发现服务时，无法发现其他设备或被其他设备发现，右键单击 Windows 开始菜单 -&gt; 计算机管理 -&gt; 服务和应用程序 -&gt; 服务，启用 Bonjour 服务</translation>
+    </message>
+    <message>
+        <source>Firewall Notice</source>
+        <translation>防火墙提示</translation>
+    </message>
+    <message>
+        <source>If devices cannot discover each other, please ensure UDP port 5353 is allowed in Windows Firewall.</source>
+        <translation>如果设备之间无法相互发现，请确保 Windows 防火墙允许 UDP 5353 端口。</translation>
     </message>
 </context>
 <context>
@@ -770,6 +782,14 @@
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="563"/>
         <source>Please check the network &quot;%1&quot;</source>
         <translation>请检查网络“%1”</translation>
+    </message>
+    <message>
+        <source>The peer did not provide a security fingerprint</source>
+        <translation>对端未提供安全指纹</translation>
+    </message>
+    <message>
+        <source>Unable to establish a connection to the remote device</source>
+        <translation>无法与远端设备建立连接</translation>
     </message>
 </context>
 <context>
