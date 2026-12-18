@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -38,6 +38,11 @@ public:
     static QString localIPAddress();
     static QString closeOption();
     static void saveOption(bool exit);
+
+    // IP direct connection policy, independent of DiscoveryMode. Default is
+    // true ("allow, new devices need confirmation").
+    static bool isIpDirectAllowed();
+    static void setIpDirectAllowed(bool allowed);
 
 Q_SIGNALS:
     void onlineStateChanged(const QString &validIP);

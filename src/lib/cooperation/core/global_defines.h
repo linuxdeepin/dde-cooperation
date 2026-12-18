@@ -118,6 +118,7 @@ inline constexpr char OSType[] { "osType" };
 inline constexpr char GenericGroup[] { "GenericAttribute" };
 inline constexpr char DeviceNameKey[] { "DeviceName" };
 inline constexpr char DiscoveryModeKey[] { "DiscoveryMode" };
+inline constexpr char IpDirectModeKey[] { "IpDirectMode" };
 inline constexpr char PeripheralShareKey[] { "PeripheralShare" };
 inline constexpr char LinkDirectionKey[] { "LinkDirection" };
 inline constexpr char TransferModeKey[] { "TransferMode" };
@@ -135,6 +136,7 @@ inline constexpr char CloseOptionKey[] { "CloseOption" };
 namespace DConfigKey {
 inline constexpr char DiscoveryModeKey[] { "cooperation.discovery.mode" };
 inline constexpr char TransferModeKey[] { "cooperation.transfer.mode" };
+inline constexpr char IpDirectModeKey[] { "cooperation.ipdirect.mode" };
 }
 
 // 埋点属性

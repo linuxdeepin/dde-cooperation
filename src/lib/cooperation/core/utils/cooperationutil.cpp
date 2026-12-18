@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -189,6 +189,29 @@ QString CooperationUtil::closeOption()
 {
     QString option = ConfigManager::instance()->appAttribute(AppSettings::CacheGroup, AppSettings::CloseOptionKey).toString();
     return option;
+}
+
+bool CooperationUtil::isIpDirectAllowed()
+{
+    QVariant configured = ConfigManager::instance()->appAttribute(
+            AppSettings::GenericGroup, AppSettings::IpDirectModeKey);
+    if (configured.isValid())
+        return configured.toInt() != 1;
+#ifdef linux
+    QVariant policy = DConfigManager::instance()->value(
+            kDefaultCfgPath, DConfigKey::IpDirectModeKey, QVariant());
+    if (policy.isValid())
+        return policy.toInt() != 1;
+#endif
+    return true;
+}
+
+void CooperationUtil::setIpDirectAllowed(bool allowed)
+{
+    const int mode = allowed ? 0 : 1;
+    ConfigManager::instance()->setAppAttribute(
+            AppSettings::GenericGroup, AppSettings::IpDirectModeKey, mode);
+    DLOG << "IP direct connection allowed:" << allowed;
 }
 
 void CooperationUtil::saveOption(bool exit)

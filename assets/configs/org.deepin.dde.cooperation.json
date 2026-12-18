@@ -23,6 +23,17 @@
             "description":"It's used to configure the device discovery mode. Options include 0 (Everyone in the same LAN), and 1 (Not allow).",
             "permissions":"readwrite",
             "visibility":"private"
+        },
+        "cooperation.ipdirect.mode":{
+            "value":0,
+            "serial":0,
+            "flags":[],
+            "name":"IP direct connection",
+            "name[zh_CN]":"IP 直连",
+            "description[zh_CN]":"独立于设备发现模式的 IP 直连策略，选项包含0（允许，新设备需要确认），1（不允许）",
+            "description":"Independent of the discovery mode. IP direct connection policy: 0 (Allow, new devices need confirmation), 1 (Not allow).",
+            "permissions":"readwrite",
+            "visibility":"private"
         }
     }
 }

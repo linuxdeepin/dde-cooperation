@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023-2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -47,6 +47,8 @@ SettingDialogPrivate::SettingDialogPrivate(SettingDialog *qq)
     findComboBoxInfo << tr("Everyone in the same LAN")
 
                      << tr("Not allow");
+    ipDirectComboBoxInfo << tr("Allow (new devices need confirmation)")
+                         << tr("Not allow");
     connectComboBoxInfo << QPair<QString, QString>(Kdisplay_right, tr("Screen right"))
                         << QPair<QString, QString>(Kdisplay_left, tr("Screen left"));
 
@@ -195,11 +197,41 @@ void SettingDialogPrivate::createBasicWidget()
     SettingItem *nameItem = new SettingItem(q);
     nameItem->setItemInfo(tr("Device name"), nameEdit);
 
+    ipDirectCB = new QComboBox(q);
+    ipDirectCB->setObjectName("IpDirectModeComboBox");
+    ipDirectCB->addItems(ipDirectComboBoxInfo);
+    ipDirectCB->setFixedWidth(280);
+    connect(ipDirectCB, qOverload<int>(&QComboBox::currentIndexChanged), this, &SettingDialogPrivate::onIpDirectComboBoxValueChanged);
+    SettingItem *ipDirectItem = new SettingItem(q);
+    ipDirectItem->setItemInfo(tr("IP direct connection"), ipDirectCB);
+
+    CooperationLabel *ipDirectTipLabel = new CooperationLabel(
+            tr("Allow other devices to connect directly by IP address. New devices require your confirmation. "
+               "This setting is independent of the discovery mode."),
+            q);
+    auto ipMargins = ipDirectTipLabel->contentsMargins();
+    ipMargins.setLeft(10);
+    ipDirectTipLabel->setContentsMargins(ipMargins);
+    ipDirectTipLabel->setWordWrap(true);
+    CooperationGuiHelper::setAutoFont(ipDirectTipLabel, 12, tipFont.weight());
+#ifdef linux
+    ipDirectTipLabel->setForegroundRole(DTK_GUI_NAMESPACE::DPalette::TextTips);
+#else
+    setQComboxWinStyle(ipDirectCB);
+    QList<QColor> ipColorList { QColor(0, 0, 0, static_cast<int>(255 * 0.5)),
+                                QColor(192, 192, 192) };
+    CooperationGuiHelper::instance()->autoUpdateTextColor(ipDirectTipLabel, ipColorList);
+#endif
+
     contentLayout->addWidget(basicLable);
     contentLayout->addSpacing(12);
     contentLayout->addWidget(findItem);
     contentLayout->addSpacing(6);
     contentLayout->addWidget(tipLabel);
+    contentLayout->addSpacing(12);
+    contentLayout->addWidget(ipDirectItem);
+    contentLayout->addSpacing(6);
+    contentLayout->addWidget(ipDirectTipLabel);
     contentLayout->addSpacing(12);
     contentLayout->addWidget(nameItem);
     contentLayout->addSpacing(12);
@@ -330,6 +362,15 @@ void SettingDialogPrivate::onFindComboBoxValueChanged(int index)
     DConfigManager::instance()->setValue(kDefaultCfgPath, DConfigKey::DiscoveryModeKey, index);
 #else
     ConfigManager::instance()->setAppAttribute(AppSettings::GenericGroup, AppSettings::DiscoveryModeKey, index);
+#endif
+}
+
+void SettingDialogPrivate::onIpDirectComboBoxValueChanged(int index)
+{
+    DLOG << "IP direct mode changed to index:" << index;
+    CooperationUtil::setIpDirectAllowed(index == 0);
+#ifdef linux
+    DConfigManager::instance()->setValue(kDefaultCfgPath, DConfigKey::IpDirectModeKey, index);
 #endif
 }
 
@@ -615,6 +656,23 @@ void SettingDialog::loadConfig()
         // sync the default name into config
         ConfigManager::instance()->setAppAttribute(AppSettings::GenericGroup, AppSettings::DeviceNameKey, defaultName);
     }
+
+    QVariant ipValue = ConfigManager::instance()->appAttribute(AppSettings::GenericGroup, AppSettings::IpDirectModeKey);
+    int ipMode = 0;
+    if (ipValue.isValid()) {
+        ipMode = ipValue.toInt();
+    } else {
+#ifdef linux
+        auto dcIpValue = DConfigManager::instance()->value(kDefaultCfgPath, DConfigKey::IpDirectModeKey, QVariant());
+        if (dcIpValue.isValid())
+            ipMode = dcIpValue.toInt();
+#else
+        DLOG << "IpDirectModeKey not found, setting default value";
+        ConfigManager::instance()->setAppAttribute(AppSettings::GenericGroup, AppSettings::IpDirectModeKey, 0);
+#endif
+    }
+    ipMode = (ipMode < 0) ? 0 : (ipMode > 1) ? 1 : ipMode;
+    d->ipDirectCB->setCurrentIndex(ipMode);
 
     value = ConfigManager::instance()->appAttribute(AppSettings::GenericGroup, AppSettings::PeripheralShareKey);
     if (value.isValid()) {
