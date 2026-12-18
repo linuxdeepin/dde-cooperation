@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -35,6 +35,7 @@ public:
 
 public Q_SLOTS:
     void onFindComboBoxValueChanged(int index);
+    void onIpDirectComboBoxValueChanged(int index);
     void onConnectComboBoxValueChanged(int index);
     void onTransferComboBoxValueChanged(int index);
     void onEditFinished();
@@ -58,6 +59,7 @@ private:
     QVBoxLayout *contentLayout { nullptr };
 
     QComboBox *findCB { nullptr };
+    QComboBox *ipDirectCB { nullptr };
     QComboBox *connectCB { nullptr };
     QComboBox *transferCB { nullptr };
     CooperationLineEdit *nameEdit { nullptr };
@@ -66,6 +68,7 @@ private:
     FileChooserEdit *chooserEdit { nullptr };
 
     QStringList findComboBoxInfo;
+    QStringList ipDirectComboBoxInfo;
     QList<QPair<QString, QString>> connectComboBoxInfo;
     QStringList transferComboBoxInfo;
 

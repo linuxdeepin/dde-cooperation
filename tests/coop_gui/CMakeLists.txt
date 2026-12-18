@@ -56,6 +56,7 @@ add_executable(coop_gui_tests ${COOP_GUI_SRC}
     ${CMAKE_CURRENT_SOURCE_DIR}/phonewidget_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/mainwindow_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/settingdialog_test.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ipdirectdialog_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/discovercontroller_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/backgroundwidget_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/vncrecvthread_vncsendworker_test.cpp

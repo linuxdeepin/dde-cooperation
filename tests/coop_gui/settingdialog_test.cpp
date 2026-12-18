@@ -7,8 +7,13 @@
 #include <QKeyEvent>
 #include <QCoreApplication>
 #include "gui/dialogs/settingdialog.h"
+#include "gui/dialogs/settingdialog_p.h"
+#include "configs/settings/configmanager.h"
+#include "configs/dconfig/dconfigmanager.h"
+#include "utils/cooperationutil.h"
 
 using cooperation_core::SettingDialog;
+using cooperation_core::CooperationUtil;
 
 // SettingDialog 公开 API 极简(ctor + eventFilter/showEvent/keyPressEvent);
 // 710 行主体在 SettingDialogPrivate::initWindow(构造时执行,覆盖 UI 搭建)。
@@ -54,4 +59,39 @@ TEST(SettingDialogTest, EventFilterPaintOnContentWidgetDoesNotCrash)
     child.resize(100, 100);
     QEvent paint(QEvent::Paint);
     EXPECT_NO_FATAL_FAILURE(dlg.eventFilter(&child, &paint));
+}
+
+TEST(SettingDialogTest, IpDirectSettingIndependent)
+{
+    ConfigManager *cm = ConfigManager::instance();
+    const QVariant oldIpDirect = cm->appAttribute(AppSettings::GenericGroup, AppSettings::IpDirectModeKey);
+    const QVariant discoveryBefore = cm->appAttribute(AppSettings::GenericGroup, AppSettings::DiscoveryModeKey);
+    const QVariant dconfigDiscoveryBefore = DConfigManager::instance()->value(
+            kDefaultCfgPath, DConfigKey::DiscoveryModeKey, QVariant());
+
+    CooperationUtil::setIpDirectAllowed(false);
+    SettingDialog dlg;
+    ASSERT_NE(dlg.d->findCB, nullptr);
+    ASSERT_NE(dlg.d->ipDirectCB, nullptr);
+    EXPECT_NE(dlg.d->findCB, dlg.d->ipDirectCB);
+    EXPECT_EQ(dlg.d->ipDirectCB->count(), 2);
+    EXPECT_NE(dlg.d->ipDirectCB->itemText(0), dlg.d->ipDirectCB->itemText(1));
+
+    dlg.loadConfig();
+    EXPECT_EQ(dlg.d->ipDirectCB->currentIndex(), 1);
+    EXPECT_FALSE(CooperationUtil::isIpDirectAllowed());
+    // The discovery setting is stored and loaded independently.
+    EXPECT_EQ(cm->appAttribute(AppSettings::GenericGroup, AppSettings::DiscoveryModeKey), discoveryBefore);
+    EXPECT_EQ(DConfigManager::instance()->value(kDefaultCfgPath, DConfigKey::DiscoveryModeKey, QVariant()),
+              dconfigDiscoveryBefore);
+    EXPECT_NE(std::string(DConfigKey::IpDirectModeKey), std::string(DConfigKey::DiscoveryModeKey));
+    EXPECT_NE(std::string(AppSettings::IpDirectModeKey), std::string(AppSettings::DiscoveryModeKey));
+
+    CooperationUtil::setIpDirectAllowed(true);
+    dlg.loadConfig();
+    EXPECT_EQ(dlg.d->ipDirectCB->currentIndex(), 0);
+    EXPECT_TRUE(CooperationUtil::isIpDirectAllowed());
+
+    if (oldIpDirect.isValid())
+        cm->setAppAttribute(AppSettings::GenericGroup, AppSettings::IpDirectModeKey, oldIpDirect);
 }
