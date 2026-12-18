@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <gtest/gtest.h>
+#include <QFile>
 #include <QSignalSpy>
 #include <QString>
+#include <QTemporaryDir>
 #include "lib/cooperation/core/net/helper/transferhelper.h"
 #include "lib/cooperation/core/net/helper/transferhelper_p.h"
 #include "lib/cooperation/core/net/networkutil.h"
@@ -673,4 +675,43 @@ TEST_F(TransferHelperCoreTest, ButtonClickableTransferWhenNotIdle)
     helper->d->status.storeRelease(TransferHelper::Transfering);
     DeviceInfoPointer info(new DeviceInfo("10.0.0.94", "Dev94"));
     EXPECT_FALSE(TransferHelper::buttonClickable("transfer-button", info));
+}
+
+// fileLocationMode: 目录 → 打开文件夹
+TEST_F(TransferHelperCoreTest, FileLocationModeDirectory)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    EXPECT_EQ(TransferHelper::OpenDirectory, TransferHelper::fileLocationMode(dir.path()));
+}
+
+// fileLocationMode: 文件 → 在文件夹中选中
+TEST_F(TransferHelperCoreTest, FileLocationModeFile)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.path() + "/received.txt";
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.close();
+
+    EXPECT_EQ(TransferHelper::SelectFile, TransferHelper::fileLocationMode(path));
+}
+
+// fileLocationMode: 空路径或不存在 → 不打开
+TEST_F(TransferHelperCoreTest, FileLocationModeInvalid)
+{
+    EXPECT_EQ(TransferHelper::NoLocation, TransferHelper::fileLocationMode(QString()));
+    EXPECT_EQ(TransferHelper::NoLocation,
+              TransferHelper::fileLocationMode("/nonexistent/dde-cooperation/path"));
+}
+
+// explorerSelectArguments: /select, 加原生路径
+TEST_F(TransferHelperCoreTest, ExplorerSelectArguments)
+{
+    const QString path = "/tmp/received.txt";
+    const QStringList args = TransferHelper::explorerSelectArguments(path);
+    ASSERT_EQ(1, args.size());
+    EXPECT_TRUE(args.first().startsWith("/select,"));
+    EXPECT_TRUE(args.first().endsWith("received.txt"));
 }

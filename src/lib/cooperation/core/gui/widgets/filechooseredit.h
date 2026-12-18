@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -43,13 +43,13 @@ private:
     CooperationSuggestButton *fileChooserBtn { nullptr };
 };
 
-class FileChooserBtn : public QPushButton {
+class FileChooserBtn : public CooperationSuggestButton {
 public:
-    FileChooserBtn(QWidget *parent = nullptr) : QPushButton(parent) {}
+    FileChooserBtn(QWidget *parent = nullptr) : CooperationSuggestButton(parent) {}
 
 protected:
     void paintEvent(QPaintEvent *event) override {
-        QPushButton::paintEvent(event);
+        CooperationSuggestButton::paintEvent(event);
         // 获取按钮的矩形区域
         QRect rect = this->rect();
         QPainter painter(this);
@@ -78,7 +78,6 @@ private:
 private:
     CooperationLabel *iconLabel { nullptr };
     CooperationLabel *msgLabel { nullptr };
-    CooperationLabel *titleLabel { nullptr };
 };
 }   // namespace cooperation_core
 

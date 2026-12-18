@@ -13,6 +13,8 @@
 
 #ifdef __linux__
 #    include <net/linux/noticeutil.h>
+#else
+#    include <net/win/noticeutil.h>
 #endif
 
 namespace cooperation_core {
@@ -68,9 +70,7 @@ private:
     // 作为接收方时，发送方的ip; 作为发送方时，接收方的ip
     QString targetDeviceIp;
 
-#ifdef __linux__
     NoticeUtil *notice { nullptr };
-#endif
 };
 
 }   // namespace cooperation_core

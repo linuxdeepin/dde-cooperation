@@ -192,6 +192,13 @@ if (CMAKE_SYSTEM MATCHES "Linux")
         PRIVATE
         Dtk${DTK_VERSION_MAJOR}::Widget
     )
+elseif (WIN32)
+    # DTK look-alike widget layer so the Windows UI matches UOS. PUBLIC: the
+    # headers are pulled in by global_defines.h from the consuming targets.
+    target_link_libraries(${PROJECT_NAME}
+        PUBLIC
+        ddtk
+    )
 endif()
 
 #install library file

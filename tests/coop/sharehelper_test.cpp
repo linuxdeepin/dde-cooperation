@@ -336,6 +336,42 @@ TEST_F(ShareHelperTest, StopCooperationNoTarget)
     EXPECT_NO_FATAL_FAILURE(helper->d->stopCooperation());
 }
 
+// updateCooperationStatus 期间同步收到 sessionDisconnected：handleDisConnectResult
+// 会清空 targetDeviceInfo，disconnectToDevice 不能再解引用它或重复通知。
+static bool g_sessionResetDone = false;
+static int g_notifyCount = 0;
+static void stub_shp_notifyMessage_count(ShareHelperPrivate *, const QString &, const QStringList &, int)
+{
+    ++g_notifyCount;
+}
+static void stub_updateCooperationStatus_resetTarget(NetworkUtil *, int)
+{
+    if (g_sessionResetDone)
+        return;
+    g_sessionResetDone = true;
+    ShareHelper::instance()->handleDisConnectResult("10.0.0.26");
+}
+
+TEST_F(ShareHelperTest, DisconnectToDeviceWhenSessionResetsTarget)
+{
+    Stub stub;
+    stub.set(ADDR(NetworkUtil, sendDisconnectShareEvents), stub_sendDisconnectShareEvents);
+    stub.set(ADDR(ShareCooperationServiceManager, stop), stub_scs_stop);
+    stub.set(ADDR(DiscoverController, updateDeviceState), stub_updateDeviceState);
+    stub.set(ADDR(ShareHelperPrivate, notifyMessage), stub_shp_notifyMessage_count);
+    stub.set(ADDR(NetworkUtil, updateCooperationStatus), stub_updateCooperationStatus_resetTarget);
+
+    g_sessionResetDone = false;
+    g_notifyCount = 0;
+    DeviceInfoPointer dev = makeConnectedDev("10.0.0.26", "dev26");
+    helper->d->targetDeviceInfo = dev;
+
+    EXPECT_NO_FATAL_FAILURE(ShareHelper::instance()->disconnectToDevice(dev));
+    EXPECT_TRUE(helper->d->targetDeviceInfo.isNull());
+    // Only the notification from handleDisConnectResult, no duplicate.
+    EXPECT_EQ(1, g_notifyCount);
+}
+
 // ===== onActionTriggered: reject → replyShareRequest (stubbed) =====
 
 TEST_F(ShareHelperTest, OnActionTriggeredRejectBranch)

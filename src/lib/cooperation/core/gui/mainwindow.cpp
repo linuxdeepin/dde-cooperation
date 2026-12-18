@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -6,6 +6,7 @@
 #include "mainwindow_p.h"
 #include "dialogs/settingdialog.h"
 #include "utils/cooperationutil.h"
+#include "utils/cooperationguihelper.h"
 #include "widgets/cooperationstatewidget.h"
 #include "common/log.h"
 #include "net/helper/phonehelper.h"
@@ -294,9 +295,9 @@ void MainWindow::showCloseDialog()
     CooperationDialog dlg(this);
 
     QVBoxLayout *layout = new QVBoxLayout();
-    QCheckBox *op1 = new QCheckBox(tr("Minimise to system tray"));
+    CooperationCheckBox *op1 = new CooperationCheckBox(tr("Minimise to system tray"));
     op1->setChecked(true);
-    QCheckBox *op2 = new QCheckBox(tr("Exit"));
+    CooperationCheckBox *op2 = new CooperationCheckBox(tr("Exit"));
 
     connect(op1, &QCheckBox::stateChanged, op1, [op2](int state) {
         op2->setChecked(state != Qt::Checked);
@@ -305,35 +306,20 @@ void MainWindow::showCloseDialog()
         op1->setChecked(state != Qt::Checked);
     });
 
-    QCheckBox *op3 = new QCheckBox(tr("No more enquiries"));
+    CooperationCheckBox *op3 = new CooperationCheckBox(tr("No more enquiries"));
 
     layout->addWidget(op1);
     layout->addWidget(op2);
     layout->addWidget(op3);
 
-#ifdef __linux__
-    dlg.setIcon(QIcon::fromTheme("dde-cooperation"));
+    dlg.setIcon(CooperationGuiHelper::appIcon());
     dlg.addButton(tr("Cancel"));
-    dlg.addButton(tr("Confirm"), true, DDialog::ButtonWarning);
+    dlg.addButton(tr("Confirm"), true, CooperationDialog::ButtonWarning);
     dlg.setTitle(tr("Please select your operation"));
     QWidget *content = new QWidget();
 
     content->setLayout(layout);
     dlg.addContent(content);
-#else
-    dlg.setWindowIcon(QIcon::fromTheme(Kicon));
-    dlg.setWindowTitle(tr("Please select your operation"));
-    QPushButton *okButton = new QPushButton(tr("Confirm"));
-    QPushButton *cancelButton = new QPushButton(tr("Cancel"));
-
-    QObject::connect(okButton, &QPushButton::clicked, &dlg, &QDialog::accept);
-    QObject::connect(cancelButton, &QPushButton::clicked, &dlg, &QDialog::reject);
-
-    layout->addWidget(okButton);
-    layout->addWidget(cancelButton);
-    dlg.setLayout(layout);
-    dlg.setFixedSize(400, 200);
-#endif
 
     // get the center position of parent window and move to center
     QRect parentRect = this->window()->frameGeometry();

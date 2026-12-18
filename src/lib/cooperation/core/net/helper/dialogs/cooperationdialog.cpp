@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 - 2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -6,7 +6,6 @@
 
 #include <QHBoxLayout>
 #include <QCloseEvent>
-#include <QMovie>
 
 #include "gui/utils/cooperationguihelper.h"
 #include "common/log.h"
@@ -31,8 +30,8 @@ void ConfirmWidget::init()
 {
     msgLabel = new CooperationLabel(this);
     msgLabel->setWordWrap(true);
-    rejectBtn = new QPushButton(tr("Reject", "button"), this);
-    acceptBtn = new QPushButton(tr("Accept", "button"), this);
+    rejectBtn = new CooperationButton(tr("Reject", "button"), this);
+    acceptBtn = new CooperationButton(tr("Accept", "button"), this);
 
     connect(rejectBtn, &QPushButton::clicked, this, &ConfirmWidget::rejected);
     connect(acceptBtn, &QPushButton::clicked, this, &ConfirmWidget::accepted);
@@ -56,11 +55,7 @@ WaitConfirmWidget::WaitConfirmWidget(QWidget *parent)
 
 void WaitConfirmWidget::startMovie()
 {
-#ifdef linux
     spinner->start();
-#else
-    spinner->movie()->start();
-#endif
 }
 
 void WaitConfirmWidget::init()
@@ -71,23 +66,6 @@ void WaitConfirmWidget::init()
     spinner->setFixedSize(48, 48);
     spinner->setAttribute(Qt::WA_TransparentForMouseEvents);
     spinner->setFocusPolicy(Qt::NoFocus);
-#ifndef linux
-    DLOG << "Non-Linux platform, initializing title label and spinner movie";
-    QLabel *titleLabel = new QLabel(tr("File Transfer"), this);
-    QFont font;
-    font.setWeight(QFont::DemiBold);
-    font.setPixelSize(18);
-    titleLabel->setFont(font);
-    titleLabel->setAlignment(Qt::AlignHCenter);
-
-    vLayout->addSpacing(30);
-    vLayout->addWidget(titleLabel, 0, Qt::AlignHCenter);
-    vLayout->addSpacing(50);
-
-    QMovie *movie = new QMovie(":/icons/deepin/builtin/icons/spinner.gif");
-    spinner->setMovie(movie);
-    movie->setSpeed(180);
-#endif
 
     CooperationLabel *label = new CooperationLabel(tr("Wait for confirmation..."), this);
     label->setAlignment(Qt::AlignHCenter);
@@ -126,12 +104,12 @@ void ProgressWidget::init()
     // QColor color(0, 0, 0, 180);
     // CooperationGuiHelper::setFontColor(msgLabel, color);
 
-    progressBar = new QProgressBar(this);
+    progressBar = new CooperationProgressBar(this);
     progressBar->setRange(0, 100);
     progressBar->setTextVisible(false);
     progressBar->setFixedHeight(8);
 
-    cancelBtn = new QPushButton(tr("Cancel", "button"), this);
+    cancelBtn = new CooperationButton(tr("Cancel", "button"), this);
     connect(cancelBtn, &QPushButton::clicked, this, &ProgressWidget::canceled);
 
     QVBoxLayout *mainLayout = new QVBoxLayout(this);
@@ -159,16 +137,15 @@ void ResultWidget::setResult(bool success, const QString &msg, bool view)
         DLOG << "Transfer successful, setting success icon";
         QIcon icon(":/icons/deepin/builtin/icons/transfer_success_128px.svg");
         iconLabel->setPixmap(icon.pixmap(48, 48));
-#ifndef __linux__
-        DLOG << "Non-Linux platform, setting view button visibility";
-        viewBtn->setVisible(view);
-#endif
     } else {
         DLOG << "Transfer failed, setting failure icon";
         QIcon icon(":/icons/deepin/builtin/icons/transfer_fail_128px.svg");
         iconLabel->setPixmap(icon.pixmap(48, 48));
         viewBtn->setVisible(false);
     }
+    // The "view" action is delivered through the system notification, not
+    // through the dialog, matching the UOS implementation.
+    Q_UNUSED(view)
 
     msgLabel->setText(msg);
 }
@@ -180,10 +157,10 @@ void ResultWidget::init()
     msgLabel->setWordWrap(true);
     msgLabel->setAlignment(Qt::AlignHCenter);
 
-    okBtn = new QPushButton(tr("Ok", "button"), this);
+    okBtn = new CooperationButton(tr("Ok", "button"), this);
     connect(okBtn, &QPushButton::clicked, this, &ResultWidget::completed);
 
-    viewBtn = new QPushButton(tr("View", "button"), this);
+    viewBtn = new CooperationButton(tr("View", "button"), this);
     viewBtn->setVisible(false);
     connect(viewBtn, &QPushButton::clicked, this, &ResultWidget::viewed);
 
@@ -280,15 +257,8 @@ void CooperationTransDialog::closeEvent(QCloseEvent *e)
 void CooperationTransDialog::init()
 {
     DLOG << "Initializing dialog components";
-#ifdef linux
-    setIcon(QIcon::fromTheme("dde-cooperation"));
+    setIcon(CooperationGuiHelper::appIcon());
     setTitle(tr("File Transfer"));
-    DLOG << "Set Linux theme icon and title";
-#else
-    setWindowTitle(tr("File transfer"));
-    setWindowIcon(QIcon(":/icons/deepin/builtin/icons/dde-cooperation_128px.svg"));
-    DLOG << "Set Windows theme icon and title";
-#endif
     // it has to set fixed size, which may crash on treeland and workaround UI not smooth.
     setFixedSize(380, 240);
 
@@ -313,16 +283,10 @@ void CooperationTransDialog::init()
     mainLayout->addWidget(progressWidget);
     mainLayout->addWidget(resultWidget);
 
-#ifdef linux
     QWidget *contentWidget = new QWidget(this);
     contentWidget->setLayout(mainLayout);
     addContent(contentWidget);
     setSpacing(0);
     setContentsMargins(0, 0, 0, 0);
-#else
-    DLOG << "Configuring Windows style dialog";
-    setLayout(mainLayout);
-    setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
-#endif
     DLOG << "Dialog initialization complete";
 }
