@@ -79,6 +79,7 @@ add_executable(coop_tests ${COOP_SRC}
     ${CMAKE_CURRENT_SOURCE_DIR}/cooperation_extra_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/phone_smoke_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/discover_safe_test.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/mdns_address_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/session_core/session_integration_test.cpp)
 target_compile_options(coop_tests PRIVATE -fno-access-control -fprofile-arcs -ftest-coverage)
 target_compile_definitions(coop_tests PRIVATE ENABLE_PHONE=1)

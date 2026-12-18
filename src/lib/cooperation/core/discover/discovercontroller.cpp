@@ -229,6 +229,11 @@ DeviceInfoPointer DiscoverController::parseDeviceService(MdnsServiceInfo zcs)
         infomap.insert(key, QString::fromUtf8(QByteArray::fromBase64(zcs->txt().value(key))));
 
     auto devInfo = DeviceInfo::fromVariantMap(infomap);
+    // The TXT record carries the address chosen when publishing, which is the
+    // first local interface and may be unreachable from this machine. The
+    // mDNS resolver already selected an address on our subnet, prefer it.
+    if (!zcs->ip().isNull())
+        devInfo->setIpAddress(zcs->ip().toString());
     if (!isVaildDevice(devInfo)) {
         DLOG << "Parsed device is not valid";
         return nullptr;

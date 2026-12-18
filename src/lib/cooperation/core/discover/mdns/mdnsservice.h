@@ -66,6 +66,7 @@ private Q_SLOTS:
 private:
     void joinMulticastGroups();
     void leaveMulticastGroups();
+    bool isOnLocalSubnet(const QHostAddress &address) const;
     void sendMessage(const DnsMessage &msg);
     void sendQuery(const QByteArray &serviceName, quint16 type, bool unicast = false,
                    bool includeKnownAnswers = true);
@@ -111,6 +112,9 @@ private:
     quint16 m_publishPort = 0;
     QMap<QByteArray, QByteArray> m_txtRecords;
     QList<QHostAddress> m_localAddresses;
+    // Local interface subnets (address + prefix), used to prefer a peer
+    // address that is routable from this machine.
+    QList<QPair<QHostAddress, int>> m_localSubnets;
 
     // Announcement
     QTimer *m_announceTimer = nullptr;
