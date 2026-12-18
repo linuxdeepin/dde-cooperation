@@ -28,7 +28,14 @@ namespace {
 // sessionConnect 返回值可控 (0=waiting, 1=logged-in, -1=fail)
 // 每个依赖该全局的测试都以 SessionStubScope 开头, 其构造函数复位为 0, 防泄漏。
 int g_sessionConnectReturn = 0;
+int g_sessionConnectTrustedReturn = 0;
 static int stub_sessionConnect(SessionManager *, QString, int, QString) { return g_sessionConnectReturn; }
+static int stub_sessionConnectTrusted(SessionManager *, QString, int) { return g_sessionConnectTrustedReturn; }
+static void stub_ipDirectRequestConnection(IpDirect::Coordinator *, const QString &, quint16,
+                                           const QString &,
+                                           IpDirect::Coordinator::ChallengeHandler,
+                                           IpDirect::Coordinator::ResultHandler) {}
+static void stub_ipDirectCancelRequest(IpDirect::Coordinator *, const QString &) {}
 static void stub_sendRpcRequest(SessionManager *, const QString &, int, const QString &) {}
 static void stub_sessionDisconnect(SessionManager *, QString) {}
 static void stub_sendFiles(SessionManager *, QString &, int, QStringList, bool) {}
@@ -43,7 +50,11 @@ struct SessionStubScope {
     SessionStubScope()
     {
         g_sessionConnectReturn = 0;   // 复位共享全局, 防跨用例泄漏
+        g_sessionConnectTrustedReturn = 0;
         stub.set(ADDR(SessionManager, sessionConnect), stub_sessionConnect);
+        stub.set(ADDR(SessionManager, sessionConnectTrusted), stub_sessionConnectTrusted);
+        stub.set(ADDR(IpDirect::Coordinator, requestConnection), stub_ipDirectRequestConnection);
+        stub.set(ADDR(IpDirect::Coordinator, cancelRequest), stub_ipDirectCancelRequest);
         stub.set(ADDR(SessionManager, sendRpcRequest), stub_sendRpcRequest);
         stub.set(ADDR(SessionManager, sessionDisconnect), stub_sessionDisconnect);
         stub.set(ADDR(SessionManager, sendFiles), stub_sendFiles);

@@ -10,6 +10,7 @@
 #include "manager/tunnelmanager.h"
 #include "common/commonutils.h"
 #include "common/constant.h"
+#include "configs/settings/configmanager.h"
 
 #include "cooconstrants.h"
 #include "discover/discovercontroller.h"
@@ -24,6 +25,7 @@
 #include <QJsonDocument>
 #include <QDebug>
 #include <QDir>
+#include <QHostInfo>
 #include <QScreen>
 #include <QRandomGenerator>
 
@@ -301,6 +303,33 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
     sessionManager->updatePin(pairingPin);
     sessionManager->sessionListen(servePort);
 
+    ipDirect = std::make_shared<IpDirect::Coordinator>();
+    ipDirect->setPolicyHandler([] { return CooperationUtil::isIpDirectAllowed(); });
+    ipDirect->setPromptHandler([this](const IpDirect::Coordinator::PromptInfo &info) {
+        QMetaObject::invokeMethod(this, [this, info]() { showIpDirectPrompt(info); },
+                                  Qt::QueuedConnection);
+    });
+    ipDirect->setPromptResolvedHandler(
+            [this](const IpDirect::Coordinator::PromptInfo &info, bool, IpDirect::RejectReason) {
+                const QByteArray requestId = info.requestId;
+                QMetaObject::invokeMethod(this, [this, requestId]() {
+                    closeIpDirectPrompt(requestId);
+                }, Qt::QueuedConnection);
+            });
+    QString deviceName = ConfigManager::instance()->appAttribute(
+            AppSettings::GenericGroup, AppSettings::DeviceNameKey).toString();
+    if (deviceName.isEmpty())
+        deviceName = QHostInfo::localHostName();
+    if (!deviceName.isEmpty())
+        ipDirect->setDeviceName(deviceName);
+    connect(ConfigManager::instance(), &ConfigManager::appAttributeChanged, this,
+            [this](const QString &group, const QString &key, const QVariant &value) {
+                if (group == AppSettings::GenericGroup
+                    && key == AppSettings::DeviceNameKey && ipDirect)
+                    ipDirect->setDeviceName(value.toString());
+            });
+    ipDirect->startServer();
+
     connect(sessionManager, &SessionManager::notifyConnection, this, &NetworkUtilPrivate::handleConnectStatus);
     connect(sessionManager, &SessionManager::notifyTransChanged, this, &NetworkUtilPrivate::handleTransChanged);
     connect(sessionManager, &SessionManager::notifyAsyncRpcResult, this, &NetworkUtilPrivate::handleAsyncRpcResult);
@@ -309,6 +338,23 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
 NetworkUtilPrivate::~NetworkUtilPrivate()
 {
     DLOG << "NetworkUtilPrivate destructor";
+    if (ipDirectRequestDialog) {
+        ipDirectRequestDialog->hide();
+        ipDirectRequestDialog->deleteLater();
+    }
+    for (const auto &dialog : ipDirectPromptDialogs) {
+        if (dialog) {
+            dialog->hide();
+            dialog->deleteLater();
+        }
+    }
+    ipDirectPromptDialogs.clear();
+    if (ipDirect) {
+        ipDirect->cancelRequest();
+        ipDirect->stopServer();
+        ipDirect.reset();
+    }
+
     // Tear the tunnel down while the session manager is still alive, and stop
     // it from trying to send CLOSE frames during shutdown.
     if (sessionManager)
@@ -329,6 +375,131 @@ bool NetworkUtilPrivate::ensureTunnelPeer(const QString &ip)
         tunnelManager->setPeer(ip);
 
     return tunnelManager->peer() == ip;
+}
+
+void NetworkUtilPrivate::connectPeer(const QString &ip)
+{
+    if (!sessionManager)
+        return;
+    // Paired peers authenticate with their pinned TLS certificate and never
+    // prompt again. Only when the strict fingerprint TLS handshake fails do we
+    // fall back to the restricted IP direct request channel.
+    int logind = sessionManager->sessionConnectTrusted(ip, servePort);
+    if (logind < 0) {
+        DLOG << "Trusted session connect failed, trying IP direct request:" << ip.toStdString();
+        startIpDirectRequest(ip);
+    } else if (logind > 0) {
+        DLOG << "Already logged in, doing next combi request";
+        q->doNextCombiRequest(ip);
+    } else {
+        DLOG << "Login status is 0, waiting for connection";
+    }
+}
+
+void NetworkUtilPrivate::startIpDirectRequest(const QString &ip)
+{
+    if (!ipDirect)
+        return;
+    if (ipDirectRequestDialog) {
+        ipDirectRequestDialog->hide();
+        ipDirectRequestDialog->deleteLater();
+        ipDirectRequestDialog.clear();
+    }
+    ipDirectRequestIp = ip;
+    QString deviceName = ConfigManager::instance()->appAttribute(
+            AppSettings::GenericGroup, AppSettings::DeviceNameKey).toString();
+    if (deviceName.isEmpty())
+        deviceName = QHostInfo::localHostName();
+    ipDirect->requestConnection(
+            ip, IpDirect::kDefaultPort, deviceName,
+            [this](const QString &address, const QString &serverDeviceName, const QString &sas) {
+                QMetaObject::invokeMethod(this, [this, address, serverDeviceName, sas]() {
+                    handleIpDirectChallenge(address, serverDeviceName, sas);
+                }, Qt::QueuedConnection);
+            },
+            [this](const IpDirect::Coordinator::RequestResult &result) {
+                QMetaObject::invokeMethod(this, [this, result]() {
+                    handleIpDirectResult(result);
+                }, Qt::QueuedConnection);
+            });
+}
+
+void NetworkUtilPrivate::showIpDirectPrompt(const IpDirect::Coordinator::PromptInfo &info)
+{
+    auto *dialog = new IpDirectDialog(CooperationUtil::instance()->mainWindowWidget());
+    dialog->showPrompt(info.sourceIp, info.deviceName, info.sas, info.timeoutMs);
+    ipDirectPromptDialogs.insert(info.requestId, dialog);
+    const QByteArray requestId = info.requestId;
+    connect(dialog, &IpDirectDialog::accepted, this, [this, requestId]() {
+        if (ipDirect)
+            ipDirect->respond(requestId, true);
+    });
+    connect(dialog, &IpDirectDialog::rejected, this, [this, requestId]() {
+        if (ipDirect)
+            ipDirect->respond(requestId, false);
+    });
+    connect(dialog, &IpDirectDialog::timedOut, this, [this, requestId]() {
+        if (ipDirect)
+            ipDirect->rejectRequest(requestId, IpDirect::RejectReason::Timeout);
+    });
+}
+
+void NetworkUtilPrivate::closeIpDirectPrompt(const QByteArray &requestId)
+{
+    auto it = ipDirectPromptDialogs.find(requestId);
+    if (it == ipDirectPromptDialogs.end())
+        return;
+    if (it.value()) {
+        it.value()->hide();
+        it.value()->deleteLater();
+    }
+    ipDirectPromptDialogs.erase(it);
+}
+
+void NetworkUtilPrivate::handleIpDirectChallenge(const QString &address,
+                                                 const QString &serverDeviceName,
+                                                 const QString &sas)
+{
+    if (address != ipDirectRequestIp)
+        return;
+    if (!ipDirectRequestDialog) {
+        ipDirectRequestDialog = new IpDirectDialog(CooperationUtil::instance()->mainWindowWidget());
+        connect(ipDirectRequestDialog, &IpDirectDialog::canceled, this, [this]() {
+            if (ipDirect)
+                ipDirect->cancelRequest(ipDirectRequestIp);
+        });
+    }
+    ipDirectRequestDialog->showWaiting(serverDeviceName, address, sas, 35000);
+}
+
+void NetworkUtilPrivate::handleIpDirectResult(const IpDirect::Coordinator::RequestResult &result)
+{
+    if (ipDirectRequestDialog) {
+        ipDirectRequestDialog->hide();
+        ipDirectRequestDialog->deleteLater();
+        ipDirectRequestDialog.clear();
+    }
+    const QString ip = result.targetAddress;
+    if (result.accepted) {
+        // Both peers now pin each other's certificate. Retry the normal
+        // strict-TLS session with certificate login; the target accepts it
+        // because it pinned our fingerprint before returning Accept.
+        int logind = sessionManager ? sessionManager->sessionConnectTrusted(ip, servePort) : -1;
+        if (logind < 0) {
+            auto *dialog = new IpDirectDialog(CooperationUtil::instance()->mainWindowWidget());
+            connect(dialog, &IpDirectDialog::acknowledged, dialog, &QObject::deleteLater);
+            dialog->showRejected(IpDirect::RejectReason::ConnectionFailed, result.serverDeviceName);
+        } else if (logind > 0) {
+            q->doNextCombiRequest(ip);
+        }
+        return;
+    }
+    if (result.reason == IpDirect::RejectReason::Canceled)
+        return;
+    auto *dialog = new IpDirectDialog(CooperationUtil::instance()->mainWindowWidget());
+    connect(dialog, &IpDirectDialog::acknowledged, dialog, &QObject::deleteLater);
+    dialog->showRejected(result.reason,
+                         result.serverDeviceName.isEmpty() ? ip : result.serverDeviceName);
 }
 
 void NetworkUtilPrivate::handleConnectStatus(int result, QString reason)
@@ -546,17 +717,7 @@ void NetworkUtil::trySearchDevice(const QString &ip)
 
     _nextCombi.first = APPLY_INFO;
     _nextCombi.second = ip;
-    // session connect and then send rpc request
-    int logind = d->sessionManager->sessionConnect(ip, d->servePort, QString());
-    if (logind < 0) {
-        DLOG << "try apply search FAILED";
-    } else if (logind > 0) {
-        DLOG << "Already logged in, doing next combi request";
-        // has been login, do next.
-        doNextCombiRequest(ip);
-    } else {
-        DLOG << "Login status is 0, waiting for connection";
-    }
+    d->connectPeer(ip);
 }
 
 void NetworkUtil::pingTarget(const QString &ip)
@@ -619,18 +780,7 @@ void NetworkUtil::tryTransApply(const QString &ip)
 {
     _nextCombi.first = APPLY_TRANS;
     _nextCombi.second = ip;
-
-    // session connect and then send rpc request
-    int logind = d->sessionManager->sessionConnect(ip, d->servePort, QString());
-    if (logind < 0) {
-        DLOG << "try apply trans FAILED";
-    } else if (logind > 0) {
-        DLOG << "Already logged in, doing next combi request";
-        // has been login, do next.
-        doNextCombiRequest(ip);
-    } else {
-        DLOG << "Login status is 0, waiting for connection";
-    }
+    d->connectPeer(ip);
 }
 
 void NetworkUtil::sendTransApply(const QString &ip)
@@ -659,16 +809,7 @@ void NetworkUtil::tryShareApply(const QString &ip, const QString &selfprint)
 
     _selfFingerPrint = selfprint;
 
-    int logind = d->sessionManager->sessionConnect(ip, d->servePort, QString());
-    if (logind < 0) {
-        DLOG << "try apply share FAILED";
-    } else if (logind > 0) {
-        DLOG << "Already logged in, doing next combi request";
-        // has been login, do next.
-        doNextCombiRequest(ip);
-    } else {
-        DLOG << "Login status is 0, waiting for connection";
-    }
+    d->connectPeer(ip);
 }
 
 void NetworkUtil::sendShareApply(const QString &ip)
