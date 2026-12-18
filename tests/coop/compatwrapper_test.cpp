@@ -8,10 +8,14 @@
 #include <gtest/gtest.h>
 #include <QString>
 #include <QCoreApplication>
+#include <QTemporaryDir>
 
 #include "lib/cooperation/core/net/compatwrapper.h"
 #include "lib/cooperation/core/net/compatwrapper_p.h"
 #include "lib/cooperation/core/net/compatstruct.h"
+#include "common/commonutils.h"
+#include "slotipc/service.h"
+#include "compat_test_backend.h"
 
 using cooperation_core::CompatWrapper;
 using cooperation_core::CompatWrapperPrivate;
@@ -291,4 +295,42 @@ TEST(CompatWrapperIpcCompatSlot, UnknownTypeDefaultBranch)
 {
     EXPECT_NO_FATAL_FAILURE(
         CompatWrapper::instance()->d->ipcCompatSlot(99999, QString("{}")));
+}
+
+// A frontend killed without normal cleanup leaves the daemon with the old
+// session's SHARE_START status. Connecting a fresh frontend must clear it,
+// otherwise the new process rejects every incoming share request as busy.
+TEST(CompatWrapperStartup, ConnectClearsStaleCooperationStatus)
+{
+    QTemporaryDir runtimeDir;
+    ASSERT_TRUE(runtimeDir.isValid());
+
+    struct RuntimeDirScope {
+        QByteArray previous;
+        explicit RuntimeDirScope(const QString &dir)
+            : previous(qgetenv("XDG_RUNTIME_DIR"))
+        {
+            qputenv("XDG_RUNTIME_DIR", dir.toUtf8());
+        }
+        ~RuntimeDirScope()
+        {
+            if (previous.isEmpty())
+                qunsetenv("XDG_RUNTIME_DIR");
+            else
+                qputenv("XDG_RUNTIME_DIR", previous);
+        }
+    } runtimeScope(runtimeDir.path());
+
+    CompatTestBackend backend;
+    SlotIPCService service;
+    const QString ipcName = deepin_cross::CommonUitls::ipcServerName("dde-cooperation-daemon");
+    ASSERT_TRUE(service.listen(ipcName, &backend));
+
+    CompatWrapperPrivate priv(CompatWrapper::instance());
+    priv.ipcTimer->stop();
+    priv.onTimeConnectBackend();
+
+    EXPECT_EQ(backend.statusCalls, 1);
+    EXPECT_EQ(backend.lastStatus, 0);
+    EXPECT_EQ(backend.bindCalls, 1);
 }
