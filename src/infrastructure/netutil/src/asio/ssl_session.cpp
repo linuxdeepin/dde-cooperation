@@ -174,6 +174,15 @@ bool SSLSession::DisconnectAsync(bool dispatch)
         if (!IsConnected())
             return;
 
+        // A session that never completed its TLS handshake cannot run a TLS
+        // shutdown exchange. Close it immediately instead of waiting for a
+        // close_notify that may never arrive (slowloris / handshake timeout).
+        if (!IsHandshaked())
+        {
+            Disconnect(std::error_code());
+            return;
+        }
+
         asio::error_code ec;
 
         // Cancel the session socket

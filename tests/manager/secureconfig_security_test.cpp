@@ -16,6 +16,7 @@
 #include <QTest>
 
 #include <memory>
+#include <functional>
 #include <sys/stat.h>
 
 namespace {
@@ -107,4 +108,105 @@ TEST(SecureConfigSecurityTest, LocalCertificateIsTrusted)
     ASSERT_EQ(::stat(certPath.c_str(), &st), 0);
     EXPECT_EQ(st.st_mode & 0777, 0600);
 #endif
+}
+
+TEST(SecureConfigSecurityTest, TrustRoleSeparationRejectsCrossRoleCertificate)
+{
+    const std::string originalProfile =
+            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation).toStdString();
+    struct RestoreProfile {
+        std::string profile;
+        ~RestoreProfile() { SslCertConf::ins()->generateCertificate(profile); }
+    } restore { originalProfile };
+
+    QTemporaryDir profileA;
+    QTemporaryDir profileB;
+    ASSERT_TRUE(profileA.isValid());
+    ASSERT_TRUE(profileB.isValid());
+    ASSERT_TRUE(SslCertConf::ins()->generateCertificate(profileA.path().toStdString()));
+    const std::string certA = SslCertConf::ins()->getCertificatePath();
+    const std::string fpA = SslCertConf::ins()->getFingerPrint();
+    ASSERT_TRUE(SslCertConf::ins()->generateCertificate(profileB.path().toStdString()));
+    const std::string certB = SslCertConf::ins()->getCertificatePath();
+    const std::string fpB = SslCertConf::ins()->getFingerPrint();
+    ASSERT_FALSE(fpA.empty());
+    ASSERT_FALSE(fpB.empty());
+    EXPECT_NE(fpA, fpB);
+
+    auto makeContext = [](const std::string &cert, bool server) {
+        auto ctx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv13);
+        ctx->use_certificate_file(cert, asio::ssl::context::pem);
+        ctx->use_rsa_private_key_file(cert, asio::ssl::context::pem);
+        ctx->set_verify_callback(&SslCertConf::verifyPeerCertificate);
+        auto mode = static_cast<asio::ssl::verify_mode>(static_cast<int>(asio::ssl::verify_peer)
+                | (server ? static_cast<int>(asio::ssl::verify_fail_if_no_peer_cert) : 0));
+        ctx->set_verify_mode(mode);
+        return ctx;
+    };
+
+    auto waitFor = [](const std::function<bool()> &condition, int timeoutMs) {
+        QElapsedTimer timer;
+        timer.start();
+        while (!condition() && timer.elapsed() < timeoutMs)
+            QTest::qWait(10);
+        return condition();
+    };
+
+    auto service = std::make_shared<AsioService>();
+    service->Start();
+
+    int port = 23000 + QRandomGenerator::global()->bounded(1000);
+    {
+        // Current trust profile is B: A is trusted only in TrustedClients,
+        // which must not authenticate it as a TLS server.
+        SslCertConf::ins()->writeTrustPrint(false, fpA);
+
+        std::shared_ptr<ProtoServer> server;
+        bool started = false;
+        for (int attempt = 0; attempt < 10 && !started; ++attempt) {
+            port = 23000 + QRandomGenerator::global()->bounded(1000);
+            server = std::make_shared<ProtoServer>(service, makeContext(certA, true), port);
+            server->SetupReuseAddress(true);
+            server->SetupReusePort(true);
+            server->setCallbacks(std::make_shared<ServerCallbacks>());
+            started = server->Start();
+        }
+        ASSERT_TRUE(started);
+
+        auto client = std::make_shared<ProtoClient>(service, makeContext(certB, false),
+                                                    "127.0.0.1", port);
+        client->ConnectAsync();
+        QTest::qWait(500);
+        EXPECT_FALSE(client->IsHandshaked());
+
+        client->DisconnectAndStop();
+        server->Stop();
+    }
+
+    {
+        // Trusting A in TrustedServers allows the client-role verification.
+        SslCertConf::ins()->writeTrustPrint(true, fpA);
+
+        std::shared_ptr<ProtoServer> server;
+        bool started = false;
+        for (int attempt = 0; attempt < 10 && !started; ++attempt) {
+            port = 23000 + QRandomGenerator::global()->bounded(1000);
+            server = std::make_shared<ProtoServer>(service, makeContext(certA, true), port);
+            server->SetupReuseAddress(true);
+            server->SetupReusePort(true);
+            server->setCallbacks(std::make_shared<ServerCallbacks>());
+            started = server->Start();
+        }
+        ASSERT_TRUE(started);
+
+        auto client = std::make_shared<ProtoClient>(service, makeContext(certB, false),
+                                                    "127.0.0.1", port);
+        client->ConnectAsync();
+        EXPECT_TRUE(waitFor([&] { return client->IsHandshaked(); }, 3000));
+
+        client->DisconnectAndStop();
+        server->Stop();
+    }
+
+    service->Stop();
 }

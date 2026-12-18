@@ -35,6 +35,8 @@ public:
     void sessionListen(int port);
     bool sessionPing(QString ip, int port);
     int sessionConnect(QString ip, int port, QString password);
+    // Login using the already pinned peer TLS certificate (no PIN/QR flow).
+    int sessionConnectTrusted(QString ip, int port);
     void sessionDisconnect(QString ip);
     // useTunnel makes the file server listen on loopback only and announces a
     // temporary tunnel service instead of a directly reachable endpoint.

@@ -40,6 +40,10 @@ endif()
 target_include_directories(${PROJECT_NAME} PUBLIC ${OPENSSL_INCLUDE_DIR})
 target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(${PROJECT_NAME} ${OPENSSL_LIBRARIES})
+if(WIN32)
+    # Private-key ACL hardening uses the Windows security APIs.
+    target_link_libraries(${PROJECT_NAME} advapi32)
+endif()
 
 if(FPIC)
     set_target_properties(${PROJECT_NAME} PROPERTIES POSITION_INDEPENDENT_CODE ON)

@@ -14,6 +14,7 @@
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
+#include <openssl/ssl.h>
 #include <openssl/x509.h>
 
 SslCertConf *SslCertConf::ins()
@@ -36,12 +37,7 @@ bool SslCertConf::generateCertificate(const std::string &profile)
             if (!sslconf::fs::exists(cert_dir)) {
                 sslconf::fs::create_directories(cert_dir);
             }
-#if !SYSAPI_WIN32
-            std::error_code permEc;
-            sslconf::fs::permissions(cert_dir,
-                    sslconf::fs::perms::owner_all,
-                    sslconf::fs::perm_options::replace, permEc);
-#endif
+            sslconf::enforce_private_directory_permissions(cert_dir);
 
             sslconf::generate_pem_self_signed_cert(cert_path.u8string());
         }  catch (const std::exception &e) {
@@ -51,18 +47,32 @@ bool SslCertConf::generateCertificate(const std::string &profile)
 
         //std::cout << "SSL certificate generated." << std::endl;
     }
-#if !SYSAPI_WIN32
-    {
-        std::error_code permEc;
+    try {
         // Tighten existing installations as well as newly generated keys.
-        sslconf::fs::permissions(cert_path,
-                sslconf::fs::perms::owner_read | sslconf::fs::perms::owner_write,
-                sslconf::fs::perm_options::replace, permEc);
+        sslconf::enforce_private_file_permissions(cert_path);
+        sslconf::enforce_private_directory_permissions(cert_path.parent_path());
+    } catch (const std::exception &e) {
+        std::cout << "Could not secure certificate permissions: " << e.what() << std::endl;
+        return false;
     }
-#endif
 
     // gen the fingerprint by cert.
     return generate_fingerprint(cert_path);
+}
+
+bool SslCertConf::rotateCertificate(const std::string &profile)
+{
+    auto profile_path = sslconf::fs::u8path(profile.c_str());
+    sslconf::DataDirectories::profile(profile_path);
+    auto cert_path = sslconf::DataDirectories::ssl_certificate_path();
+    std::error_code ec;
+    sslconf::fs::remove(cert_path, ec);
+    if (sslconf::fs::exists(cert_path)) {
+        std::cout << "Could not remove old certificate for rotation: " << cert_path.u8string()
+                  << std::endl;
+        return false;
+    }
+    return generateCertificate(profile);
 }
 
 std::string SslCertConf::getCertificatePath()
@@ -87,11 +97,34 @@ void SslCertConf::writeTrustPrint(bool server, const std::string &print)
     if (!sslconf::fs::exists(trust_dir)) {
         sslconf::fs::create_directories(trust_dir);
     }
+    try {
+        sslconf::enforce_private_directory_permissions(trust_dir);
+    } catch (const std::exception &e) {
+        std::cout << "Could not secure trust directory permissions: " << e.what() << std::endl;
+    }
 
     sslconf::FingerprintDatabase db;
     auto sha256 = db.parse_db_line(print);
+    if (!sha256.valid())
+        return;
     db.add_trusted(sha256);
     db.write(trust_path);
+}
+
+bool SslCertConf::revokeTrustPrint(bool server, const std::string &print)
+{
+    auto trust_path = server ? sslconf::DataDirectories::trusted_servers_ssl_fingerprints_path()
+                             : sslconf::DataDirectories::trusted_clients_ssl_fingerprints_path();
+    if (!sslconf::fs::exists(trust_path))
+        return false;
+
+    sslconf::FingerprintDatabase db;
+    db.read(trust_path);
+    const auto fingerprint = db.parse_db_line(print);
+    if (!fingerprint.valid() || !db.remove_trusted(fingerprint))
+        return false;
+    db.write(trust_path);
+    return true;
 }
 
 SslCertConf::SslCertConf()
@@ -99,6 +132,13 @@ SslCertConf::SslCertConf()
 }
 
 bool SslCertConf::isTrustedFingerprint(const std::string &fingerprintLine) const
+{
+    return isTrustedFingerprintForRole(fingerprintLine, TrustRole::Server)
+            || isTrustedFingerprintForRole(fingerprintLine, TrustRole::Client);
+}
+
+bool SslCertConf::isTrustedFingerprintForRole(const std::string &fingerprintLine,
+                                              TrustRole role) const
 {
     if (fingerprintLine.empty())
         return false;
@@ -114,12 +154,37 @@ bool SslCertConf::isTrustedFingerprint(const std::string &fingerprintLine) const
         db.read(path);
         return db.is_trusted(fp);
     };
-    return contains(sslconf::DataDirectories::local_ssl_fingerprints_path())
-        || contains(sslconf::DataDirectories::trusted_servers_ssl_fingerprints_path())
-        || contains(sslconf::DataDirectories::trusted_clients_ssl_fingerprints_path());
+    if (contains(sslconf::DataDirectories::local_ssl_fingerprints_path()))
+        return true;
+    const auto &rolePath = (role == TrustRole::Server)
+            ? sslconf::DataDirectories::trusted_servers_ssl_fingerprints_path()
+            : sslconf::DataDirectories::trusted_clients_ssl_fingerprints_path();
+    return contains(rolePath);
 }
 
-int SslCertConf::verifyPeerCertificate(int preverify_ok, X509_STORE_CTX *ctx)
+bool SslCertConf::isCertificateValidForRole(X509 *cert, TrustRole role, std::string *reason)
+{
+    return sslconf::check_certificate_for_role(
+            cert,
+            role == TrustRole::Server ? sslconf::CertificateRole::Server
+                                      : sslconf::CertificateRole::Client,
+            reason);
+}
+
+std::string SslCertConf::fingerprintOfCertificate(X509 *cert)
+{
+    if (!cert)
+        return {};
+    try {
+        const auto fp = sslconf::get_ssl_cert_fingerprint(cert, sslconf::FingerprintType::SHA256);
+        return sslconf::FingerprintDatabase::to_db_line(fp);
+    } catch (...) {
+        return {};
+    }
+}
+
+int SslCertConf::verifyPeerCertificateForRole(int preverify_ok, X509_STORE_CTX *ctx,
+                                              TrustRole role)
 {
     (void)preverify_ok;
     if (!ctx)
@@ -128,12 +193,30 @@ int SslCertConf::verifyPeerCertificate(int preverify_ok, X509_STORE_CTX *ctx)
     if (!cert)
         return 0;
     try {
+        if (!isCertificateValidForRole(cert, role))
+            return 0;
         const auto fp = sslconf::get_ssl_cert_fingerprint(cert, sslconf::FingerprintType::SHA256);
         const std::string line = sslconf::FingerprintDatabase::to_db_line(fp);
-        return SslCertConf::ins()->isTrustedFingerprint(line) ? 1 : 0;
+        return SslCertConf::ins()->isTrustedFingerprintForRole(line, role) ? 1 : 0;
     } catch (...) {
         return 0;
     }
+}
+
+int SslCertConf::verifyPeerCertificate(int preverify_ok, X509_STORE_CTX *ctx)
+{
+    // Determine the peer's role from the local TLS side: a local server is
+    // verifying a client certificate and vice versa.
+    TrustRole role = TrustRole::Server;
+    if (ctx) {
+        const int exIndex = SSL_get_ex_data_X509_STORE_CTX_idx();
+        if (exIndex >= 0) {
+            SSL *ssl = static_cast<SSL *>(X509_STORE_CTX_get_ex_data(ctx, exIndex));
+            if (ssl && SSL_is_server(ssl))
+                role = TrustRole::Client;
+        }
+    }
+    return verifyPeerCertificateForRole(preverify_ok, ctx, role);
 }
 
 bool SslCertConf::generate_fingerprint(const gfs::path &cert_path)
@@ -199,6 +282,13 @@ bool SslCertConf::is_certificate_valid(const gfs::path &path)
     if (bits < 2048) {
         // We could have small keys in old installations
         std::cout << "Public key in default certificate key file is too small." << std::endl;
+        return false;
+    }
+
+    std::string reason;
+    if (!sslconf::check_certificate_for_role(cert, sslconf::CertificateRole::Server, &reason)
+        || !sslconf::check_certificate_for_role(cert, sslconf::CertificateRole::Client, &reason)) {
+        std::cout << "Default certificate is no longer valid: " << reason << std::endl;
         return false;
     }
 

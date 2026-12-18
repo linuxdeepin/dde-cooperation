@@ -25,6 +25,17 @@ public:
 
     bool hasConnected(const std::string &ip) override;
 
+    // Bound accepted connections and unauthenticated TLS handshakes so a peer
+    // cannot exhaust sockets or hold sessions open forever.
+    void setMaxConnections(size_t maxConnections) { _max_connections = maxConnections; }
+    size_t maxConnections() const { return _max_connections; }
+    void setHandshakeTimeoutMs(int timeoutMs) { _handshake_timeout_ms = timeoutMs; }
+    int handshakeTimeoutMs() const { return _handshake_timeout_ms; }
+
+    // Disconnect exactly one server session by its session id, leaving other
+    // connected peers untouched.
+    bool disconnectSession(const std::string &sessionId);
+
 protected:
     std::shared_ptr<NetUtil::Asio::SSLSession> CreateSession(const std::shared_ptr<NetUtil::Asio::SSLServer> &server) override;
 
@@ -62,6 +73,9 @@ private:
     std::shared_ptr<Timer> _ping_timer { nullptr };
     // <ip, pinged>
     std::map<std::string, std::atomic<int>> _ping_remotes;
+
+    size_t _max_connections { 64 };
+    int _handshake_timeout_ms { 10000 };
 };
 
 #endif // PROTOSERVER_H

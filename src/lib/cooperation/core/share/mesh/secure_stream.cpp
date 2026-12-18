@@ -141,6 +141,17 @@ bool verifyPeerFingerprint(SSL *ssl, const std::filesystem::path &trustedDb,
     if (!certificate)
         return errorOut(error, "peer did not present a TLS certificate");
 
+    // The chain is intentionally ignored for these self-signed certificates;
+    // still enforce validity period and key usage for the peer's TLS role.
+    const sslconf::CertificateRole peerRole = SSL_is_server(ssl)
+            ? sslconf::CertificateRole::Client
+            : sslconf::CertificateRole::Server;
+    std::string certificateError;
+    if (!sslconf::check_certificate_for_role(certificate, peerRole, &certificateError)) {
+        X509_free(certificate);
+        return errorOut(error, "peer certificate rejected: " + certificateError);
+    }
+
     sslconf::FingerprintData sha256;
     try {
         sha256 = sslconf::get_ssl_cert_fingerprint(certificate, sslconf::FingerprintType::SHA256);

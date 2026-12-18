@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -22,6 +22,10 @@ void FingerprintDatabase::write(const fs::path& path)
     std::ofstream file;
     open_utf8_path(file, path, std::ios_base::out);
     write_stream(file);
+    file.close();
+    // Trust databases are security-sensitive configuration: keep them private
+    // to the owning user as well.
+    enforce_private_file_permissions(path);
 }
 
 void FingerprintDatabase::read_stream(std::istream& stream)
@@ -67,6 +71,16 @@ void FingerprintDatabase::add_trusted(const FingerprintData& fingerprint)
         return;
     }
     fingerprints_.push_back(fingerprint);
+}
+
+bool FingerprintDatabase::remove_trusted(const FingerprintData& fingerprint)
+{
+    auto found_it = std::find(fingerprints_.begin(), fingerprints_.end(), fingerprint);
+    if (found_it == fingerprints_.end()) {
+        return false;
+    }
+    fingerprints_.erase(found_it);
+    return true;
 }
 
 bool FingerprintDatabase::is_trusted(const FingerprintData& fingerprint)

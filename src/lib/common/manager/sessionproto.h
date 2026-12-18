@@ -19,6 +19,10 @@
 #define SESSION_TCP_PORT  51616
 #define WEB_TCP_PORT  SESSION_TCP_PORT + 2
 
+// Maximum JSON payload accepted in one RPC frame. Large enough for transfer
+// name lists while bounding per-message parse and allocation work.
+inline constexpr int64_t SESSION_MAX_JSON_FRAME_SIZE = 1024 * 1024;
+
 enum LoginStatus {
     LOGIN_SUCCESS = 666,
     LOGIN_DENIED = 444
@@ -54,16 +58,27 @@ using ExtenMessageHandler = std::function<bool(int32_t mask, const picojson::val
 struct LoginMessage {
     std::string name;
     std::string auth;
+    // Empty/"pin" keeps pairing-PIN authentication; "cert" authenticates a
+    // peer whose TLS certificate fingerprint is already trusted for the role.
+    std::string method;
 
     void from_json(const picojson::value& _x_) {
         name = _x_.get("name").to_str();
         auth = _x_.get("auth").to_str();
+        method.clear();
+        if (_x_.contains("method")) {
+            const auto &value = _x_.get("method");
+            if (value.is<std::string>())
+                method = value.get<std::string>();
+        }
     }
 
     picojson::value as_json() const {
         picojson::object obj;
         obj["name"] = picojson::value(name);
         obj["auth"] = picojson::value(auth);
+        if (!method.empty())
+            obj["method"] = picojson::value(method);
         return picojson::value(obj);
     }
 };

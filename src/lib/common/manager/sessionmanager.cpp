@@ -210,6 +210,27 @@ int SessionManager::sessionConnect(QString ip, int port, QString password)
     return 0;
 }
 
+int SessionManager::sessionConnectTrusted(QString ip, int port)
+{
+    LOG << "sessionConnectTrusted: " << ip.toStdString();
+    if (_session_worker->isClientLogin(ip) || _session_worker->isServerLogined(ip)) {
+        DLOG << "Peer is already logged in:" << ip.toStdString();
+        return 1;
+    }
+    if (!_session_worker->netTouch(ip, port))
+        return -1;
+
+    LoginMessage req;
+    req.name = deepin_cross::CommonUitls::getIpForTarget(ip);
+    req.method = "cert";
+    req.auth = "";
+
+    QString jsonMsg = req.as_json().serialize().c_str();
+    sendRpcRequest(ip, REQ_LOGIN, jsonMsg);
+
+    return 0;
+}
+
 void SessionManager::sessionDisconnect(QString ip)
 {
     LOG << "session disconnect:" << ip.toStdString();

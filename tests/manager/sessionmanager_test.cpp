@@ -265,6 +265,50 @@ TEST_F(SessionManagerTest, SessionConnectSuccess)
     EXPECT_EQ(result, 0);
 }
 
+static bool stub_isServerLogined_false(SessionWorker *, const QString &) { return false; }
+static QString g_trustedRpcTarget;
+static std::string g_trustedRpcJson;
+static int g_trustedRpcMask = -1;
+static bool stub_sendAsyncRequest_capture(SessionWorker *, const QString &target,
+                                          const proto::OriginMessage &request)
+{
+    g_trustedRpcTarget = target;
+    g_trustedRpcMask = request.mask;
+    g_trustedRpcJson = request.json_msg;
+    return true;
+}
+
+TEST_F(SessionManagerTest, SessionConnectTrustedNetTouchFail)
+{
+    Stub stub;
+    stub.set(ADDR(SessionWorker, isClientLogin), stub_isClientLogin_false);
+    stub.set(ADDR(SessionWorker, isServerLogined), stub_isServerLogined_false);
+    stub.set(ADDR(SessionWorker, netTouch), stub_netTouch_false);
+    EXPECT_EQ(mgr->sessionConnectTrusted("192.168.1.1", 51598), -1);
+}
+
+TEST_F(SessionManagerTest, SessionConnectTrustedSendsCertLoginWithoutPin)
+{
+    Stub stub;
+    stub.set(ADDR(SessionWorker, isClientLogin), stub_isClientLogin_false);
+    stub.set(ADDR(SessionWorker, isServerLogined), stub_isServerLogined_false);
+    stub.set(ADDR(SessionWorker, netTouch), stub_netTouch_true);
+    stub.set(ADDR(SessionWorker, sendAsyncRequest), stub_sendAsyncRequest_capture);
+    g_trustedRpcTarget.clear();
+    g_trustedRpcJson.clear();
+    g_trustedRpcMask = -1;
+
+    EXPECT_EQ(mgr->sessionConnectTrusted("10.0.0.5", 51598), 0);
+    EXPECT_EQ(g_trustedRpcTarget, QStringLiteral("10.0.0.5"));
+    EXPECT_EQ(g_trustedRpcMask, REQ_LOGIN);
+    picojson::value value;
+    ASSERT_TRUE(picojson::parse(value, g_trustedRpcJson).empty());
+    LoginMessage login;
+    login.from_json(value);
+    EXPECT_EQ(login.method, "cert");
+    EXPECT_TRUE(login.auth.empty());
+}
+
 // ---- TransferWorker stubs for sendFiles/recvFiles ----
 static bool stub_tryStartSend_true(TransferWorker *, QStringList, int, std::vector<std::string> *, std::string *) { return true; }
 static bool stub_tryStartSend_false(TransferWorker *, QStringList, int, std::vector<std::string> *, std::string *) { return false; }
