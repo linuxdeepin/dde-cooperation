@@ -149,7 +149,7 @@ void ProtoClient::onDisconnected()
 
     bool retry = true;
     if (_callbacks) {
-        _callbacks->onSessionClosed("__client__");
+        _callbacks->onSessionClosed(sessionId());
         //can not get the remote address if has not connected yet.
         std::string host = connectedHost();
         retry = _callbacks->onStateChanged(RPC_DISCONNECTED, host);
@@ -191,7 +191,7 @@ void ProtoClient::onReceive(const ::proto::DisconnectRequest &request)
 void ProtoClient::onReceive(const ::proto::OriginMessage &response)
 {
     // Tunnel frames are neither responses nor remote RPC requests.
-    if (_callbacks && _callbacks->onTunnelMessage(connectedHost(), response))
+    if (_callbacks && _callbacks->onTunnelMessage(sessionId(), connectedHost(), response))
         return;
 
     // A response is identified by the id of the request it answers. Anything
@@ -204,7 +204,7 @@ void ProtoClient::onReceive(const ::proto::OriginMessage &response)
     proto::OriginMessage reply;
 
     if (_callbacks) {
-        _callbacks->onReceivedMessage("__client__", connectedHost(), response, &reply);
+        _callbacks->onReceivedMessage(sessionId(), connectedHost(), response, &reply);
     } else {
         reply.id = response.id;
         reply.mask = response.mask;
@@ -248,4 +248,12 @@ void ProtoClient::onReceived(const void *buffer, size_t size)
 size_t ProtoClient::onSend(const void *data, size_t size)
 {
     return SendAsync(data, size) ? size : 0;
+}
+
+void ProtoClient::onReceiveError(const char *reason)
+{
+    std::cerr << "ProtoClient protocol error: "
+              << (reason ? reason : "invalid frame")
+              << ", closing connection" << std::endl;
+    DisconnectAsync();
 }

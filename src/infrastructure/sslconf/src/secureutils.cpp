@@ -15,9 +15,122 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <stdexcept>
 
 namespace sslconf {
+
+namespace {
+
+void setCertificateError(std::string* reason, const std::string& message)
+{
+    if (reason)
+        *reason = message;
+}
+
+bool asn1TimeToEpoch(const ASN1_TIME* time, std::int64_t* epoch)
+{
+    if (!time || !epoch)
+        return false;
+    struct tm tm {};
+    if (ASN1_TIME_to_tm(time, &tm) != 1)
+        return false;
+
+    // Convert the UTC civil date to a Unix timestamp without depending on the
+    // process timezone (timegm is not portable, especially on Windows).
+    int year = tm.tm_year + 1900;
+    const unsigned month = static_cast<unsigned>(tm.tm_mon + 1);
+    const unsigned day = static_cast<unsigned>(tm.tm_mday);
+    year -= month <= 2;
+    const int era = (year >= 0 ? year : year - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(year - era * 400);
+    const unsigned doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    const std::int64_t days = static_cast<std::int64_t>(era) * 146097
+            + static_cast<std::int64_t>(doe) - 719468;
+    *epoch = days * 86400 + tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec;
+    return true;
+}
+
+}   // namespace
+
+bool check_certificate_validity(X509* cert, std::string* reason)
+{
+    if (!cert) {
+        setCertificateError(reason, "missing certificate");
+        return false;
+    }
+
+    std::int64_t notBefore = 0;
+    std::int64_t notAfter = 0;
+    if (!asn1TimeToEpoch(X509_get0_notBefore(cert), &notBefore)
+        || !asn1TimeToEpoch(X509_get0_notAfter(cert), &notAfter)) {
+        setCertificateError(reason, "invalid certificate validity period");
+        return false;
+    }
+
+    const std::int64_t now = static_cast<std::int64_t>(std::time(nullptr));
+    if (now < notBefore) {
+        setCertificateError(reason, "certificate is not yet valid");
+        return false;
+    }
+    if (now > notAfter) {
+        setCertificateError(reason, "certificate has expired");
+        return false;
+    }
+    return true;
+}
+
+bool check_certificate_key_usage(X509* cert, CertificateRole role, std::string* reason)
+{
+    if (!cert) {
+        setCertificateError(reason, "missing certificate");
+        return false;
+    }
+
+    ASN1_BIT_STRING* keyUsage = static_cast<ASN1_BIT_STRING*>(
+            X509_get_ext_d2i(cert, NID_key_usage, nullptr, nullptr));
+    if (!keyUsage) {
+        setCertificateError(reason, "certificate is missing key usage extension");
+        return false;
+    }
+    const bool digitalSignature = ASN1_BIT_STRING_get_bit(keyUsage, 0) != 0;
+    ASN1_BIT_STRING_free(keyUsage);
+    if (!digitalSignature) {
+        setCertificateError(reason, "certificate key usage lacks digitalSignature");
+        return false;
+    }
+
+    EXTENDED_KEY_USAGE* eku = static_cast<EXTENDED_KEY_USAGE*>(
+            X509_get_ext_d2i(cert, NID_ext_key_usage, nullptr, nullptr));
+    if (!eku) {
+        setCertificateError(reason, "certificate is missing extended key usage extension");
+        return false;
+    }
+    const int required = (role == CertificateRole::Server) ? NID_server_auth : NID_client_auth;
+    bool purposeOk = false;
+    for (int i = 0; i < sk_ASN1_OBJECT_num(eku); ++i) {
+        const ASN1_OBJECT* obj = sk_ASN1_OBJECT_value(eku, i);
+        if (obj && OBJ_obj2nid(obj) == required) {
+            purposeOk = true;
+            break;
+        }
+    }
+    EXTENDED_KEY_USAGE_free(eku);
+    if (!purposeOk) {
+        setCertificateError(reason,
+                            std::string("certificate extended key usage does not allow ")
+                                    + (role == CertificateRole::Server ? "serverAuth" : "clientAuth"));
+        return false;
+    }
+    return true;
+}
+
+bool check_certificate_for_role(X509* cert, CertificateRole role, std::string* reason)
+{
+    return check_certificate_validity(cert, reason)
+            && check_certificate_key_usage(cert, role, reason);
+}
 
 const EVP_MD* getDigestbyType(FingerprintType type)
 {
@@ -132,6 +245,7 @@ void generate_pem_self_signed_cert(const std::string& path)
     }
     auto cert_free = sslconf::finally([cert]() { X509_free(cert); });
 
+    X509_set_version(cert, 2);
     ASN1_INTEGER_set(X509_get_serialNumber(cert), 1);
     X509_gmtime_adj(X509_get_notBefore(cert), 0);
     X509_gmtime_adj(X509_get_notAfter(cert), expiration_days * 24 * 3600);
@@ -142,7 +256,27 @@ void generate_pem_self_signed_cert(const std::string& path)
                                reinterpret_cast<const unsigned char *>("sslconf"), -1, -1, 0);
     X509_set_issuer_name(cert, name);
 
-    X509_sign(cert, private_key, EVP_sha256());
+    // Add the extensions required by our role-aware certificate checks. The
+    // same self-signed certificate is used for both TLS server and client
+    // roles, so it must allow both extended key usages.
+    X509V3_CTX v3ctx;
+    X509V3_set_ctx_nodb(&v3ctx);
+    X509V3_set_ctx(&v3ctx, cert, cert, nullptr, nullptr, 0);
+    const auto addExtension = [&](int nid, const char* value) {
+        X509_EXTENSION* extension = X509V3_EXT_conf_nid(nullptr, &v3ctx, nid, value);
+        if (!extension)
+            throw std::runtime_error("Could not create certificate extension");
+        const bool added = X509_add_ext(cert, extension, -1) == 1;
+        X509_EXTENSION_free(extension);
+        if (!added)
+            throw std::runtime_error("Could not add certificate extension");
+    };
+    addExtension(NID_basic_constraints, "critical,CA:FALSE");
+    addExtension(NID_key_usage, "critical,digitalSignature,keyEncipherment");
+    addExtension(NID_ext_key_usage, "serverAuth,clientAuth");
+
+    if (X509_sign(cert, private_key, EVP_sha256()) <= 0)
+        throw std::runtime_error("Could not sign certificate");
 
     BIO* bio = BIO_new(BIO_s_mem());
     if (!bio) {

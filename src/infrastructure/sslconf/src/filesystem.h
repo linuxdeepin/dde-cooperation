@@ -31,6 +31,15 @@ std::FILE* fopen_utf8_path(const fs::path& path, const std::string& mode);
 std::string read_file(const fs::path& path);
 void write_file(const fs::path& path, const char* data, std::size_t size);
 
+// Tighten private files/directories to be usable only by the owning user:
+// POSIX mode 0600/0700, Windows owner-only protected DACL. Throws on failure.
+void enforce_private_file_permissions(const fs::path& path);
+void enforce_private_directory_permissions(const fs::path& path);
+
+// Return true when the path is already owner-only (POSIX mode check or
+// Windows DACL check).
+bool has_owner_only_permissions(const fs::path& path);
+
 } // namespace sslconf
 
 #endif

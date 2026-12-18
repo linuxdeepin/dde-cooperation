@@ -122,9 +122,12 @@ void Receiver::receive(const void* data, size_t size)
 
         // Check the message full size
         size_t min_size = _final ? (4 + 4) : (4 + 4 + 4 + 4);
-        assert((message_size >= min_size) && "Invalid receive data!");
-        if (message_size < min_size)
+        if ((message_size < min_size) || ((_max_message_size > 0) && (message_size > _max_message_size)))
+        {
+            reset();
+            onReceiveError((message_size < min_size) ? "Invalid frame size" : "Frame size limit exceeded");
             return;
+        }
 
         // Try to receive message body
         bool message_found = false;

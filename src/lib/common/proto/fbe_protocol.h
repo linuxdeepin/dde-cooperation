@@ -94,6 +94,11 @@ public:
     // Reset the receiver buffer
     void reset() noexcept { _buffer->reset(); }
 
+    // Get the maximum accepted frame size (0 means unlimited)
+    size_t max_message_size() const noexcept { return _max_message_size; }
+    // Set the maximum accepted frame size (0 means unlimited)
+    void set_max_message_size(size_t size) noexcept { _max_message_size = size; }
+
     // Receive data
     void receive(const void* data, size_t size);
 
@@ -102,14 +107,17 @@ protected:
     virtual bool onReceive(size_t type, const void* data, size_t size) = 0;
     // Receive log message handler
     virtual void onReceiveLog(const std::string& message) const {}
+    // Receive protocol/frame error handler
+    virtual void onReceiveError(const char* /*reason*/) {}
 
 protected:
     std::shared_ptr<FBEBuffer> _buffer;
     bool _logging;
     bool _final;
+    size_t _max_message_size;
 
     Receiver() : Receiver(nullptr) {}
-    Receiver(const std::shared_ptr<FBEBuffer>& buffer) : _logging(false), _final(false) { _buffer = buffer ? buffer : std::make_shared<FBEBuffer>(); }
+    Receiver(const std::shared_ptr<FBEBuffer>& buffer) : _logging(false), _final(false), _max_message_size(0) { _buffer = buffer ? buffer : std::make_shared<FBEBuffer>(); }
 
     // Enable/Disable final protocol
     void final(bool enable) noexcept { _final = enable; }

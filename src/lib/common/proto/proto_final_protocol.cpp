@@ -96,9 +96,17 @@ bool FinalReceiver::onReceive(size_t type, const void* data, size_t size)
         {
             // Deserialize the value from the FBE stream
             OriginMessageModel.attach(data, size);
-            assert(OriginMessageModel.verify() && "proto::OriginMessage validation failed!");
+            if (!OriginMessageModel.verify())
+            {
+                onReceiveError("Invalid proto::OriginMessage frame");
+                return false;
+            }
             [[maybe_unused]] size_t deserialized = OriginMessageModel.deserialize(OriginMessageValue);
-            assert((deserialized > 0) && "proto::OriginMessage deserialization failed!");
+            if (deserialized == 0)
+            {
+                onReceiveError("Invalid proto::OriginMessage frame");
+                return false;
+            }
 
             // Log the value
             if (this->_logging)
@@ -115,9 +123,17 @@ bool FinalReceiver::onReceive(size_t type, const void* data, size_t size)
         {
             // Deserialize the value from the FBE stream
             MessageRejectModel.attach(data, size);
-            assert(MessageRejectModel.verify() && "proto::MessageReject validation failed!");
+            if (!MessageRejectModel.verify())
+            {
+                onReceiveError("Invalid proto::MessageReject frame");
+                return false;
+            }
             [[maybe_unused]] size_t deserialized = MessageRejectModel.deserialize(MessageRejectValue);
-            assert((deserialized > 0) && "proto::MessageReject deserialization failed!");
+            if (deserialized == 0)
+            {
+                onReceiveError("Invalid proto::MessageReject frame");
+                return false;
+            }
 
             // Log the value
             if (this->_logging)
@@ -134,9 +150,17 @@ bool FinalReceiver::onReceive(size_t type, const void* data, size_t size)
         {
             // Deserialize the value from the FBE stream
             MessageNotifyModel.attach(data, size);
-            assert(MessageNotifyModel.verify() && "proto::MessageNotify validation failed!");
+            if (!MessageNotifyModel.verify())
+            {
+                onReceiveError("Invalid proto::MessageNotify frame");
+                return false;
+            }
             [[maybe_unused]] size_t deserialized = MessageNotifyModel.deserialize(MessageNotifyValue);
-            assert((deserialized > 0) && "proto::MessageNotify deserialization failed!");
+            if (deserialized == 0)
+            {
+                onReceiveError("Invalid proto::MessageNotify frame");
+                return false;
+            }
 
             // Log the value
             if (this->_logging)
@@ -153,9 +177,17 @@ bool FinalReceiver::onReceive(size_t type, const void* data, size_t size)
         {
             // Deserialize the value from the FBE stream
             DisconnectRequestModel.attach(data, size);
-            assert(DisconnectRequestModel.verify() && "proto::DisconnectRequest validation failed!");
+            if (!DisconnectRequestModel.verify())
+            {
+                onReceiveError("Invalid proto::DisconnectRequest frame");
+                return false;
+            }
             [[maybe_unused]] size_t deserialized = DisconnectRequestModel.deserialize(DisconnectRequestValue);
-            assert((deserialized > 0) && "proto::DisconnectRequest deserialization failed!");
+            if (deserialized == 0)
+            {
+                onReceiveError("Invalid proto::DisconnectRequest frame");
+                return false;
+            }
 
             // Log the value
             if (this->_logging)

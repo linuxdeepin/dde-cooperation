@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2025 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -13,6 +13,25 @@
 #include <vector>
 
 namespace sslconf {
+
+// Role a peer certificate is being validated for during a TLS handshake.
+enum class CertificateRole {
+    Server,   // peer acts as TLS server (we are the client)
+    Client,   // peer acts as TLS client (we are the server)
+};
+
+// Validate the certificate validity period (notBefore/notAfter) against the
+// current UTC time. Self-signed pinned certificates do not have a trusted CA
+// chain, so validity and purpose must be checked explicitly.
+bool check_certificate_validity(X509* cert, std::string* reason = nullptr);
+
+// Validate keyUsage (digitalSignature) and extendedKeyUsage for the given role.
+bool check_certificate_key_usage(X509* cert, CertificateRole role,
+                                 std::string* reason = nullptr);
+
+// Combined validity + key usage check used by TLS fingerprint pinning.
+bool check_certificate_for_role(X509* cert, CertificateRole role,
+                                std::string* reason = nullptr);
 
 std::string format_ssl_fingerprint(const std::vector<std::uint8_t>& fingerprint,
                                    bool separator = true);

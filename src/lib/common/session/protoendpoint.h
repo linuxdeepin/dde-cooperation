@@ -15,12 +15,21 @@
 // hearbeat timeout
 #define HEARTBEAT_INTERVAL 2
 
+// Upper bound for one serialized FBE frame (JSON payload plus its FBE header).
+// A peer must not be able to force unbounded buffering by declaring a huge
+// message length before authentication.
+inline constexpr size_t PROTO_MAX_FRAME_SIZE = 1024 * 1024 + 64 * 1024;
+
 using NetUtil::Asio::Timer;
 using RpcHandler = std::function<void(int32_t type, const std::string &response)>;
 
 class ProtoEndpoint: public FBE::proto::FinalClient
 {
 public:
+    ProtoEndpoint()
+    {
+        set_max_message_size(PROTO_MAX_FRAME_SIZE);
+    }
 
     void setCallbacks(std::shared_ptr<SessionCallInterface> callbacks);
 

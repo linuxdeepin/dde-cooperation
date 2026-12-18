@@ -19,11 +19,68 @@
 #else
 #include <io.h>
 #include <sys/stat.h>
+#include <windows.h>
+#include <aclapi.h>
+#include <sddl.h>
+#include <vector>
 #endif
 
 namespace sslconf {
 
 namespace {
+
+#if SYSAPI_WIN32
+std::wstring current_user_sid_string()
+{
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+        throw std::runtime_error("could not open process token");
+
+    DWORD needed = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &needed);
+    std::vector<BYTE> buffer(needed);
+    if (needed == 0 || !GetTokenInformation(token, TokenUser, buffer.data(), needed, &needed)) {
+        CloseHandle(token);
+        throw std::runtime_error("could not query process token user");
+    }
+    auto *user = reinterpret_cast<TOKEN_USER *>(buffer.data());
+    LPWSTR sidString = nullptr;
+    if (!ConvertSidToStringSidW(user->User.Sid, &sidString)) {
+        CloseHandle(token);
+        throw std::runtime_error("could not convert user SID");
+    }
+    std::wstring result(sidString);
+    LocalFree(sidString);
+    CloseHandle(token);
+    return result;
+}
+
+void apply_owner_only_dacl(const fs::path &path)
+{
+    const std::wstring sddl = L"D:P(A;;FA;;;" + current_user_sid_string() + L")";
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(),
+                                                              SDDL_REVISION_1, &sd, nullptr))
+        throw std::runtime_error("could not build owner-only security descriptor");
+
+    BOOL daclPresent = FALSE;
+    BOOL daclDefaulted = FALSE;
+    PACL dacl = nullptr;
+    if (!GetSecurityDescriptorDacl(sd, &daclPresent, &dacl, &daclDefaulted) || !daclPresent) {
+        LocalFree(sd);
+        throw std::runtime_error("could not extract owner-only DACL");
+    }
+
+    std::wstring nativePath = path.native();
+    const DWORD rc = SetNamedSecurityInfoW(
+            nativePath.data(), SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            nullptr, nullptr, dacl, nullptr);
+    LocalFree(sd);
+    if (rc != ERROR_SUCCESS)
+        throw std::runtime_error("could not secure file permissions: " + path.u8string());
+}
+#endif
 
 template<class Stream>
 void open_utf8_path_impl(Stream& stream, const fs::path& path, std::ios_base::openmode mode)
@@ -87,7 +144,7 @@ void write_file(const fs::path& path, const char* data, std::size_t size)
     if (!stream)
         throw std::runtime_error("could not write file: " + path.u8string());
     stream.close();
-    _chmod(path.native().c_str(), _S_IREAD | _S_IWRITE);
+    apply_owner_only_dacl(path);
 #else
     const int fd = ::open(path.native().c_str(), O_WRONLY | O_CREAT | O_TRUNC,
                           S_IRUSR | S_IWUSR);
@@ -116,6 +173,93 @@ void write_file(const fs::path& path, const char* data, std::size_t size)
     }
     if (::close(fd) != 0)
         throw std::runtime_error("could not close file: " + path.u8string());
+#endif
+}
+
+void enforce_private_file_permissions(const fs::path& path)
+{
+#if SYSAPI_WIN32
+    apply_owner_only_dacl(path);
+#else
+    if (::chmod(path.native().c_str(), S_IRUSR | S_IWUSR) != 0) {
+        throw std::runtime_error("could not secure file permissions: " + path.u8string()
+                                 + ": " + std::strerror(errno));
+    }
+#endif
+}
+
+void enforce_private_directory_permissions(const fs::path& path)
+{
+#if SYSAPI_WIN32
+    apply_owner_only_dacl(path);
+#else
+    if (::chmod(path.native().c_str(), S_IRWXU) != 0) {
+        throw std::runtime_error("could not secure directory permissions: " + path.u8string()
+                                 + ": " + std::strerror(errno));
+    }
+#endif
+}
+
+bool has_owner_only_permissions(const fs::path& path)
+{
+#if SYSAPI_WIN32
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    const DWORD rc = GetNamedSecurityInfoW(path.native().c_str(), SE_FILE_OBJECT,
+                                          DACL_SECURITY_INFORMATION, nullptr, nullptr,
+                                          &dacl, nullptr, &sd);
+    if (rc != ERROR_SUCCESS || !sd || !dacl) {
+        if (sd)
+            LocalFree(sd);
+        return false;
+    }
+
+    std::wstring ownerSid;
+    try {
+        ownerSid = current_user_sid_string();
+    } catch (...) {
+        LocalFree(sd);
+        return false;
+    }
+
+    bool ownerOnly = true;
+    ACL_SIZE_INFORMATION info {};
+    if (!GetAclInformation(dacl, &info, sizeof(info), AclSizeInformation) || info.AceCount == 0)
+        ownerOnly = false;
+    for (DWORD i = 0; ownerOnly && i < info.AceCount; ++i) {
+        void *ace = nullptr;
+        if (!GetAce(dacl, i, &ace)) {
+            ownerOnly = false;
+            break;
+        }
+        auto *header = static_cast<ACE_HEADER *>(ace);
+        if ((header->AceFlags & INHERITED_ACE) != 0
+            || header->AceType != ACCESS_ALLOWED_ACE_TYPE) {
+            ownerOnly = false;
+            break;
+        }
+        auto *allowed = reinterpret_cast<ACCESS_ALLOWED_ACE *>(ace);
+        PSID sid = reinterpret_cast<PSID>(&allowed->SidStart);
+        LPWSTR sidString = nullptr;
+        if (!ConvertSidToStringSidW(sid, &sidString)) {
+            ownerOnly = false;
+            break;
+        }
+        const std::wstring sidValue(sidString);
+        LocalFree(sidString);
+        if (sidValue != ownerSid)
+            ownerOnly = false;
+    }
+    LocalFree(sd);
+    return ownerOnly;
+#else
+    struct stat st {};
+    if (::stat(path.native().c_str(), &st) != 0)
+        return false;
+    const mode_t mode = st.st_mode & 0777;
+    if (S_ISDIR(st.st_mode))
+        return mode == 0700;
+    return mode == 0600;
 #endif
 }
 } // namespace sslconf

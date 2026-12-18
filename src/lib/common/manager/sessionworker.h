@@ -16,12 +16,20 @@
 #include <QMap>
 #include <QByteArray>
 
+#include <atomic>
 #include <mutex>
 
 class SessionWorker : public QObject, public SessionCallInterface
 {
     Q_OBJECT
 public:
+    // Pairing PIN hardening policy: lock out after a bounded number of failed
+    // attempts, escalate the lockout window, and expire stale PINs.
+    static constexpr int kMaxPinAttempts = 5;
+    static constexpr qint64 kPinLockoutMs = 30 * 1000;
+    static constexpr qint64 kPinMaxLockoutMs = 5 * 60 * 1000;
+    static constexpr qint64 kPinTtlMs = 5 * 60 * 1000;
+
     explicit SessionWorker(QObject *parent = nullptr);
     ~SessionWorker();
 
@@ -35,6 +43,8 @@ public:
     bool onTunnelMessage(const std::string &sessionId, const std::string &remote,
                          const proto::OriginMessage &msg) override;
     void onSessionClosed(const std::string &sessionId) override;
+    void onPeerCertificate(const std::string &sessionId, const std::string &remote,
+                           const std::string &fingerprint) override;
 
     void setExtMessageHandler(ExtenMessageHandler cb);
 
@@ -92,6 +102,13 @@ private:
                                  const QString &token, const QString &name);
     void clearSessionAuth(const std::string &sessionId);
     bool pinMatches(const QString &candidate) const;
+    bool pinMatchesLocked(const QString &candidate) const;
+    bool verifyPinForLogin(const QString &remote, const std::string &sessionId,
+                           const QString &candidate);
+    bool sessionHasTrustedCertificate(const std::string &sessionId) const;
+    qint64 nowMs() const;
+    QString pinAttemptKey(const QString &remote, const std::string &sessionId) const;
+    void closeServerSession(const std::string &sessionId);
 
     bool listen(int port);
     bool connect(QString &address, int port);
@@ -118,10 +135,20 @@ private:
     QMap<QString, bool> _login_hosts;
 
     // Per-connection authentication state (session id -> token).
+    struct PinAttemptState {
+        int failures { 0 };
+        qint64 lockoutUntilMs { 0 };
+    };
     mutable std::mutex _authMutex;
     QMap<QString, QString> _sessionTokens;
     QMap<QString, QString> _sessionRemotes;
     QMap<QString, QString> _sessionNames;
+    // TLS peer certificate fingerprints observed for each server-side session.
+    QMap<QString, QString> _sessionCertificates;
+    QMap<QString, PinAttemptState> _pinAttempts;
+    qint64 _pinExpiresAtMs { 0 };
+    // Test-only clock override; negative means use the real monotonic clock.
+    mutable std::atomic<qint64> _clockOverrideMs { -1 };
 };
 
 #endif // SESSIONWORKER_H

@@ -35,6 +35,10 @@ public:
 
     bool hasConnected(const std::string &ip) override;
 
+    // Stable identity of this client connection. Session authentication is
+    // bound to this id rather than a process-wide placeholder.
+    std::string sessionId() const { return id().string(); }
+
     bool startHeartbeat();
 
     void setRealIP(const std::string &real_ip);
@@ -57,6 +61,8 @@ protected:
     // Protocol implementation
     void onReceived(const void *buffer, size_t size) override;
     size_t onSend(const void *data, size_t size) override;
+
+    void onReceiveError(const char *reason) override;
 
 private:
     void handlePong(const std::string &remote);

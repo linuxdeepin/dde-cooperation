@@ -4,10 +4,46 @@
 
 #include "protoserver.h"
 
+#include <openssl/ssl.h>
+#include <openssl/x509.h>
+
 using MessageHandler = std::function<void(const std::string &sessionId, const std::string &remote, const proto::OriginMessage &request, proto::OriginMessage *response)>;
 using NotifyHandler = std::function<void(const std::string &addr)>;
 using RealIPHandler = std::function<void(const std::string &real_ip, const std::string &remote_ip)>;
 using TunnelHandler = std::function<bool(const std::string &sessionId, const std::string &remote, const proto::OriginMessage &request)>;
+using PeerCertHandler = std::function<void(const std::string &sessionId, const std::string &remote, const std::string &fingerprint)>;
+
+namespace {
+
+std::string peerCertificateFingerprint(SSL *ssl)
+{
+    if (!ssl)
+        return {};
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+    X509 *cert = SSL_get1_peer_certificate(ssl);
+#else
+    X509 *cert = SSL_get_peer_certificate(ssl);
+#endif
+    if (!cert)
+        return {};
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int length = 0;
+    const bool ok = X509_digest(cert, EVP_sha256(), digest, &length) == 1;
+    X509_free(cert);
+    if (!ok || length == 0)
+        return {};
+
+    static const char hexDigits[] = "0123456789abcdef";
+    std::string line = "v2:sha256:";
+    line.reserve(10 + length * 2);
+    for (unsigned int i = 0; i < length; ++i) {
+        line.push_back(hexDigits[(digest[i] >> 4) & 0x0f]);
+        line.push_back(hexDigits[digest[i] & 0x0f]);
+    }
+    return line;
+}
+
+}   // namespace
 
 class ProtoSession : public NetUtil::Asio::SSLSession, public FBE::proto::FinalClient
 {
@@ -34,15 +70,73 @@ public:
         _tunnelhandler = std::move(cb);
     }
 
+    void setHandshakeTimeout(int timeoutMs)
+    {
+        _handshake_timeout_ms = timeoutMs;
+    }
+
+    void setPeerCertHandler(PeerCertHandler cb)
+    {
+        _certhandler = std::move(cb);
+    }
+
 protected:
+    void onConnected() override
+    {
+        if (_handshake_timeout_ms <= 0)
+            return;
+
+        _handshake_timer = std::make_shared<Timer>(server()->service());
+        std::weak_ptr<NetUtil::Asio::SSLSession> weakSession = shared_from_this();
+        _handshake_timer->Setup([weakSession](bool canceled) {
+            if (canceled)
+                return;
+            auto session = weakSession.lock();
+            if (session && session->IsConnected() && !session->IsHandshaked())
+                session->Disconnect();
+        });
+        _handshake_timer->Setup(BaseKit::Timespan::milliseconds(_handshake_timeout_ms));
+        _handshake_timer->WaitAsync();
+    }
+
     void onHandshaked() override
     {
-        // std::cout << "Proto SSL session with Id " << id() << " handshaked!" << std::endl;
-
-        // Don't send anything message for proto at here
-        // std::string message("Hello from SSL server!");
-        // SendAsync(message.data(), message.size());
+        cancelHandshakeTimer();
+        if (_certhandler) {
+            std::string remote;
+            try {
+                remote = socket().remote_endpoint().address().to_string();
+            } catch (...) {
+            }
+            const std::string fp = peerCertificateFingerprint(stream().native_handle());
+            if (!fp.empty())
+                _certhandler(id().string(), remote, fp);
+        }
     }
+
+    void onDisconnected() override
+    {
+        cancelHandshakeTimer();
+    }
+
+    void onReceiveError(const char *reason) override
+    {
+        std::cerr << "ProtoSession protocol error: "
+                  << (reason ? reason : "invalid frame")
+                  << ", closing session" << std::endl;
+        Disconnect();
+    }
+
+private:
+    void cancelHandshakeTimer()
+    {
+        if (_handshake_timer) {
+            _handshake_timer->Cancel();
+            _handshake_timer.reset();
+        }
+    }
+
+protected:
 
     // Protocol handlers
     void onReceive(const ::proto::DisconnectRequest &request) override
@@ -142,6 +236,9 @@ private:
     NotifyHandler _notifyhandler { nullptr };
     RealIPHandler _realip_handler { nullptr };
     TunnelHandler _tunnelhandler { nullptr };
+    PeerCertHandler _certhandler { nullptr };
+    int _handshake_timeout_ms { 0 };
+    std::shared_ptr<Timer> _handshake_timer { nullptr };
 };
 
 
@@ -289,11 +386,19 @@ ProtoServer::CreateSession(const std::shared_ptr<NetUtil::Asio::SSLServer> &serv
         return _callbacks && _callbacks->onTunnelMessage(sessionId, remote, request);
     });
 
+    PeerCertHandler cert_cb([this](const std::string &sessionId, const std::string &remote,
+                                   const std::string &fingerprint) {
+        if (_callbacks)
+            _callbacks->onPeerCertificate(sessionId, remote, fingerprint);
+    });
+
     auto session = std::make_shared<ProtoSession>(server);
+    session->setHandshakeTimeout(_handshake_timeout_ms);
     session->setMessageHandler(msg_cb);
     session->setNotifyHandler(nft_cb);
     session->setRealIPHandler(realip_cb);
     session->setTunnelHandler(tunnel_cb);
+    session->setPeerCertHandler(cert_cb);
 
     return session;
 }
@@ -319,6 +424,20 @@ void ProtoServer::onConnected(std::shared_ptr<NetUtil::Asio::SSLSession>& sessio
     // std::cout << "Server onConnected from:" << session->socket().remote_endpoint() << std::endl;
     std::string addr = session->socket().remote_endpoint().address().to_string();
 
+    if ((_max_connections > 0) && (connected_sessions() > _max_connections)) {
+        std::cerr << "ProtoServer connection limit reached (" << _max_connections
+                  << "), rejecting connection from " << addr << std::endl;
+        auto rejected = session;
+        auto service = io_service();
+        if (service) {
+            service->post([rejected]() {
+                if (rejected->IsConnected())
+                    rejected->Disconnect();
+            });
+        }
+        return;
+    }
+
     {
         std::unique_lock<std::shared_mutex> locker(_sessionids_lock);
         // Keep every session: a reconnect can register a new session before
@@ -326,7 +445,33 @@ void ProtoServer::onConnected(std::shared_ptr<NetUtil::Asio::SSLSession>& sessio
         _session_ids.emplace(addr, session->id());
     }
 
-    _callbacks->onStateChanged(RPC_CONNECTED, addr);
+    if (_callbacks)
+        _callbacks->onStateChanged(RPC_CONNECTED, addr);
+}
+
+bool ProtoServer::disconnectSession(const std::string &sessionId)
+{
+    std::shared_ptr<NetUtil::Asio::SSLSession> target;
+    {
+        std::shared_lock<std::shared_mutex> locker(_sessions_lock);
+        for (const auto &entry : _sessions) {
+            if (entry.second && entry.second->id().string() == sessionId) {
+                target = entry.second;
+                break;
+            }
+        }
+    }
+    if (!target)
+        return false;
+
+    auto service = io_service();
+    if (!service)
+        return false;
+    service->post([target]() {
+        if (target->IsConnected())
+            target->Disconnect();
+    });
+    return true;
 }
 
 void ProtoServer::onDisconnected(std::shared_ptr<NetUtil::Asio::SSLSession>& session)

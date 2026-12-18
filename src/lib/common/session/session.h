@@ -37,6 +37,17 @@ public:
 
     virtual void onSessionClosed(const std::string &sessionId) { (void)sessionId; }
 
+    // TLS peer certificate fingerprint observed after the handshake. Used by
+    // trusted-certificate login; the default is a no-op for test callbacks.
+    virtual void onPeerCertificate(const std::string &sessionId,
+                                   const std::string &remote,
+                                   const std::string &fingerprint)
+    {
+        (void)sessionId;
+        (void)remote;
+        (void)fingerprint;
+    }
+
     virtual bool onStateChanged(int state, std::string &msg) = 0;
 
     // Return true when the message is a tunnel frame and must not enter the
