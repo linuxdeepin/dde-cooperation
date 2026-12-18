@@ -93,6 +93,7 @@ void MdnsService::joinMulticastGroups()
     // Collect local addresses for responding to A/AAAA queries. Loopback,
     // duplicate and unusable addresses must never be advertised.
     m_localAddresses.clear();
+    m_localSubnets.clear();
     QSet<QString> seenAddresses;
     for (const auto &iface : interfaces) {
         if (!(iface.flags() & QNetworkInterface::IsUp) ||
@@ -113,8 +114,22 @@ void MdnsService::joinMulticastGroups()
                 continue;
             seenAddresses.insert(key);
             m_localAddresses.append(ip);
+            m_localSubnets.append({ ip, entry.prefixLength() });
         }
     }
+}
+
+bool MdnsService::isOnLocalSubnet(const QHostAddress &address) const
+{
+    if (address.isNull())
+        return false;
+
+    for (const auto &subnet : m_localSubnets) {
+        if (address.protocol() == subnet.first.protocol()
+            && address.isInSubnet(subnet.first, subnet.second))
+            return true;
+    }
+    return false;
 }
 
 void MdnsService::leaveMulticastGroups()
@@ -127,11 +142,47 @@ void MdnsService::leaveMulticastGroups()
 
 void MdnsService::sendMessage(const DnsMessage &msg)
 {
-    QByteArray data = msg.serialize();
-    if (m_socketV4->state() == QAbstractSocket::BoundState)
-        m_socketV4->writeDatagram(data, kMdnsV4Group, MDNS_PORT);
-    if (m_socketV6->state() == QAbstractSocket::BoundState)
-        m_socketV6->writeDatagram(data, kMdnsV6Group, MDNS_PORT);
+    const QByteArray data = msg.serialize();
+    const auto interfaces = QNetworkInterface::allInterfaces();
+
+    // Send the multicast packet on every usable interface. With more than one
+    // network card the kernel would otherwise pick the default route interface
+    // only, so a peer on the other network would never see our announcements.
+    auto sendOnAllInterfaces = [&interfaces, &data](QUdpSocket *socket,
+                                                    const QHostAddress &group,
+                                                    QAbstractSocket::NetworkLayerProtocol protocol) {
+        if (socket->state() != QAbstractSocket::BoundState)
+            return;
+
+        bool sent = false;
+        for (const auto &iface : interfaces) {
+            if (!(iface.flags() & QNetworkInterface::IsUp)
+                || !(iface.flags() & QNetworkInterface::IsRunning)
+                || !(iface.flags() & QNetworkInterface::CanMulticast)
+                || (iface.flags() & QNetworkInterface::IsLoopBack))
+                continue;
+
+            bool hasAddress = false;
+            for (const auto &entry : iface.addressEntries()) {
+                if (entry.ip().protocol() == protocol) {
+                    hasAddress = true;
+                    break;
+                }
+            }
+            if (!hasAddress)
+                continue;
+
+            socket->setMulticastInterface(iface);
+            socket->writeDatagram(data, group, MDNS_PORT);
+            sent = true;
+        }
+
+        if (!sent)
+            socket->writeDatagram(data, group, MDNS_PORT);
+    };
+
+    sendOnAllInterfaces(m_socketV4, kMdnsV4Group, QAbstractSocket::IPv4Protocol);
+    sendOnAllInterfaces(m_socketV6, kMdnsV6Group, QAbstractSocket::IPv6Protocol);
 }
 
 DnsMessage MdnsService::buildQueryMessage(const QByteArray &name, quint16 type, bool unicast,
@@ -1128,15 +1179,31 @@ void MdnsService::handleARecord(const DnsResourceRecord &rr)
     // Update all services that have this host
     for (auto it = m_services.begin(); it != m_services.end(); ++it) {
         MdnsServiceInfo info = it.value();
-        if (info && info->host() == hostKey && info->ip() != rr.aAddress) {
-            info->setIp(rr.aAddress);
-            Q_EMIT serviceUpdated(info);
-        }
+        if (!info || info->host() != hostKey)
+            continue;
+
+        const QHostAddress current = info->ip();
+        if (current == rr.aAddress)
+            continue;
+        // A host with several network cards advertises one A record per
+        // address. Keep the one that is reachable from our own subnets instead
+        // of whichever record arrived last.
+        if (!current.isNull()
+            && (isOnLocalSubnet(current) || !isOnLocalSubnet(rr.aAddress)))
+            continue;
+
+        info->setIp(rr.aAddress);
+        Q_EMIT serviceUpdated(info);
     }
     for (auto it = m_pendingResolution.begin(); it != m_pendingResolution.end(); ++it) {
         MdnsServiceInfo info = it.value();
-        if (info && info->host() == hostKey)
-            info->setIp(rr.aAddress);
+        if (!info || info->host() != hostKey)
+            continue;
+        const QHostAddress current = info->ip();
+        if (!current.isNull()
+            && (isOnLocalSubnet(current) || !isOnLocalSubnet(rr.aAddress)))
+            continue;
+        info->setIp(rr.aAddress);
     }
 }
 
