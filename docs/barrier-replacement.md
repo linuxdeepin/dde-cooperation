@@ -117,7 +117,7 @@ Encryption is mandatory and fail-closed:
   never opens a plaintext connection.
 - `ShareHelper` rejects a connect request or acceptance that does not carry the peer
   fingerprint, and always enables encryption before starting a session. This closes
-  the former `ENABLE_COMPAT` plaintext path.
+  the former V20-compat plaintext path.
 
 The log line `peer fingerprint (SHA1): ... (SHA256): ...` is preserved for existing
 diagnostics.
@@ -177,8 +177,9 @@ blocked reads wake promptly.
 ## 6. Build and Packaging Changes
 
 - `3rdparty/barrier` and `modules/barrier.cmake` are gone.
-- `modules/CMakeLists.txt` was removed; the remaining `modules/compat.cmake` is
-  included directly by `src/compat/CMakeLists.txt`.
+- The V20 compatibility tree (`src/compat`), `modules/compat.cmake` and the
+  compat backend daemon are removed. The local file-manager SlotIPC remains as
+  local IPC only and does not expose a network listener.
 - `debian/dde-cooperation.install` no longer ships `barriers` or `barrierc`.
 - `debian/copyright` no longer contains the Barrier third-party stanza.
 - The unused `CooConfig::barriersName()`, `barriercName()` and

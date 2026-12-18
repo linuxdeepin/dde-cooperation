@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 - 2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -13,9 +13,6 @@
 #include "common/commonutils.h"
 
 #include "helper/transferhepler.h"
-#ifdef ENABLE_COMPAT
-#include "compatwrapper.h"
-#endif
 
 #include <QApplication>
 #include <QJsonDocument>
@@ -26,9 +23,6 @@
 
 #include <utils/transferutil.h>
 
-#ifdef ENABLE_COMPAT
-using namespace cooperation_core;
-#endif
 NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
     : q(qq)
 {
@@ -199,8 +193,7 @@ void NetworkUtilPrivate::handleAsyncRpcResult(int32_t type, const QString respon
             // notify login success
             emit TransferHelper::instance()->connectSucceed();
         } else {
-            // try connect with old protocol
-            q->compatLogin();
+            DLOG << "Login failed";
         }
     } break;
     case SESSION_MESSAGE:
@@ -218,10 +211,6 @@ NetworkUtil::NetworkUtil(QObject *parent)
     DLOG << "Creating NetworkUtil instance";
     updateStorageConfig();
 
-#ifdef ENABLE_COMPAT
-    auto wrapper = CompatWrapper::instance();
-    connect(wrapper, &CompatWrapper::compatConnectResult, this, &NetworkUtil::handleCompatConnectResult, Qt::QueuedConnection);
-#endif
 }
 
 NetworkUtil::~NetworkUtil()
@@ -240,42 +229,23 @@ void NetworkUtil::updateStorageConfig()
     auto stordir = TransferUtil::DownLoadDir(false);
     d->sessionManager->updateSaveFolder(stordir);
 
-#ifdef ENABLE_COMPAT
-    // compat old protocol
-    {
-        auto appName = qAppName();
-        auto fullstorpath = TransferUtil::DownLoadDir(true);
-        //update the storage dir for old protocol
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("saveAppConfig", Q_ARG(QString, appName), Q_ARG(QString, "storagedir"), Q_ARG(QString, fullstorpath));
-    }
-#endif
 }
 
 void NetworkUtil::updatePassword(const QString &code)
 {
     d->sessionManager->updatePin(code);
-#ifdef ENABLE_COMPAT
-    //update the pincode for old protocol
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    ipc->call("setAuthPassword", Q_ARG(QString, code));
-#endif
 }
 
 bool NetworkUtil::doConnect(const QString &ip, const QString &password)
 {
     LOG << "Attempting to connect to:" << ip.toStdString();
-    _loginCombi.first = ip;
-    _loginCombi.second = password;
-
     int logind = d->sessionManager->sessionConnect(ip, DATA_SESSION_PORT, password);
     if (logind > 0) {
         d->confirmTargetAddress = ip;
         LOG << "Connection established with:" << ip.toStdString();
         return true;
-    } else if (logind < 0){
-        DLOG << "try connect FAILED, try compat!";
-        compatLogin();
+    } else if (logind < 0) {
+        DLOG << "try connect FAILED";
     }
     return false;
 }
@@ -286,13 +256,6 @@ void NetworkUtil::disConnect()
     if (!d->confirmTargetAddress.isEmpty()) {
         d->sessionManager->sessionDisconnect(d->confirmTargetAddress);
     }
-#ifdef ENABLE_COMPAT
-    else {
-        auto appName = qAppName();
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doDisconnectCallback", Q_ARG(QString, appName));
-    }
-#endif
 }
 
 bool NetworkUtil::sendMessage(const QString &message)
@@ -303,18 +266,6 @@ bool NetworkUtil::sendMessage(const QString &message)
         QString jsonMsg = msg.as_json().serialize().c_str();
         d->sessionManager->sendRpcRequest(d->confirmTargetAddress, SESSION_MESSAGE, jsonMsg);
     }
-#ifdef ENABLE_COMPAT
-    else {
-        auto msg = message;
-        if (msg.contains("add_result")) {
-            msg.replace("/", " "); // true或false前后的/
-        }
-
-        auto appName = qAppName();
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("sendMiscMessage", Q_ARG(QString, appName), Q_ARG(QString, msg));
-    }
-#endif
 
     return true;
 }
@@ -324,17 +275,6 @@ void NetworkUtil::cancelTrans(const QString &reason)
     if (!d->confirmTargetAddress.isEmpty()) {
         d->sessionManager->cancelSyncFile(d->confirmTargetAddress, reason);
     }
-#ifdef ENABLE_COMPAT
-    else {
-        auto appName = qAppName();
-        auto jobid = appName.length();
-        // TRANS_CANCEL 1008; data transfer jobid: name's length
-        bool res =  false;
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doOperateJob", Q_RETURN_ARG(bool, res), Q_ARG(int, 1008), Q_ARG(int, jobid), Q_ARG(QString, appName));
-    }
-#endif
 }
 
 void NetworkUtil::doSendFiles(const QStringList &fileList)
@@ -344,34 +284,6 @@ void NetworkUtil::doSendFiles(const QStringList &fileList)
         int ranport = deepin_cross::CommonUitls::getAvailablePort();
         d->sessionManager->sendFiles(d->confirmTargetAddress, ranport, fileList);
     }
-#ifdef ENABLE_COMPAT
-    else {
-        auto appName = qAppName();
-        auto jobid = appName.length();
-        auto session = CompatWrapper::instance()->session();
-        // auto deviceName = CooperationUtil::deviceInfo().value(AppSettings::DeviceNameKey).toString();
-        // QString saveDir = (deviceName + "(%1)").arg(CooperationUtil::localIPAddress());
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doTransferFile", Q_ARG(QString, session), Q_ARG(QString, appName),
-                  Q_ARG(int, jobid), Q_ARG(QStringList, fileList), Q_ARG(bool, true),
-                  Q_ARG(QString, ""));
-    }
-#endif
-}
-
-void NetworkUtil::compatLogin()
-{
-#ifdef ENABLE_COMPAT
-    auto ip = _loginCombi.first;
-    auto pwd = _loginCombi.second;
-
-    auto appName = qAppName();
-    // try connect with old protocol by daemon
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    ipc->call("doTryConnect", Q_ARG(QString, appName), Q_ARG(QString, appName),
-              Q_ARG(QString, ip), Q_ARG(QString, pwd));
-#endif
 }
 
 void NetworkUtil::handleMiscMessage(const QString &msg)
@@ -381,99 +293,3 @@ void NetworkUtil::handleMiscMessage(const QString &msg)
                                Qt::QueuedConnection,
                                Q_ARG(QString, msg));
 }
-
-
-// ----------compat the old protocol-----------
-#ifdef ENABLE_COMPAT
-
-void NetworkUtil::handleCompatConnectResult(int result, const QString &ip)
-{
-    Q_UNUSED(ip);
-
-    if (result > 0) {
-        // login success, notify
-        QString unfinishJson;
-        int remainSpace = TransferUtil::getRemainSize();
-        bool unfinish = TransferUtil::isUnfinishedJob(unfinishJson, ip);
-#ifdef __linux__
-        TransferHelper::instance()->setConnectIP(ip);
-#endif
-
-        if (unfinish)
-            TransferHelper::instance()->sendMessage("unfinish_json", unfinishJson);
-        TransferHelper::instance()->sendMessage("remaining_space", QString::number(remainSpace));
-        emit TransferHelper::instance()->connectSucceed();
-    } else {
-        TransferHelper::instance()->emitDisconnected();
-    }
-}
-
-void NetworkUtil::compatTransJobStatusChanged(int id, int result, const QString &msg)
-{
-    LOG << "id: " << id << " result: " << result << " msg: " << msg.toStdString();
-    switch (result) {
-    case JOB_TRANS_DOING:
-        emit TransferHelper::instance()->transferring();
-        break;
-    case JOB_TRANS_FINISHED: {
-#ifndef __linux__
-        return;
-#else
-        if (!TransferHelper::instance()->getConnectIP().isEmpty())
-            TransferHelper::instance()->setting(msg);
-#endif
-    } break;
-    case JOB_TRANS_FAILED:
-    case JOB_TRANS_CANCELED:
-        emit TransferHelper::instance()->interruption();
-        TransferHelper::instance()->emitDisconnected();
-        break;
-    default:
-        break;
-    }
-}
-
-void NetworkUtil::compatFileTransStatusChanged(const QString &path, quint64 total, quint64 current, quint64 millisec)
-{
-    d->transferInfo.totalSize = total;
-    d->transferInfo.transferSize = current;
-    d->transferInfo.maxTimeS = millisec / 1000;
-
-    if (!d->transferingFile.startsWith(path)) {
-        // the select transfer index changed
-#ifdef __linux__
-        TransferHelper::instance()->addFinshedFiles(d->finishfile, 0);
-        d->finishfile = d->transferingFile;
-        emit TransferHelper::instance()->transferContent(tr("Transfering"), path, -2, -2);
-#endif
-        d->transferingFile = path;
-    }
-
-    // 计算整体进度和预估剩余时间
-    double value = static_cast<double>(d->transferInfo.transferSize) / d->transferInfo.totalSize;
-    int progressValue = static_cast<int>(value * 100);
-    QTime time(0, 0, 0);
-    int remain_time;
-    if (progressValue <= 0) {
-        return;
-    } else if (progressValue >= 100) {
-        progressValue = 100;
-        remain_time = 0;
-    } else {
-        remain_time = (d->transferInfo.maxTimeS * 100 / progressValue - d->transferInfo.maxTimeS);
-    }
-    time = time.addSecs(remain_time);
-
-    // LOG << "path-----------" << path.toStdString();
-    // LOG << "progressbar: " << progressValue << " remain_time=" << remain_time;
-    // LOG << "totalSize: " << d->transferInfo.totalSize << " transferSize=" << d->transferInfo.transferSize;
-
-    emit TransferHelper::instance()->transferContent(tr("Transfering"), path, progressValue, remain_time);
-}
-
-void NetworkUtil::stop()
-{
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    ipc->call("appExit");
-}
-#endif

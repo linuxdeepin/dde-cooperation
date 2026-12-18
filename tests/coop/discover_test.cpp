@@ -32,8 +32,8 @@ using namespace cooperation_core;
 namespace {
 
 // Build a valid device JSON string used by parseDeviceJson, addSearchDeivce
-// and compatAddDeivces. Every key expected by DeviceInfo::fromVariantMap is
-// supplied so the resulting DeviceInfo is valid.
+// Every key expected by DeviceInfo::fromVariantMap is supplied so the
+// resulting DeviceInfo is valid.
 QString makeDeviceJson(const QString &ip,
                        const QString &name,
                        int discoveryMode = 0,   // 0 = Everyone
@@ -115,22 +115,6 @@ struct DiscoveryFinishedSpy : SignalCapture {
     bool lastHasFound = false;
 };
 
-struct RegistCompatSpy : SignalCapture {
-    explicit RegistCompatSpy(DiscoverController *ctrl)
-        : SignalCapture(ctrl)
-    {
-        QObject::connect(ctrl, &DiscoverController::registCompatAppInfo,
-                         ctrl, [this](bool reg, const QString &json) {
-                             ++count;
-                             lastReg = reg;
-                             lastJson = json;
-                         });
-    }
-    void reset() { count = 0; lastReg = false; lastJson.clear(); }
-    int count = 0;
-    bool lastReg = false;
-    QString lastJson;
-};
 
 }   // namespace
 
@@ -329,9 +313,9 @@ TEST_F(DiscoverTest, DISABLED_UpdateHistoryDevicesSkipsAlreadyOnlineDevice)  //�
 }
 
 // ---------------------------------------------------------------------------
-// deviceLosted / compatRemoveDeivce
+// deviceLosted
 // ---------------------------------------------------------------------------
-TEST_F(DiscoverTest, DISABLED_CompatRemoveTransientDeviceEmitsDeviceOffline)  //åŕÂÄæÅÂé´å±äº«ç¶æ²: åç¬è¿
+TEST_F(DiscoverTest, DISABLED_RemoveTransientDeviceEmitsDeviceOffline)  //åŕÂÄæÅÂé´å±äº«ç¶æ²: åç¬è¿
 {
     DiscoverController *ctrl = DiscoverController::instance();
     OfflineSpy offlineSpy(ctrl);
@@ -346,14 +330,14 @@ TEST_F(DiscoverTest, DISABLED_CompatRemoveTransientDeviceEmitsDeviceOffline)  //
     ASSERT_NE(ctrl->findDeviceByIP("203.0.113.7"), nullptr);
 
     offlineSpy.reset();
-    ctrl->compatRemoveDeivce("203.0.113.7");
+    ctrl->deviceLosted("203.0.113.7");
 
     EXPECT_EQ(offlineSpy.count, 1);
     EXPECT_EQ(offlineSpy.lastIP.toStdString(), "203.0.113.7");
     EXPECT_EQ(ctrl->findDeviceByIP("203.0.113.7"), nullptr);
 }
 
-TEST_F(DiscoverTest, DISABLED_DeviceLostedOnHistoryDeviceKeepsEntryAsOffline)  //åŕÂÄæÅÂé´å±äº«ç¶æ²: åç¬è¿
+TEST_F(DiscoverTest, DISABLED_DeviceLostedHistoryDeviceKeepsEntryAsOffline)  //åŕÂÄæÅÂé´å±äº«ç¶æ²: åç¬è¿
 {
     DiscoverController *ctrl = DiscoverController::instance();
     OfflineSpy offlineSpy(ctrl);
@@ -367,7 +351,7 @@ TEST_F(DiscoverTest, DISABLED_DeviceLostedOnHistoryDeviceKeepsEntryAsOffline)  /
     dev->setConnectStatus(DeviceInfo::ConnectStatus::Connectable);
 
     offlineSpy.reset();
-    ctrl->compatRemoveDeivce("198.51.100.5");
+    ctrl->deviceLosted("198.51.100.5");
 
     // History device: status downgraded to Offline instead of removed.
     EXPECT_EQ(offlineSpy.count, 0);
@@ -438,51 +422,6 @@ TEST_F(DiscoverTest, DISABLED_AddSearchDeviceStoresValidDeviceAndEmitsOnline)  /
 }
 
 // ---------------------------------------------------------------------------
-// compatAddDeivces: discovery-mode filtering + signal batching
-// ---------------------------------------------------------------------------
-TEST_F(DiscoverTest, DISABLED_CompatAddDevicesAddsEveryoneModeOnly)  //åŕÂÄæÅÂé´å±äº«ç¶æ²: åç¬è¿
-{
-    DiscoverController *ctrl = DiscoverController::instance();
-    OnlineSpy spy(ctrl);
-
-    StringMap infoMap;
-    infoMap.insert(makeDeviceJson("1.1.1.1", "Visible", 0), "8.8.8.8, 9.9.9.9");   // Everyone
-    infoMap.insert(makeDeviceJson("2.2.2.2", "Hidden", 1), "8.8.8.8, 9.9.9.9");    // NotAllow
-
-    ctrl->compatAddDeivces(infoMap);
-
-    EXPECT_NE(ctrl->findDeviceByIP("1.1.1.1"), nullptr);
-    EXPECT_EQ(ctrl->findDeviceByIP("2.2.2.2"), nullptr);
-    EXPECT_GT(spy.count, 0);
-}
-
-TEST_F(DiscoverTest, DISABLED_CompatAddDevicesSkipsMalformedCombinedIP)  //åŕÂÄæÅÂé´å±äº«ç¶æ²: åç¬è¿
-{
-    DiscoverController *ctrl = DiscoverController::instance();
-    OnlineSpy spy(ctrl);
-
-    StringMap infoMap;
-    infoMap.insert(makeDeviceJson("3.3.3.3", "Bad", 0), "only-one-token");
-
-    ctrl->compatAddDeivces(infoMap);
-
-    EXPECT_EQ(ctrl->findDeviceByIP("3.3.3.3"), nullptr);
-}
-
-TEST_F(DiscoverTest, DISABLED_CompatAddDevicesDoesNotEmitWhenAllFilteredOut)  //åŕÂÄæÅÂé´å±äº«ç¶æ²: åç¬è¿
-{
-    DiscoverController *ctrl = DiscoverController::instance();
-    OnlineSpy spy(ctrl);
-
-    StringMap infoMap;
-    infoMap.insert(makeDeviceJson("4.4.4.4", "Hidden", 1), "8.8.8.8, 9.9.9.9");
-
-    int before = spy.count;
-    ctrl->compatAddDeivces(infoMap);
-    EXPECT_EQ(spy.count, before);
-}
-
-// ---------------------------------------------------------------------------
 // onAppAttributeChanged / onDConfigValueChanged: filter logic
 // ---------------------------------------------------------------------------
 TEST_F(DiscoverTest, OnAppAttributeChangedIgnoresNonMatchingGroup)
@@ -516,20 +455,6 @@ TEST_F(DiscoverTest, DISABLED_SelfInfoReturnsDeviceInfoFromConfig)  //åŕÂÄæ
     DeviceInfoPointer info = DiscoverController::selfInfo();
     ASSERT_NE(info, nullptr);
     EXPECT_FALSE(info->deviceName().isEmpty());
-}
-
-// ---------------------------------------------------------------------------
-// unpublish emits the compatibility unregistration signal
-// ---------------------------------------------------------------------------
-TEST_F(DiscoverTest, DISABLED_UnpublishEmitsCompatUnregistration)  //åŕÂÄæÅÂé´å±äº«ç¶æ²: åç¬è¿
-{
-    DiscoverController *ctrl = DiscoverController::instance();
-    RegistCompatSpy spy(ctrl);
-
-    int before = spy.count;
-    ctrl->unpublish();
-    EXPECT_GT(spy.count, before);
-    EXPECT_FALSE(spy.lastReg);
 }
 
 // ---------------------------------------------------------------------------

@@ -12,7 +12,6 @@
 #include <QDir>
 #include <QIcon>
 #include <QDebug>
-#include <QProcess>
 
 #include <signal.h>
 
@@ -26,8 +25,6 @@ extern "C"
 
 using namespace deepin_cross;
 using namespace cooperation_core;
-
-const char *compatProc = "dde-cooperation-daemon";
 
 static void appExitHandler(int sig)
 {
@@ -55,29 +52,6 @@ int main(int argc, char *argv[])
                                                                "share keys and mice, and share clipboards "
                                                                "between different devices."));
 #endif
-
-    //Dconfig: should check the compatibility mode
-    bool compatDaemonRun = app.checkProcess(compatProc);
-    if (compatDaemonRun) {
-        qInfo() << "compat backend launched!";
-    } else {
-        QString procPath = QString(COMPAT_DAEMON_DIR);
-        if (procPath.isEmpty()) {
-            procPath = QCoreApplication::applicationDirPath();
-        }
-        procPath.append("/").append(compatProc);
-#if defined(_WIN32) || defined(_WIN64)
-        procPath.append(".exe");
-#endif
-        qWarning() << procPath;
-        QFile procexe = QFile(procPath);
-        if (procexe.exists()) {
-            // run compat daemon backend
-            QProcess::startDetached(procPath, QStringList());
-        } else {
-            qWarning() << "compat backend is not exist!";
-        }
-    }
 
     bool canSetSingle = app.setSingleInstance(app.applicationName());
 #ifdef ENABLE_AUTO_UNIT_TEST

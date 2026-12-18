@@ -12,9 +12,6 @@ project(data-transfer-core VERSION 1.0.0)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-set(ENABLE_SLOTIPC OFF)
-remove_definitions(-DENABLE_COMPAT)
-
 # 插件相关的固定内容，或者公共头文件源文件，添加到这里。
 FILE(GLOB PLUGIN_FILES
     "${CMAKE_SOURCE_DIR}/src/base/baseutils.h"
@@ -44,14 +41,6 @@ FILE(GLOB PLUGIN_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/utils/transferutil.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.json"
 )
-
-if(ENABLE_SLOTIPC)
-    #include SlotIPC using wrapper files
-    FILE(GLOB COMPAT_FILES
-        "${CMAKE_CURRENT_SOURCE_DIR}/net/compatstruct.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/net/compatwrapper*"
-    )
-endif()
 
 # 在这里添加业务代码
 if (CMAKE_SYSTEM MATCHES "Windows")
@@ -133,13 +122,6 @@ target_link_libraries(${PROJECT_NAME}
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Network
 )
-
-if(ENABLE_SLOTIPC)
-    target_link_libraries(${PROJECT_NAME}
-        PRIVATE
-        slotipc
-    )
-endif()
 
 target_link_libraries(${PROJECT_NAME}
     PUBLIC

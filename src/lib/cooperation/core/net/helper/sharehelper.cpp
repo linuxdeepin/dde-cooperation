@@ -236,10 +236,6 @@ void ShareHelperPrivate::onActionTriggered(const QString &action)
         targetDeviceInfo->setConnectStatus(DeviceInfo::Connected);
         DiscoverController::instance()->updateDeviceState({ targetDeviceInfo });
 
-        // 更新后端Comshare状态，让兼容模式也能检测到非兼容模式的协同状态
-#ifdef ENABLE_COMPAT
-        NetworkUtil::instance()->updateCooperationStatus(6);  // 6 = CURRENT_STATUS_SHARE_START
-#endif
 
         // 记录
         HistoryManager::instance()->writeIntoConnectHistory(info->ipAddress(), info->deviceName());
@@ -409,15 +405,11 @@ void ShareHelper::disconnectToDevice(const DeviceInfoPointer info)
     d->targetDeviceInfo->setConnectStatus(DeviceInfo::Connectable);
     DiscoverController::instance()->updateDeviceState({ DeviceInfoPointer::create(*d->targetDeviceInfo.data()) });
 
-    // 清空后端Comshare状态
-#ifdef ENABLE_COMPAT
-    NetworkUtil::instance()->updateCooperationStatus(0);  // 0 = CURRENT_STATUS_DISCONNECT
-#endif
 
-    // Stopping the service or the compat IPC can deliver the queued
-    // sessionDisconnected slot synchronously. handleDisConnectResult() has
-    // then already reset the target and notified the user, so dereferencing
-    // the target here would crash and the notification would be duplicated.
+    // Stopping the service can deliver the queued sessionDisconnected slot
+    // synchronously. handleDisConnectResult() has then already reset the target
+    // and notified the user, so dereferencing the target here would crash and
+    // the notification would be duplicated.
     if (d->targetDeviceInfo.isNull()) {
         DLOG << "Disconnection already handled by the session state, skipping notification";
         return;
@@ -606,10 +598,6 @@ void ShareHelper::handleConnectResult(int result, const QString &clientprint)
         DiscoverController::instance()->updateDeviceState({ d->targetDeviceInfo });
         HistoryManager::instance()->writeIntoConnectHistory(d->targetDeviceInfo->ipAddress(), d->targetDeviceInfo->deviceName());
 
-        // 更新后端Comshare状态，让兼容模式也能检测到非兼容模式的协同状态
-#ifdef ENABLE_COMPAT
-        NetworkUtil::instance()->updateCooperationStatus(6);  // 6 = CURRENT_STATUS_SHARE_START
-#endif
 
         static QString body(tr("Connection successful, coordinating with  \"%1\""));
         d->notifyMessage(body.arg(CommonUitls::elidedText(d->targetDeviceInfo->deviceName(), Qt::ElideMiddle, 15)), {}, 3 * 1000);
@@ -851,10 +839,6 @@ void ShareHelper::handleDisConnectResult(const QString &devName)
     d->targetDeviceInfo->setConnectStatus(DeviceInfo::Connectable);
     DiscoverController::instance()->updateDeviceState({ DeviceInfoPointer::create(*d->targetDeviceInfo.data()) });
 
-    // 清空后端Comshare状态
-#ifdef ENABLE_COMPAT
-    NetworkUtil::instance()->updateCooperationStatus(0);  // 0 = CURRENT_STATUS_DISCONNECT
-#endif
 
     d->targetDeviceInfo.reset();
     DLOG << "Disconnection completed";

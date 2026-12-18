@@ -25,7 +25,6 @@ file(GLOB COOP_SRC
     "${CD}/net/helper/sharehelper*.cpp"
     "${CD}/net/helper/transferhelper*.cpp"
     "${CD}/net/helper/dialogs/*.cpp"
-    "${CD}/net/compatwrapper*.cpp"
     "${CD}/net/transferwrapper*.cpp"
     # Linux BUSS_FILES:
     "${CMAKE_SOURCE_DIR}/src/base/reportlog/*.cpp"
@@ -57,13 +56,10 @@ add_executable(coop_tests ${COOP_SRC}
     ${CMAKE_CURRENT_SOURCE_DIR}/sharehelper_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/transferhelper_core_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/noticeutil_test.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/compatwrapper_test.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/compat_test_backend.h
     ${CMAKE_CURRENT_SOURCE_DIR}/transferwrapper_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/sharecooperationservice_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/dfmconfig_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/reportlog_test.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/compatstruct_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/phonehelper_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/networkutil_stub_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/taskdialog_test.cpp

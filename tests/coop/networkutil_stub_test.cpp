@@ -8,7 +8,6 @@
 
 #include "lib/cooperation/core/net/networkutil.h"
 #include "lib/cooperation/core/net/networkutill_p.h"
-#include "lib/cooperation/core/net/compatwrapper.h"
 #include "lib/cooperation/core/net/cooconstrants.h"
 #include "manager/sessionmanager.h"
 #include "manager/sessionproto.h"
@@ -26,7 +25,7 @@ using cooperation_core::NetworkUtilPrivate;
 
 // ===== SessionManager 方法 stub (no-op / 可控返回值) =====
 namespace {
-// sessionConnect 返回值可控 (0=waiting, 1=logged-in, -1=fail→compat)
+// sessionConnect 返回值可控 (0=waiting, 1=logged-in, -1=fail)
 // 每个依赖该全局的测试都以 SessionStubScope 开头, 其构造函数复位为 0, 防泄漏。
 int g_sessionConnectReturn = 0;
 static int stub_sessionConnect(SessionManager *, QString, int, QString) { return g_sessionConnectReturn; }
@@ -87,7 +86,7 @@ TEST(NetworkUtilPure, DeviceInfoStrProducesJson)
 
 TEST(NetworkUtilPure, IsCurrentlyCooperatingReturnsBool)
 {
-    // 触 ShareCooperationServiceManager + compat ipc; offscreen 下不崩即过
+    // 触 ShareCooperationServiceManager; offscreen 下不崩即过
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->isCurrentlyCooperating());
 }
 
@@ -153,11 +152,11 @@ TEST(NetworkUtilGuard, DoSendFilesMatchingTarget)
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->doSendFiles(QStringList{"/a", "/b"}, "10.0.0.8"));
 }
 
-TEST(NetworkUtilGuard, DoSendFilesNonMatchingCompatBranch)
+TEST(NetworkUtilGuard, DoSendFilesNonMatchingTarget)
 {
     SessionStubScope s;
     setConfirmTarget("10.0.0.8");
-    // targetIp != confirmTarget → compat ipc->call 分支 (未连接安全)
+    // targetIp != confirmTarget → 忽略未确认目标
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->doSendFiles(QStringList{"/a"}, "10.0.0.99"));
 }
 
@@ -213,7 +212,7 @@ TEST(NetworkUtilSession, DisconnectRemoteNoCrash)
 TEST(NetworkUtilSession, ReqTargetInfoNonCompatNoCrash)
 {
     SessionStubScope s;
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->reqTargetInfo("10.0.0.22", false));
+    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->reqTargetInfo("10.0.0.22"));
 }
 
 // ===== updateStorageConfig: 赋值 + (compat ipc 分支可能崩, 用 stub 隔离) =====
@@ -236,10 +235,6 @@ static ::DeviceInfoPointer stub_selfInfo()
 {
     return ::DeviceInfoPointer(new cooperation_core::DeviceInfo("127.0.0.1", "test-host"));
 }
-static void stub_compatLogin(NetworkUtil *, const QString &) {}   // 屏蔽 ipc->call
-static void stub_compatAppExit(NetworkUtil *) {}
-static void stub_compatSendStartShare(NetworkUtil *, const QString &) {}
-static void stub_updateCooperationStatus(NetworkUtil *, int) {}
 
 struct UtilStubScope {
     Stub stub;
@@ -248,10 +243,6 @@ struct UtilStubScope {
         stub.set(ADDR(cooperation_core::CooperationUtil, localIPAddress), stub_localIPAddress);
         stub.set(ADDR(cooperation_core::CooperationUtil, deviceInfo), stub_deviceInfo);
         stub.set(ADDR(cooperation_core::DiscoverController, selfInfo), stub_selfInfo);
-        stub.set(ADDR(NetworkUtil, compatLogin), stub_compatLogin);
-        stub.set(ADDR(NetworkUtil, compatAppExit), stub_compatAppExit);
-        stub.set(ADDR(NetworkUtil, compatSendStartShare), stub_compatSendStartShare);
-        stub.set(ADDR(NetworkUtil, updateCooperationStatus), stub_updateCooperationStatus);
     }
 };
 }   // namespace
@@ -261,7 +252,7 @@ TEST(NetworkUtilCombi, DoNextCombiApplyInfoBranch)
 {
     SessionStubScope ss;
     UtilStubScope us;
-    // _nextCombi.first = APPLY_INFO (10) → reqTargetInfo(compat=false) → sendRpcRequest(stubbed)
+    // _nextCombi.first = APPLY_INFO (10) → reqTargetInfo → sendRpcRequest(stubbed)
     NetworkUtil::instance()->_nextCombi = qMakePair(10, QString("10.0.0.30"));
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->doNextCombiRequest("10.0.0.30"));
 }
@@ -318,8 +309,8 @@ TEST(NetworkUtilShare, TryShareApplyLoggedInBranch)
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->tryShareApply("10.0.0.42", "print"));
 }
 
-// ===== try* 系列: sessionConnect 返回 -1 (fail → compatLogin, stubbed) =====
-TEST(NetworkUtilSearch, TrySearchDeviceFailCompatBranch)
+// ===== try* 系列: sessionConnect 返回 -1 (fail) =====
+TEST(NetworkUtilSearch, TrySearchDeviceFailBranch)
 {
     SessionStubScope ss;
     UtilStubScope us;
@@ -327,7 +318,7 @@ TEST(NetworkUtilSearch, TrySearchDeviceFailCompatBranch)
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->trySearchDevice("10.0.0.50"));
 }
 
-TEST(NetworkUtilTrans, TryTransApplyFailCompatBranch)
+TEST(NetworkUtilTrans, TryTransApplyFailBranch)
 {
     SessionStubScope ss;
     UtilStubScope us;
@@ -335,7 +326,7 @@ TEST(NetworkUtilTrans, TryTransApplyFailCompatBranch)
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->tryTransApply("10.0.0.51"));
 }
 
-TEST(NetworkUtilShare, TryShareApplyFailCompatBranch)
+TEST(NetworkUtilShare, TryShareApplyFailBranch)
 {
     SessionStubScope ss;
     UtilStubScope us;
@@ -343,47 +334,26 @@ TEST(NetworkUtilShare, TryShareApplyFailCompatBranch)
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->tryShareApply("10.0.0.52", "print"));
 }
 
-// ===== reqTargetInfo compat=true 分支 (compatLogin stubbed via UtilStubScope 间接? 不, 这里测 reqTargetInfo 本身) =====
-TEST(NetworkUtilSession, ReqTargetInfoCompatBranchNoCrash)
+// ===== v2 reqTargetInfo / sendTransApply / sendShareApply 不崩 =====
+TEST(NetworkUtilSession, ReqTargetInfoNoCrash)
 {
     SessionStubScope ss;
     UtilStubScope us;
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->reqTargetInfo("10.0.0.60", true));
+    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->reqTargetInfo("10.0.0.60"));
 }
 
-// ===== sendTransApply / sendShareApply compat=true 分支 (ipc->call, 可能在 offscreen 下失败/不崩) =====
-TEST(NetworkUtilSession, SendTransApplyCompatBranchNoCrash)
+TEST(NetworkUtilSession, SendTransApplyNoCrash)
 {
     SessionStubScope ss;
     UtilStubScope us;
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->sendTransApply("10.0.0.61", true));
+    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->sendTransApply("10.0.0.61"));
 }
 
-TEST(NetworkUtilSession, SendShareApplyCompatBranchNoCrash)
+TEST(NetworkUtilSession, SendShareApplyNoCrash)
 {
     SessionStubScope ss;
     UtilStubScope us;
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->sendShareApply("10.0.0.62", true));
-}
-
-// ===== compat 系列方法 (stubbed ipc 间接? 这些直接 ipc->call, 可能崩; 用 UtilStubScope 已 stub NetworkUtil 自身方法? 不, 这些就是要测的) =====
-// 注: compatSendStartShare/compatAppExit/updateCooperationStatus 内部 ipc->call, offscreen 下可能不崩 (daemon 未连接时 call 返回错误)
-TEST(NetworkUtilCompat, CompatSendStartShareNoCrash)
-{
-    SessionStubScope ss;
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->compatSendStartShare("screen1"));
-}
-
-TEST(NetworkUtilCompat, CompatAppExitNoCrash)
-{
-    SessionStubScope ss;
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->compatAppExit());
-}
-
-TEST(NetworkUtilCompat, UpdateCooperationStatusNoCrash)
-{
-    SessionStubScope ss;
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->updateCooperationStatus(1));
+    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->sendShareApply("10.0.0.62"));
 }
 
 // ===== NetworkUtilPrivate::handleConnectStatus 全分支 =====
@@ -446,10 +416,10 @@ TEST(NetworkUtilHandle, AsyncRpcLoginSuccess)
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->d->handleAsyncRpcResult(APPLY_LOGIN, resp));
 }
 
-TEST(NetworkUtilHandle, AsyncRpcLoginFailTriggersCompatLogin)
+TEST(NetworkUtilHandle, AsyncRpcLoginFailNoCrash)
 {
     SessionStubScope ss;
-    // 空 response → success=false → compatLogin(response) (真 ipc->call, 未连接安全)
+    // 空 response → success=false → 仅记录失败
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->d->handleAsyncRpcResult(APPLY_LOGIN, QString("")));
 }
 
@@ -494,79 +464,6 @@ TEST(NetworkUtilHandle, AsyncRpcUnknownTypeDefault)
 {
     SessionStubScope ss;
     EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->d->handleAsyncRpcResult(99999, QString("{}")));
-}
-
-// ===== NetworkUtil::handleCompatConnectResult 全分支 (ENABLE_COMPAT) =====
-
-TEST(NetworkUtilHandle, CompatConnectResultTransBranch)
-{
-    SessionStubScope ss;
-    NetworkUtil::instance()->_nextCombi = qMakePair((int)APPLY_TRANS, QString("10.0.0.20"));
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->handleCompatConnectResult(1, "10.0.0.20"));
-}
-
-TEST(NetworkUtilHandle, CompatConnectResultShareFail)
-{
-    SessionStubScope ss;
-    NetworkUtil::instance()->_nextCombi = qMakePair((int)APPLY_SHARE, QString("10.0.0.21"));
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->handleCompatConnectResult(0, "10.0.0.21"));
-}
-
-TEST(NetworkUtilHandle, CompatConnectResultShareOk)
-{
-    SessionStubScope ss;
-    NetworkUtil::instance()->_nextCombi = qMakePair((int)APPLY_SHARE, QString("10.0.0.22"));
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->handleCompatConnectResult(1, "10.0.0.22"));
-}
-
-TEST(NetworkUtilHandle, CompatConnectResultInfoFail)
-{
-    SessionStubScope ss;
-    NetworkUtil::instance()->_nextCombi = qMakePair((int)APPLY_INFO, QString("10.0.0.23"));
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->handleCompatConnectResult(0, "10.0.0.23"));
-}
-
-TEST(NetworkUtilHandle, CompatConnectResultUnknownType)
-{
-    SessionStubScope ss;
-    NetworkUtil::instance()->_nextCombi = qMakePair(999, QString("10.0.0.24"));
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->handleCompatConnectResult(1, "10.0.0.24"));
-}
-
-TEST(NetworkUtilHandle, CompatConnectResultLoginSuccessDoNext)
-{
-    SessionStubScope ss;
-    NetworkUtil::instance()->_nextCombi = qMakePair(999, QString("10.0.0.25"));
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->handleCompatConnectResult(2, "10.0.0.25"));
-}
-
-TEST(NetworkUtilHandle, CompatConnectResultLoginFailClearsPending)
-{
-    SessionStubScope ss;
-    NetworkUtil::instance()->_nextCombi = qMakePair(999, QString("10.0.0.26"));
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->handleCompatConnectResult(-1, "10.0.0.26"));
-}
-
-// ===== NetworkUtil::handleCompatRegister reg=true/false =====
-
-TEST(NetworkUtilHandle, CompatRegisterTrue)
-{
-    SessionStubScope ss;
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->handleCompatRegister(true, "{\"info\":\"x\"}"));
-}
-
-TEST(NetworkUtilHandle, CompatRegisterFalse)
-{
-    SessionStubScope ss;
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->handleCompatRegister(false, QString()));
-}
-
-// ===== NetworkUtil::handleCompatDiscover: ipc 未连接 → nodesJson 空 → else 分支 =====
-
-TEST(NetworkUtilHandle, CompatDiscoverEmptyNodesJson)
-{
-    SessionStubScope ss;
-    EXPECT_NO_FATAL_FAILURE(NetworkUtil::instance()->handleCompatDiscover());
 }
 
 // ===== ExtenMessageHandler msg_cb 全分支 =====

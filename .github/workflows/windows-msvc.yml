@@ -22,7 +22,7 @@ jobs:
             qt_arch: win64_msvc2022_64
             qt_version: 6.8.3
             qt_target: desktop
-            # quazip / slotipc 在 Qt6 下链接 Core5Compat，必须装 qt5compat 模块
+            # quazip 与本地 IPC 保留项在 Qt6 下链接 Core5Compat，必须装 qt5compat 模块
             qt_modules: qt5compat
             openssl_root: C:\Program Files\OpenSSL-Win64
             cmake_gen: Visual Studio 17 2022
@@ -211,7 +211,7 @@ jobs:
               exit /b 1
           )
 
-          REM Core5Compat 是 slotipc/quazip 的传递依赖，windeployqt 扫描不到，必须显式部署
+          REM Core5Compat 是 quazip 与本地 IPC 保留项的传递依赖，windeployqt 扫描不到，必须显式部署
           if not exist "output\%COO_PROJECT%\%BUILD_TYPE%\Qt6Core5Compat.dll" (
               echo ERROR: Qt6Core5Compat.dll was not deployed for %COO_PROJECT%, check qt5compat
               exit /b 1

@@ -43,14 +43,13 @@ SingleApplication::~SingleApplication()
     qDebug() << "SingleApplication shutting down";
     closeServer();
     qDebug() << "SingleApplication shutdown completed";
-    // if (qAppName() == "dde-cooperation-daemon") {
-        // daemon process should exit after all work is done
+    // The process exits after all work is done; _exit avoids the static
+    // teardown double free documented here.
 #ifdef ENABLE_AUTO_UNIT_TEST
-        // 测试模式: _exit 会跳过 atexit 导致 gcov 不落盘, 这里显式 flush 覆盖率。
-        __gcov_dump();
+    // 测试模式: _exit 会跳过 atexit 导致 gcov 不落盘, 这里显式 flush 覆盖率。
+    __gcov_dump();
 #endif
-        _exit(0); // FIXME: always double free if without this.
-    // }
+    _exit(0); // FIXME: always double free if without this.
 }
 
 void SingleApplication::initConnect()

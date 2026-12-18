@@ -7,7 +7,7 @@
 #include "utils/historymanager.h"
 #include "discover/discovercontroller.h"
 #include "net/networkutil.h"
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
 #include "net/transferwrapper.h"
 #endif
 #include "net/helper/transferhelper.h"
@@ -169,7 +169,7 @@ bool CooperaionCorePlugin::start()
         CooperationUtil::instance()->initNetworkListener();
         DLOG << "Network listener initialized";
 
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
         // start local ipc listen for transfer app
         QString ipcName = CommonUitls::ipcServerName(qAppName());
         DLOG << "Listening on IPC:" << ipcName.toStdString();
@@ -213,7 +213,7 @@ void CooperaionCorePlugin::stop()
 {
     DLOG << "Stopping cooperation core plugin";
     NetworkUtil::instance()->stop();
-#ifdef ENABLE_COMPAT
+#ifdef ENABLE_SLOTIPC
     TransferWrapper::instance()->close();
 #endif
     DLOG << "Cleanup complete";

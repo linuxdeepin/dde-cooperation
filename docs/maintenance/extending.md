@@ -120,11 +120,8 @@ Handle platform differences:
 
 When making changes:
 
-1. Maintain backward compatibility with:
-   ```cpp
-   // Old protocol compatibility
-   void TransferHelper::compatTransJobStatusChanged();
-   ```
+1. Maintain compatibility with current peers through explicit protocol/capability
+   checks; V20 compatibility has been removed, so do not add implicit fallbacks.
 
 2. Document breaking changes in:
    ```markdown

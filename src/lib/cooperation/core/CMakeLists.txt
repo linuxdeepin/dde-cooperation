@@ -61,8 +61,6 @@ FILE(GLOB PLUGIN_FILES
 if(ENABLE_SLOTIPC)
     #include SlotIPC using wrapper files
     FILE(GLOB COMPAT_FILES
-        "${CMAKE_CURRENT_SOURCE_DIR}/net/compatstruct.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/net/compatwrapper*"
         "${CMAKE_CURRENT_SOURCE_DIR}/net/transferwrapper.*"
     )
 endif()

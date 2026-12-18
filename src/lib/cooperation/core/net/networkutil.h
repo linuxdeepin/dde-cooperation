@@ -24,23 +24,22 @@ public:
     QString getConfirmTargetAddress() const;
 
     void pingTarget(const QString &ip);
-    void reqTargetInfo(const QString &ip, bool compat);
+    void reqTargetInfo(const QString &ip);
     void disconnectRemote(const QString &ip);
 
     // login & combi request
-    void compatLogin(const QString &ip);
-    void doNextCombiRequest(const QString &ip, bool compat = false);
+    void doNextCombiRequest(const QString &ip);
 
     //transfer
     void tryTransApply(const QString &ip);
-    void sendTransApply(const QString &ip, bool compat);
+    void sendTransApply(const QString &ip);
     void replyTransRequest(bool agree, const QString &targetIp);
     void cancelTrans(const QString &targetIp);
     void doSendFiles(const QStringList &fileList, const QString &targetIp);
 
     //Keymouse sharing
     void tryShareApply(const QString &ip, const QString &selfprint);
-    void sendShareApply(const QString &ip, bool compat);
+    void sendShareApply(const QString &ip);
     void sendDisconnectShareEvents(const QString &ip);
     void replyShareRequest(bool agree, const QString &selfprint, const QString &targetIp,
                            bool tunnelSupported = false);
@@ -59,20 +58,8 @@ public:
     bool isCurrentlyCooperating();
 
     void stop();
-#ifdef ENABLE_COMPAT
-    //compat share
-    void compatSendStartShare(const QString &screenName);
-    void compatAppExit();
-    void updateCooperationStatus(int status);
-#endif
 
 public slots:
-#ifdef ENABLE_COMPAT
-    void handleCompatConnectResult(int result, const QString &ip);
-    void handleCompatRegister(bool reg, const QString &infoJson);
-    void handleCompatDiscover();
-#endif
-
     void trySearchDevice(const QString &ip);
     void updateStorageConfig(const QString &value);
 

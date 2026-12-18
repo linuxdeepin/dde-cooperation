@@ -525,10 +525,6 @@ void DiscoverController::publish()
 
     LOG << "publish " << d->zeroconfname.toStdString() << " on: " << selfIP.toStdString();
 
-    // Always emit compatibility mode info (UDP multicast discovery)
-    auto doc = QJsonDocument::fromVariant(deviceInfo);
-    Q_EMIT registCompatAppInfo(true, doc.toJson());
-    
     // Only publish via avahi if service is available
     if (isZeroConfDaemonActive() && d->zeroConf) {
         d->zeroConf->clearServiceTxtRecords();
@@ -543,9 +539,6 @@ void DiscoverController::publish()
 void DiscoverController::unpublish()
 {
     DLOG << "Stopping ZeroConf service publishing";
-
-    // Always stop compatibility mode (UDP multicast discovery)
-    Q_EMIT registCompatAppInfo(false, "");
 
     // Only stop avahi publishing if service is available and object exists
     if (d->zeroConf && isZeroConfDaemonActive()) {
@@ -734,58 +727,6 @@ void DiscoverController::addSearchDeivce(const QString &info)
     }
 }
 
-void DiscoverController::compatAddDeivces(StringMap infoMap)
-{
-    DLOG << "Adding compatible devices, count:" << infoMap.size();
-    QList<DeviceInfoPointer> addedList;
-    for (auto it = infoMap.constBegin(); it != infoMap.constEnd(); ++it) {
-        QString info = it.key();
-
-        auto devInfo = parseDeviceJson(info);
-        if (!devInfo) {
-            WLOG << "Can not parse peer: " << info.toStdString();
-            continue;
-        }
-
-        // Parse combinedIP
-        QString combinedIP = it.value();
-        QStringList ipList = combinedIP.split(", ");
-        if (ipList.size() != 2) {
-            WLOG << "Invalid combined IP format: " << combinedIP.toStdString();
-            continue;
-        }
-
-        QString ip = ipList[0];
-        QString sharedip = ipList[1];
-
-        if (ip == CooperationUtil::localIPAddress()) {
-            WLOG << "Ignore local host ip: " << ip.toStdString();
-            continue;
-        }
-
-        devInfo->setIpAddress(ip);
-        if (devInfo->discoveryMode() == DeviceInfo::DiscoveryMode::Everyone) {
-            DLOG << "Device is discoverable by everyone";
-            if (sharedip == CooperationUtil::localIPAddress() || _connectedDevice == devInfo->ipAddress())
-                devInfo->setConnectStatus(DeviceInfo::Connected);
-
-            d->onlineDeviceList.append(devInfo);
-            addedList.append(devInfo);
-        }
-    }
-
-    if (!addedList.isEmpty()) {
-        DLOG << "Emitting deviceOnline signal for added compatible devices";
-        Q_EMIT deviceOnline(addedList);
-    }
-}
-
-void DiscoverController::compatRemoveDeivce(const QString &ip)
-{
-    DLOG << "Removing compatible device with IP:" << ip.toStdString();
-    deviceLosted(ip);
-}
-
 void DiscoverController::startDiscover()
 {
     if (!d->zeroConf) {
@@ -801,8 +742,6 @@ void DiscoverController::startDiscover()
         DLOG << "Executing delayed discovery tasks";
         // clear current list first.
         refresh();
-        // compation: start get nodes
-        Q_EMIT startDiscoveryDevice();
     });
 }
 

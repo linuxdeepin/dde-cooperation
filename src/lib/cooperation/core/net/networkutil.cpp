@@ -20,9 +20,6 @@
 #include "helper/phonehelper.h"
 #endif
 #include "utils/cooperationutil.h"
-#ifdef ENABLE_COMPAT
-#include "compatwrapper.h"
-#endif
 
 #include <QJsonDocument>
 #include <QDebug>
@@ -362,7 +359,7 @@ void NetworkUtilPrivate::handleConnectStatus(int result, QString reason)
         // ping <-> pong timeout, network connection exception
         // 1. update the discovery list.
         q->metaObject()->invokeMethod(DiscoverController::instance(),
-                                      "compatRemoveDeivce",
+                                      "deviceLosted",
                                       Qt::QueuedConnection,
                                       Q_ARG(QString, reason));
 
@@ -437,9 +434,7 @@ void NetworkUtilPrivate::handleAsyncRpcResult(int32_t type, const QString respon
             // next combi request
             q->doNextCombiRequest(ip);
         } else {
-            DLOG << "Login failed, trying compat login";
-            // try connect with old protocol
-            q->compatLogin(response);
+            DLOG << "Login failed";
         }
         break;
     }
@@ -495,14 +490,6 @@ NetworkUtil::NetworkUtil(QObject *parent)
       d(new NetworkUtilPrivate(this))
 {
     DLOG << "NetworkUtil constructor";
-#ifdef ENABLE_COMPAT
-    auto wrapper = CompatWrapper::instance();
-    auto discover = DiscoverController::instance();
-    connect(wrapper, &CompatWrapper::compatConnectResult, this, &NetworkUtil::handleCompatConnectResult, Qt::QueuedConnection);
-    connect(discover, &DiscoverController::registCompatAppInfo, this, &NetworkUtil::handleCompatRegister, Qt::QueuedConnection);
-    connect(discover, &DiscoverController::startDiscoveryDevice, this, &NetworkUtil::handleCompatDiscover, Qt::QueuedConnection);
-    DLOG << "Compat mode connections established";
-#endif
 }
 
 NetworkUtil::~NetworkUtil()
@@ -517,137 +504,12 @@ NetworkUtil *NetworkUtil::instance()
     return &ins;
 }
 
-#ifdef ENABLE_COMPAT
-void NetworkUtil::handleCompatConnectResult(int result, const QString &ip)
-{
-    DLOG << "Handling compat connect result:" << result << "IP:" << ip.toStdString();
-    auto type = _nextCombi.first;
-    if (type == APPLY_TRANS) {
-        DLOG << "Next combi type is APPLY_TRANS";
-        metaObject()->invokeMethod(TransferHelper::instance(),
-                                   "onConnectStatusChanged",
-                                   Qt::QueuedConnection,
-                                   Q_ARG(int, result),
-                                   Q_ARG(QString, ip),
-                                   Q_ARG(bool, true));
-    } else if (type == APPLY_SHARE) {
-        DLOG << "Next combi type is APPLY_SHARE";
-        if (result <= 0) {
-            DLOG << "Result is not positive, handling connect result as unable";
-            metaObject()->invokeMethod(ShareHelper::instance(),
-                                       "handleConnectResult",
-                                       Qt::QueuedConnection,
-                                       Q_ARG(int, SHARE_CONNECT_UNABLE));
-        }
-    } else if (type == APPLY_INFO) {
-        DLOG << "Next combi type is APPLY_INFO";
-        if (result <= 0) {
-            DLOG << "Result is not positive, adding search device as empty";
-            metaObject()->invokeMethod(DiscoverController::instance(),
-                                       "addSearchDeivce",
-                                       Qt::QueuedConnection,
-                                       Q_ARG(QString, ""));
-        }
-    } else {
-        DLOG << "Unknown next combi type:" << type;
-    }
-
-    if (result > 0) {
-        DLOG << "Login successful, doing next combi request";
-        // login success, do next request.
-        doNextCombiRequest(ip, true);
-    } else {
-        DLOG << "Login failed, clearing pending request";
-        //clearup the pending request if failed.
-        _nextCombi.first = 0;
-        _nextCombi.second = "";
-    }
-}
-
-void NetworkUtil::handleCompatRegister(bool reg, const QString &infoJson)
-{
-    DLOG << "Handling compat register, reg:" << reg << "infoJson:" << infoJson.toStdString();
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    if (reg) {
-        DLOG << "Registering discovery";
-        ipc->call("registerDiscovery", Q_ARG(bool, false), Q_ARG(QString, ipc::CooperRegisterName), Q_ARG(QString, infoJson));
-    } else {
-        DLOG << "Unregistering discovery";
-        ipc->call("registerDiscovery", Q_ARG(bool, true), Q_ARG(QString, ipc::CooperRegisterName), Q_ARG(QString, ""));
-    }
-}
-
-void NetworkUtil::handleCompatDiscover()
-{
-    DLOG << "Handling compat discover";
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    QString nodesJson;
-    ipc->call("getDiscovery", Q_RETURN_ARG(QString, nodesJson));
-
-    // DLOG << "discovery return:" << nodesJson.toStdString();
-    if (!nodesJson.isEmpty()) {
-        DLOG << "Nodes JSON is not empty";
-        picojson::value json_value;
-        std::string err = picojson::parse(json_value, nodesJson.toStdString());
-        if (!err.empty()) {
-            WLOG << "Incorrect node list format: " << nodesJson.toStdString();
-            DLOG << "Failed to parse node list JSON";
-            return;
-        }
-        ipc::NodeList nodeList;
-        nodeList.from_json(json_value);
-
-        // typedef QMap<QString, QString> StringMap;
-        StringMap infoMap;
-        for (const auto &peerInfo : nodeList.peers) {
-            auto ip = QString::fromStdString(peerInfo.os.ipv4);
-            auto sharedip = QString::fromStdString(peerInfo.os.share_connect_ip);
-            auto sharing = ShareHelper::instance()->selfSharing(sharedip);
-            if (sharing > 0) {
-                DLOG << "Self shared IP is running, resetting sharedip";
-                // self shared ip but not running, reset the sharedip as empty.
-                sharedip = "";
-            }
-            for (const auto &appInfo : peerInfo.apps) {
-                if (appInfo.appname != ipc::CooperRegisterName) {
-                    DLOG << "App is not CooperRegisterName, skipping";
-                    continue;
-                }
-
-                auto info = QString::fromStdString(appInfo.json);
-                auto combinedIP = ip + ", " + sharedip;
-                infoMap.insert(info, combinedIP);
-            }
-        }
-
-        if (!infoMap.empty()) {
-            DLOG << "Info map is not empty, adding compat devices";
-            // update this device info to discovery list
-            metaObject()->invokeMethod(DiscoverController::instance(),
-                                       "compatAddDeivces",
-                                       Qt::QueuedConnection,
-                                       Q_ARG(StringMap, infoMap));
-        }
-    } else {
-        DLOG << "Nodes JSON is empty";
-    }
-}
-#endif
-
 void NetworkUtil::updateStorageConfig(const QString &value)
 {
     DLOG << "Updating storage config to:" << value.toStdString();
     d->sessionManager->setStorageRoot(value);
     d->storageRoot = value;
 
-#ifdef ENABLE_COMPAT
-    DLOG << "Updating compat storage config";
-    //update the storage dir for old protocol
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    ipc->call("saveAppConfig", Q_ARG(QString, ipc::CooperRegisterName), Q_ARG(QString, "storagedir"), Q_ARG(QString, value));
-#else
-    DLOG << "Compat mode not enabled, skipping compat storage config update";
-#endif
 }
 
 void NetworkUtil::setStorageFolder(const QString &folder)
@@ -677,8 +539,7 @@ void NetworkUtil::trySearchDevice(const QString &ip)
     // session connect and then send rpc request
     int logind = d->sessionManager->sessionConnect(ip, d->servePort, COO_HARD_PIN);
     if (logind < 0) {
-        DLOG << "try apply search FAILED, try compat!";
-        compatLogin(ip);
+        DLOG << "try apply search FAILED";
     } else if (logind > 0) {
         DLOG << "Already logged in, doing next combi request";
         // has been login, do next.
@@ -694,29 +555,17 @@ void NetworkUtil::pingTarget(const QString &ip)
     d->sessionManager->sessionPing(ip, d->servePort);
 }
 
-void NetworkUtil::reqTargetInfo(const QString &ip, bool compat)
+void NetworkUtil::reqTargetInfo(const QString &ip)
 {
-    DLOG << "Requesting target info for IP:" << ip.toStdString() << "compat:" << compat;
-    if (compat) {
-#ifdef ENABLE_COMPAT
-        DLOG << "Compat mode enabled, trying with old protocol by daemon";
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doAsyncSearch", Q_ARG(QString, ip), Q_ARG(bool, false));
-#else
-        DLOG << "Compat mode not enabled, cannot request target info with compat";
-#endif
-    } else {
-        DLOG << "Sending info apply";
-        // send info apply, and sync handle
-        ApplyMessage msg;
-        msg.flag = ASK_QUIET;
-        msg.host = ip.toStdString();
-        msg.nick = deviceInfoStr().toStdString();
-        QString jsonMsg = msg.as_json().serialize().c_str();
-        d->sessionManager->sendRpcRequest(ip, APPLY_INFO, jsonMsg);
-        // handle callback result in handleAsyncRpcResult
-    }
+    DLOG << "Requesting target info for IP:" << ip.toStdString();
+    DLOG << "Sending info apply";
+    ApplyMessage msg;
+    msg.flag = ASK_QUIET;
+    msg.host = ip.toStdString();
+    msg.nick = deviceInfoStr().toStdString();
+    QString jsonMsg = msg.as_json().serialize().c_str();
+    d->sessionManager->sendRpcRequest(ip, APPLY_INFO, jsonMsg);
+    // handle callback result in handleAsyncRpcResult
 }
 
 void NetworkUtil::disconnectRemote(const QString &ip)
@@ -724,23 +573,9 @@ void NetworkUtil::disconnectRemote(const QString &ip)
     d->sessionManager->sessionDisconnect(ip);
 }
 
-void NetworkUtil::compatLogin(const QString &ip)
+void NetworkUtil::doNextCombiRequest(const QString &ip)
 {
-#ifdef ENABLE_COMPAT
-    DLOG << "Compat login for IP:" << ip.toStdString();
-    auto appName = qAppName();
-    // try connect with old protocol by daemon
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    ipc->call("doTryConnect", Q_ARG(QString, appName), Q_ARG(QString, ipc::CooperRegisterName),
-              Q_ARG(QString, ip), Q_ARG(QString, ""));
-#else
-    DLOG << "Compat mode not enabled, cannot perform compat login";
-#endif
-}
-
-void NetworkUtil::doNextCombiRequest(const QString &ip, bool compat)
-{
-    DLOG << "Doing next combi request for IP:" << ip.toStdString() << "compat:" << compat;
+    DLOG << "Doing next combi request for IP:" << ip.toStdString();
     auto type = _nextCombi.first;
     auto comip = _nextCombi.second;
     if (type <= 0) {
@@ -749,22 +584,18 @@ void NetworkUtil::doNextCombiRequest(const QString &ip, bool compat)
     }
 
     switch (type) {
-
-    case APPLY_INFO: {
+    case APPLY_INFO:
         DLOG << "Next combi type is APPLY_INFO";
-        reqTargetInfo(comip, compat);
+        reqTargetInfo(comip);
         break;
-    }
-    case APPLY_TRANS: {
+    case APPLY_TRANS:
         DLOG << "Next combi type is APPLY_TRANS";
-        sendTransApply(comip, compat);
+        sendTransApply(comip);
         break;
-    }
-    case APPLY_SHARE: {
+    case APPLY_SHARE:
         DLOG << "Next combi type is APPLY_SHARE";
-        sendShareApply(comip, compat);
+        sendShareApply(comip);
         break;
-    }
     default:
         WLOG << "unkown next combi type: " << type;
         break;
@@ -782,8 +613,7 @@ void NetworkUtil::tryTransApply(const QString &ip)
     // session connect and then send rpc request
     int logind = d->sessionManager->sessionConnect(ip, d->servePort, COO_HARD_PIN);
     if (logind < 0) {
-        DLOG << "try apply trans FAILED, try compat!";
-        compatLogin(ip);
+        DLOG << "try apply trans FAILED";
     } else if (logind > 0) {
         DLOG << "Already logged in, doing next combi request";
         // has been login, do next.
@@ -793,35 +623,23 @@ void NetworkUtil::tryTransApply(const QString &ip)
     }
 }
 
-void NetworkUtil::sendTransApply(const QString &ip, bool compat)
+void NetworkUtil::sendTransApply(const QString &ip)
 {
-    DLOG << "Sending transfer apply for IP:" << ip.toStdString() << "compat:" << compat;
+    DLOG << "Sending transfer apply for IP:" << ip.toStdString();
     auto deviceName = CooperationUtil::deviceInfo().value(AppSettings::DeviceNameKey).toString();
-    if (compat) {
-#ifdef ENABLE_COMPAT
-        DLOG << "Compat mode enabled, trying with old protocol by daemon";
-        auto appName = qAppName();
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doApplyTransfer", Q_ARG(QString, appName), Q_ARG(QString, ipc::CooperRegisterName), Q_ARG(QString, deviceName));
-#else
-        DLOG << "Compat mode not enabled, cannot send transfer apply with compat";
-#endif
-    } else {
-        DLOG << "Sending transfer apply via session manager";
-        // update the target address
-        d->confirmTargetAddress = ip;
-        d->peerTransTunnel.store(false);
+    DLOG << "Sending transfer apply via session manager";
+    // update the target address
+    d->confirmTargetAddress = ip;
+    d->peerTransTunnel.store(false);
 
-        // send transfer apply, and async handle in RPC recv
-        ApplyMessage msg;
-        msg.flag = ASK_NEEDCONFIRM;
-        msg.nick = deviceName.toStdString();   // user define nice name
-        msg.host = deepin_cross::CommonUitls::getIpForTarget(ip);
-        msg.tunnel = d->tunnelManager != nullptr;   // this peer can use the tunnel
-        QString jsonMsg = msg.as_json().serialize().c_str();
-        d->sessionManager->sendRpcRequest(ip, APPLY_TRANS, jsonMsg);
-    }
+    // send transfer apply, and async handle in RPC recv
+    ApplyMessage msg;
+    msg.flag = ASK_NEEDCONFIRM;
+    msg.nick = deviceName.toStdString();   // user define nice name
+    msg.host = deepin_cross::CommonUitls::getIpForTarget(ip);
+    msg.tunnel = d->tunnelManager != nullptr;   // this peer can use the tunnel
+    QString jsonMsg = msg.as_json().serialize().c_str();
+    d->sessionManager->sendRpcRequest(ip, APPLY_TRANS, jsonMsg);
 }
 
 void NetworkUtil::tryShareApply(const QString &ip, const QString &selfprint)
@@ -833,8 +651,7 @@ void NetworkUtil::tryShareApply(const QString &ip, const QString &selfprint)
 
     int logind = d->sessionManager->sessionConnect(ip, d->servePort, COO_HARD_PIN);
     if (logind < 0) {
-        DLOG << "try apply share FAILED, try compat!";
-        compatLogin(ip);
+        DLOG << "try apply share FAILED";
     } else if (logind > 0) {
         DLOG << "Already logged in, doing next combi request";
         // has been login, do next.
@@ -844,38 +661,23 @@ void NetworkUtil::tryShareApply(const QString &ip, const QString &selfprint)
     }
 }
 
-void NetworkUtil::sendShareApply(const QString &ip, bool compat)
+void NetworkUtil::sendShareApply(const QString &ip)
 {
-    DLOG << "Sending share apply for IP:" << ip.toStdString() << "compat:" << compat;
+    DLOG << "Sending share apply for IP:" << ip.toStdString();
     DeviceInfoPointer selfinfo = DiscoverController::selfInfo();
-    if (compat) {
-#ifdef ENABLE_COMPAT
-        DLOG << "Compat mode enabled, trying with old protocol by daemon";
-        QStringList dataInfo({ selfinfo->deviceName(),
-                               selfinfo->ipAddress() });
-        QString data = dataInfo.join(',');
-        auto appName = qAppName();
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doApplyShare", Q_ARG(QString, appName), Q_ARG(QString, appName), Q_ARG(QString, ip), Q_ARG(QString, data));
-#else
-        DLOG << "Compat mode not enabled, cannot send share apply with compat";
-#endif
-    } else {
-        DLOG << "Sending share apply via session manager";
-        // update the target address
-        d->confirmTargetAddress = ip;
+    DLOG << "Sending share apply via session manager";
+    // update the target address
+    d->confirmTargetAddress = ip;
 
-        // session connect and then send rpc request
-        ApplyMessage msg;
-        msg.flag = ASK_NEEDCONFIRM;
-        msg.nick = selfinfo->deviceName().toStdString();
-        msg.host = deepin_cross::CommonUitls::getIpForTarget(ip);
-        msg.fingerprint = _selfFingerPrint.toStdString();   // send self fingerprint
-        msg.tunnel = true;   // this build supports the reverse tunnel
-        QString jsonMsg = msg.as_json().serialize().c_str();
-        d->sessionManager->sendRpcRequest(ip, APPLY_SHARE, jsonMsg);
-    }
+    // session connect and then send rpc request
+    ApplyMessage msg;
+    msg.flag = ASK_NEEDCONFIRM;
+    msg.nick = selfinfo->deviceName().toStdString();
+    msg.host = deepin_cross::CommonUitls::getIpForTarget(ip);
+    msg.fingerprint = _selfFingerPrint.toStdString();   // send self fingerprint
+    msg.tunnel = true;   // this build supports the reverse tunnel
+    QString jsonMsg = msg.as_json().serialize().c_str();
+    d->sessionManager->sendRpcRequest(ip, APPLY_SHARE, jsonMsg);
 }
 
 void NetworkUtil::sendDisconnectShareEvents(const QString &ip)
@@ -892,14 +694,7 @@ void NetworkUtil::sendDisconnectShareEvents(const QString &ip)
         QString jsonMsg = msg.as_json().serialize().c_str();
         d->sessionManager->sendRpcRequest(ip, APPLY_SHARE_STOP, jsonMsg);
     } else {
-#ifdef ENABLE_COMPAT
-        DLOG << "Compat mode enabled, trying with old protocol by daemon";
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doDisconnectShare", Q_ARG(QString, qAppName()), Q_ARG(QString, qAppName()), Q_ARG(QString, selfinfo->deviceName()));
-#else
-        DLOG << "Compat mode not enabled, cannot send disconnect share events";
-#endif
+        DLOG << "Ignoring disconnect share events for unconfirmed target:" << ip.toStdString();
     }
 }
 
@@ -923,16 +718,7 @@ void NetworkUtil::replyTransRequest(bool agree, const QString &targetIp)
 
         d->sessionManager->updateSaveFolder(d->storageFolder);
     } else {
-#ifdef ENABLE_COMPAT
-        DLOG << "Compat mode enabled, trying with old protocol by daemon";
-        auto deviceName = CooperationUtil::deviceInfo().value(AppSettings::DeviceNameKey).toString();
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doReplyTransfer", Q_ARG(QString, ipc::CooperRegisterName), Q_ARG(QString, ipc::CooperRegisterName),
-                  Q_ARG(QString, deviceName), Q_ARG(bool, agree));
-#else
-        DLOG << "Compat mode not enabled, cannot reply transfer request";
-#endif
+        DLOG << "Ignoring transfer reply for unconfirmed target:" << targetIp.toStdString();
     }
 }
 
@@ -954,15 +740,7 @@ void NetworkUtil::replyShareRequest(bool agree, const QString &selfprint, const 
         // _confirmTargetAddress
         d->sessionManager->sendRpcRequest(d->confirmTargetAddress, APPLY_SHARE_RESULT, jsonMsg);
     } else {
-#ifdef ENABLE_COMPAT
-        DLOG << "Compat mode enabled, trying with old protocol by daemon";
-        int reply = agree ? SHARE_CONNECT_COMFIRM : SHARE_CONNECT_REFUSE;
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doReplyShare", Q_ARG(QString, qAppName()), Q_ARG(QString, qAppName()), Q_ARG(int, reply));
-#else
-        DLOG << "Compat mode not enabled, cannot reply share request";
-#endif
+        DLOG << "Ignoring share reply for unconfirmed target:" << targetIp.toStdString();
     }
 }
 
@@ -1026,15 +804,7 @@ void NetworkUtil::cancelApply(const QString &type, const QString &targetIp)
         QString jsonMsg = msg.as_json().serialize().c_str();
         d->sessionManager->sendRpcRequest(d->confirmTargetAddress, APPLY_CANCELED, jsonMsg);
     } else {
-#ifdef ENABLE_COMPAT
-        DLOG << "Compat mode enabled, trying with old protocol by daemon";
-        // FIXME: cancel trans apply
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doCancelShareApply", Q_ARG(QString, qAppName()));
-#else
-        DLOG << "Compat mode not enabled, cannot cancel apply";
-#endif
+        DLOG << "Ignoring cancel apply for unconfirmed target:" << targetIp.toStdString();
     }
 }
 
@@ -1045,16 +815,7 @@ void NetworkUtil::cancelTrans(const QString &targetIp)
         DLOG << "Confirm target address matches, canceling sync file";
         d->sessionManager->cancelSyncFile(d->confirmTargetAddress);
     } else {
-#ifdef ENABLE_COMPAT
-        DLOG << "Compat mode enabled, trying with old protocol by daemon";
-        // TRANS_CANCEL 1008; coopertion jobid: 1000
-        bool res = false;
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doOperateJob", Q_RETURN_ARG(bool, res), Q_ARG(int, 1008), Q_ARG(int, 1000), Q_ARG(QString, qAppName()));
-#else
-        DLOG << "Compat mode not enabled, cannot cancel transfer";
-#endif
+        DLOG << "Ignoring cancel transfer for unconfirmed target:" << targetIp.toStdString();
     }
 }
 
@@ -1070,45 +831,20 @@ void NetworkUtil::doSendFiles(const QStringList &fileList, const QString &target
         const bool useTunnel = d->peerTransTunnel.load() && d->ensureTunnelPeer(targetIp);
         d->sessionManager->sendFiles(d->confirmTargetAddress, ranport, fileList, useTunnel);
     } else {
-#ifdef ENABLE_COMPAT
-        DLOG << "Compat mode enabled, trying with old protocol by daemon";
-        auto session = CompatWrapper::instance()->session();
-        auto deviceName = CooperationUtil::deviceInfo().value(AppSettings::DeviceNameKey).toString();
-        QString saveDir = (deviceName + "(%1)").arg(CooperationUtil::localIPAddress());
-        // try again with old protocol by daemon
-        auto ipc = CompatWrapper::instance()->ipcInterface();
-        ipc->call("doTransferFile", Q_ARG(QString, session), Q_ARG(QString, ipc::CooperRegisterName),
-                  Q_ARG(int, 1000), Q_ARG(QStringList, fileList), Q_ARG(bool, true),
-                  Q_ARG(QString, saveDir));
-#else
-        DLOG << "Compat mode not enabled, cannot send files";
-#endif
+        DLOG << "Ignoring send files for unconfirmed target:" << targetIp.toStdString();
     }
 }
 
 bool NetworkUtil::isCurrentlyCooperating()
 {
-    // 检查非兼容模式状态
     auto server = ShareCooperationServiceManager::instance()->server();
     auto client = ShareCooperationServiceManager::instance()->client();
     bool serverRunning = server && server->isRunning();
     bool clientRunning = client && client->isRunning();
-    bool nonCompatCooperating = serverRunning || clientRunning;
+    bool isCooperating = serverRunning || clientRunning;
 
-
-    // 检查兼容模式状态（通过IPC获取Comshare状态）
-    bool compatCooperating = false;
-#ifdef ENABLE_COMPAT
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    ipc->call("getCurrentCooperationStatus", Q_RETURN_ARG(bool, compatCooperating));
-#endif
-
-    bool isCooperating = nonCompatCooperating || compatCooperating;
-
-    DLOG << "NetworkUtil cooperation status check - nonCompatCooperating:" << nonCompatCooperating
-         << " compatCooperating:" << compatCooperating
-         << " isCooperating:" << isCooperating;
-
+    DLOG << "NetworkUtil cooperation status check - serverRunning:" << serverRunning
+         << " clientRunning:" << clientRunning;
     return isCooperating;
 }
 
@@ -1142,30 +878,4 @@ void NetworkUtil::stop()
         d->confirmTargetAddress.clear();
     }
 
-#ifdef ENABLE_COMPAT
-    compatAppExit();
-#endif
 }
-
-#ifdef ENABLE_COMPAT
-void NetworkUtil::compatSendStartShare(const QString &screenName)
-{
-    DLOG << "Compat send start share for screen:" << screenName.toStdString();
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    ipc->call("doStartShare", Q_ARG(QString, qAppName()), Q_ARG(QString, screenName));
-}
-
-void NetworkUtil::compatAppExit()
-{
-    DLOG << "Stopping NetworkUtil";
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    ipc->call("appExit");
-}
-
-void NetworkUtil::updateCooperationStatus(int status)
-{
-    DLOG << "NetworkUtil updating cooperation status to:" << status;
-    auto ipc = CompatWrapper::instance()->ipcInterface();
-    ipc->call("updateCooperationStatus", Q_ARG(int, status));
-}
-#endif

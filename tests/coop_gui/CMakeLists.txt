@@ -21,7 +21,6 @@ file(GLOB COOP_GUI_SRC
     "${CD}/net/networkutil*.cpp"
     "${CD}/net/helper/*.cpp"
     "${CD}/net/helper/dialogs/*.cpp"
-    "${CD}/net/compatwrapper*.cpp"
     "${CD}/net/transferwrapper*.cpp"
     "${CD}/net/linux/*.cpp"
     "${CD}/gui/linux/*.cpp"

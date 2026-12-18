@@ -42,10 +42,7 @@ public:
 Q_SIGNALS:
     void deviceOnline(const QList<DeviceInfoPointer> &infoList);
     void deviceOffline(const QString &ip);
-    void startDiscoveryDevice();
     void discoveryFinished(bool hasFound);
-
-    void registCompatAppInfo(bool reg, const QString &infoJson);
 
 
 public Q_SLOTS:
@@ -61,8 +58,6 @@ private Q_SLOTS:
     void onAppAttributeChanged(const QString &group, const QString &key, const QVariant &value);
 
     void addSearchDeivce(const QString &info);
-    void compatAddDeivces(StringMap infoMap);
-    void compatRemoveDeivce(const QString &ip);
 
 private:
     explicit DiscoverController(QObject *parent = nullptr);

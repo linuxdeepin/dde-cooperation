@@ -128,40 +128,6 @@ TEST_F(DiscoverDeepTest, DeviceLostedNotFound)
     EXPECT_EQ(ctrl->d->onlineDeviceList.size(), 0);
 }
 
-TEST_F(DiscoverDeepTest, CompatAddDevicesValid)
-{
-    auto json = makeJson("10.0.0.30", "CompatDev");
-    StringMap infoMap;
-    infoMap[json] = "10.0.0.30, 192.168.1.1";
-    ctrl->compatAddDeivces(infoMap);
-    EXPECT_GT(ctrl->d->onlineDeviceList.size(), 0);
-}
-
-TEST_F(DiscoverDeepTest, CompatAddDevicesInvalidJson)
-{
-    StringMap infoMap;
-    infoMap["invalid"] = "10.0.0.30, 192.168.1.1";
-    ctrl->compatAddDeivces(infoMap);
-    EXPECT_EQ(ctrl->d->onlineDeviceList.size(), 0);
-}
-
-TEST_F(DiscoverDeepTest, CompatAddDevicesBadIpFormat)
-{
-    auto json = makeJson("10.0.0.30", "Dev");
-    StringMap infoMap;
-    infoMap[json] = "10.0.0.30";  // single IP, wrong format
-    ctrl->compatAddDeivces(infoMap);
-    EXPECT_EQ(ctrl->d->onlineDeviceList.size(), 0);
-}
-
-TEST_F(DiscoverDeepTest, CompatRemoveDevice)
-{
-    DeviceInfoPointer info(new DeviceInfo("192.168.1.55", "Remove"));
-    ctrl->d->onlineDeviceList.append(info);
-    ctrl->compatRemoveDeivce("192.168.1.55");
-    EXPECT_EQ(ctrl->d->onlineDeviceList.size(), 0);
-}
-
 TEST_F(DiscoverDeepTest, AddSearchDeivceValid)
 {
     auto json = makeJson("10.0.0.200", "SearchDev");

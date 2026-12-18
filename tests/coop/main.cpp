@@ -24,6 +24,7 @@
 #include <QApplication>
 #include <gtest/gtest.h>
 #include <csignal>
+#include <cstdlib>
 
 extern "C" void __gcov_dump() __attribute__((weak));
 extern "C" void __gcov_flush() __attribute__((weak));
@@ -55,5 +56,10 @@ int main(int argc, char **argv)
     ::testing::InitGoogleTest(&argc, argv);
     int result = RUN_ALL_TESTS();
     flushCoverage();
-    return result;
+    // Several cooperation-core singletons are process-static QObjects that are
+    // constructed after QApplication and therefore destroyed after it. The
+    // documented ConfigManager/Settings teardown race can corrupt the heap and
+    // abort (SIGABRT) after all tests passed. Coverage has been flushed above,
+    // so terminate without running those late static destructors.
+    std::_Exit(result);
 }
