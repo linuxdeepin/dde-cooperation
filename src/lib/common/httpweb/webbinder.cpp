@@ -1,9 +1,10 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "webbinder.h"
 
+#include <filesystem>
 #include <regex>
 
 WebBinder::WebBinder()
@@ -49,17 +50,53 @@ void WebBinder::clear()
 
 std::string WebBinder::getPath(std::string path)
 {
-    if (path.empty()) {
+    namespace fs = std::filesystem;
+    if (path.empty() || path.find('\0') != std::string::npos
+        || path.find('\\') != std::string::npos)
         return "";
-    }
-    for (auto &pair : _binds) {
-        const std::string& virtualBind = pair.first;
-        if (path.find(virtualBind) == 0) {
-            std::string rest = path.substr(virtualBind.length()); // 获取虚拟路径中与绑定路径匹配部分之外的部分
-            return pair.second + rest; // 返回对应的物理路径
-        }
+    // Reject encoded separators/dots as well as literal dot segments.
+    for (const char *bad : {"%2e", "%2E", "%2f", "%2F", "%5c", "%5C"}) {
+        if (path.find(bad) != std::string::npos)
+            return "";
     }
 
+    for (auto &pair : _binds) {
+        const std::string &virtualBind = pair.first;
+        if (path.size() < virtualBind.size() || path.compare(0, virtualBind.size(), virtualBind) != 0)
+            continue;
+        // Require a path-component boundary: /files must not match /files2.
+        if (path.size() > virtualBind.size() && !virtualBind.empty()
+            && virtualBind.back() != '/' && path[virtualBind.size()] != '/')
+            continue;
+
+        std::string relative = path.substr(virtualBind.size());
+        if (!relative.empty() && relative.front() == '/')
+            relative.erase(0, 1);
+        if (relative.empty())
+            return fs::weakly_canonical(fs::path(pair.second)).string();
+        if (fs::path(relative).is_absolute())
+            return "";
+        for (const auto &component : fs::path(relative)) {
+            const std::string part = component.string();
+            if (part == ".." || part == "." || part.empty())
+                return "";
+        }
+
+        std::error_code ec;
+        fs::path root = fs::weakly_canonical(fs::path(pair.second), ec);
+        if (ec || root.empty())
+            root = fs::path(pair.second).lexically_normal();
+        const fs::path candidate = root / fs::path(relative);
+        fs::path normalized = fs::weakly_canonical(candidate, ec);
+        if (ec || normalized.empty())
+            normalized = candidate.lexically_normal();
+        const fs::path relCheck = normalized.lexically_relative(root);
+        if (relCheck.empty() || relCheck.is_absolute())
+            return "";
+        if (!relCheck.empty() && *relCheck.begin() == "..")
+            return "";
+        return normalized.string();
+    }
     return "";
 }
 

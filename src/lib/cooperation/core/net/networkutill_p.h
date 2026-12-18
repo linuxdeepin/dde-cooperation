@@ -48,6 +48,7 @@ private:
     QString storageRoot = {};   //storage dir config
     QString storageFolder = {};   //sub folder under storage dir config
     int servePort;
+    QString pairingPin;
     // Transfer tunnel negotiation result for the current apply/send. The
     // session callbacks run on the ASIO thread, the actions using them on the
     // GUI thread.

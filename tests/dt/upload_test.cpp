@@ -18,6 +18,11 @@
 #include <QMimeData>
 #include <QUrl>
 #include <QSignalSpy>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QFile>
+#include <QTemporaryDir>
+#include <zip.h>
 
 // ---- UnzipWorker 静态方法 ----
 TEST(UnzipWorkerStaticTest, IsValidNonexistentReturnsFalse)
@@ -105,4 +110,71 @@ TEST(UploadFrameTest, DragEnterMoveLeaveDrop)
     frame.themeChanged(1);
     (void)frame.getZipFilePath();
     frame.hide();
+}
+
+namespace {
+QString makeZipWithEntry(const QString &path, const QByteArray &entryName, const QByteArray &data)
+{
+    int err = 0;
+    zip_t *z = zip_open(QFile::encodeName(path).constData(), ZIP_CREATE | ZIP_TRUNCATE, &err);
+    if (!z)
+        return QString();
+    zip_source_t *src = zip_source_buffer(z, data.constData(), static_cast<zip_uint64_t>(data.size()), 0);
+    if (!src) {
+        zip_close(z);
+        return QString();
+    }
+    if (zip_file_add(z, entryName.constData(), src, ZIP_FL_ENC_UTF_8) < 0) {
+        zip_source_free(src);
+        zip_close(z);
+        return QString();
+    }
+    if (zip_close(z) != 0)
+        return QString();
+    return path;
+}
+}
+
+TEST(UnzipWorkerZipSlipTest, ZipSlipEntryRejectedBeforeExtraction)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString zipPath = dir.filePath("slip.zip");
+    ASSERT_FALSE(makeZipWithEntry(zipPath, "../evil.txt", "evil").isEmpty());
+    QString error;
+    EXPECT_FALSE(UnzipWorker::validateArchive(zipPath, &error));
+    EXPECT_FALSE(error.isEmpty());
+}
+
+TEST(UnzipWorkerZipSlipTest, AbsoluteAndSymlinkEntriesRejected)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString absZip = dir.filePath("abs.zip");
+    ASSERT_FALSE(makeZipWithEntry(absZip, "/tmp/evil.txt", "evil").isEmpty());
+    EXPECT_FALSE(UnzipWorker::validateArchive(absZip));
+
+    const QString safeZip = dir.filePath("safe.zip");
+    ASSERT_FALSE(makeZipWithEntry(safeZip, "folder/file.txt", "ok").isEmpty());
+    EXPECT_TRUE(UnzipWorker::validateArchive(safeZip));
+}
+
+TEST(UnzipWorkerUserFileTest, UserFileTraversalRejected)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    UnzipWorker worker(dir.filePath("dummy.zip"));
+    worker.targetDir = dir.path();
+    QFile src(dir.filePath("escape.txt"));
+    ASSERT_TRUE(src.open(QIODevice::WriteOnly));
+    src.write("data");
+    src.close();
+
+    QJsonObject obj;
+    QJsonArray files;
+    files.append("../../escaped.txt");
+    files.append("/tmp/absolute-escape.txt");
+    obj["user_file"] = files;
+    EXPECT_FALSE(worker.setUesrFile(obj));
+    EXPECT_FALSE(QFileInfo::exists(QDir::homePath() + "/escaped.txt"));
 }

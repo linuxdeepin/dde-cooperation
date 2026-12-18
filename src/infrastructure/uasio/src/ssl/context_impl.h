@@ -437,7 +437,7 @@ private:
     SSL_CTX* ssl_ctx_;
 
     // 验证模式/回调（供自签证书 + 应用层指纹校验使用）
-    int verify_mode_int_ = SSL_VERIFY_NONE;
+    int verify_mode_int_ = SSL_VERIFY_PEER;
     int (*verify_callback_)(int, X509_STORE_CTX*) = nullptr;
     
     // 密码回调

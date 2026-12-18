@@ -92,7 +92,7 @@ TEST_F(HttpWebIntegrationTest, FullDownloadRoundTrip)
     ASSERT_TRUE(server->start());
 
     auto cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
-    cliCtx->set_verify_mode(asio::ssl::verify_none);
+    cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
     try { cliCtx->load_verify_file((srvDir / "SSL" / "Barrier.pem").string()); } catch (...) {}
 
     class WaitCallback : public ProgressCallInterface {
@@ -142,7 +142,7 @@ TEST_F(HttpWebIntegrationTest, StreamRestoresInRootSymlink)
     ASSERT_TRUE(server->start());
 
     auto cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
-    cliCtx->set_verify_mode(asio::ssl::verify_none);
+    cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
     try { cliCtx->load_verify_file((srvDir / "SSL" / "Barrier.pem").string()); } catch (...) {}
 
     class WaitCallback : public ProgressCallInterface {
@@ -189,7 +189,7 @@ TEST_F(HttpWebIntegrationTest, LegacyTokenUsesLegacyProtocol)
     ASSERT_TRUE(server->start());
 
     auto cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
-    cliCtx->set_verify_mode(asio::ssl::verify_none);
+    cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
     try { cliCtx->load_verify_file((srvDir / "SSL" / "Barrier.pem").string()); } catch (...) {}
 
     class WaitCallback : public ProgressCallInterface {
@@ -241,7 +241,7 @@ TEST_F(HttpWebIntegrationTest, StreamDisabledByEnvUsesLegacyProtocol)
     ASSERT_TRUE(server->start());
 
     auto cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
-    cliCtx->set_verify_mode(asio::ssl::verify_none);
+    cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
     try { cliCtx->load_verify_file((srvDir / "SSL" / "Barrier.pem").string()); } catch (...) {}
 
     class WaitCallback : public ProgressCallInterface {
@@ -298,7 +298,7 @@ TEST_F(HttpWebIntegrationTest, ServerStreamDisabledFallsBackToLegacy)
     ASSERT_TRUE(server->start());
 
     auto cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
-    cliCtx->set_verify_mode(asio::ssl::verify_none);
+    cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
     try { cliCtx->load_verify_file((srvDir / "SSL" / "Barrier.pem").string()); } catch (...) {}
 
     class WaitCallback : public ProgressCallInterface {

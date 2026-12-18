@@ -423,15 +423,18 @@ QStringList TransferHelper::explorerSelectArguments(const QString &path)
 void TransferHelper::openFileLocation(const QString &path)
 {
     DLOG << "Opening file location:" << path.toStdString();
-    if (path.isEmpty()) {
-        WLOG << "File location is empty, nothing to open";
+
+    // 空路径或路径不存在: 任何平台都不打开
+    const FileLocationMode mode = fileLocationMode(path);
+    if (mode == NoLocation) {
+        WLOG << "File location is empty or does not exist:" << path.toStdString();
         return;
     }
 
 #ifdef __linux__
     QProcess::execute("dde-file-manager", QStringList() << path);
 #else
-    switch (fileLocationMode(path)) {
+    switch (mode) {
     case OpenDirectory:
         QDesktopServices::openUrl(QUrl::fromLocalFile(QDir::toNativeSeparators(path)));
         break;
@@ -439,10 +442,8 @@ void TransferHelper::openFileLocation(const QString &path)
         // Select the received file in its folder.
         QProcess::startDetached("explorer.exe", explorerSelectArguments(path));
         break;
-    case NoLocation:
     default:
-        WLOG << "File location does not exist:" << path.toStdString();
-        return;
+        break;
     }
 
     if (d->dialog)

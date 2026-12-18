@@ -22,6 +22,7 @@ public:
     void setStorageFolder(const QString &folder);
     QString getStorageFolder() const;
     QString getConfirmTargetAddress() const;
+    QString pairingPin() const;
 
     void pingTarget(const QString &ip);
     void reqTargetInfo(const QString &ip);

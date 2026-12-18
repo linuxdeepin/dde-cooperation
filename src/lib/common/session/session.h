@@ -22,6 +22,21 @@ class SessionCallInterface : public std::enable_shared_from_this<SessionCallInte
 public:
     virtual void onReceivedMessage(const proto::OriginMessage &request, proto::OriginMessage *response) = 0;
 
+    // Context-aware variant used by real client/server sessions. The default
+    // forwards to the legacy overload so existing lightweight test callbacks
+    // remain source-compatible.
+    virtual void onReceivedMessage(const std::string &sessionId,
+                                   const std::string &remote,
+                                   const proto::OriginMessage &request,
+                                   proto::OriginMessage *response)
+    {
+        (void)sessionId;
+        (void)remote;
+        onReceivedMessage(request, response);
+    }
+
+    virtual void onSessionClosed(const std::string &sessionId) { (void)sessionId; }
+
     virtual bool onStateChanged(int state, std::string &msg) = 0;
 
     // Return true when the message is a tunnel frame and must not enter the
@@ -31,6 +46,14 @@ public:
         (void)remote;
         (void)msg;
         return false;
+    }
+
+    virtual bool onTunnelMessage(const std::string &sessionId,
+                                 const std::string &remote,
+                                 const proto::OriginMessage &msg)
+    {
+        (void)sessionId;
+        return onTunnelMessage(remote, msg);
     }
 };
 

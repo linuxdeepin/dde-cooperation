@@ -36,6 +36,12 @@ bool SslCertConf::generateCertificate(const std::string &profile)
             if (!sslconf::fs::exists(cert_dir)) {
                 sslconf::fs::create_directories(cert_dir);
             }
+#if !SYSAPI_WIN32
+            std::error_code permEc;
+            sslconf::fs::permissions(cert_dir,
+                    sslconf::fs::perms::owner_all,
+                    sslconf::fs::perm_options::replace, permEc);
+#endif
 
             sslconf::generate_pem_self_signed_cert(cert_path.u8string());
         }  catch (const std::exception &e) {
@@ -45,6 +51,15 @@ bool SslCertConf::generateCertificate(const std::string &profile)
 
         //std::cout << "SSL certificate generated." << std::endl;
     }
+#if !SYSAPI_WIN32
+    {
+        std::error_code permEc;
+        // Tighten existing installations as well as newly generated keys.
+        sslconf::fs::permissions(cert_path,
+                sslconf::fs::perms::owner_read | sslconf::fs::perms::owner_write,
+                sslconf::fs::perm_options::replace, permEc);
+    }
+#endif
 
     // gen the fingerprint by cert.
     return generate_fingerprint(cert_path);
@@ -81,6 +96,44 @@ void SslCertConf::writeTrustPrint(bool server, const std::string &print)
 
 SslCertConf::SslCertConf()
 {
+}
+
+bool SslCertConf::isTrustedFingerprint(const std::string &fingerprintLine) const
+{
+    if (fingerprintLine.empty())
+        return false;
+    if (!_fingerPrint.empty() && fingerprintLine == _fingerPrint)
+        return true;
+    const auto fp = sslconf::FingerprintDatabase::parse_db_line(fingerprintLine);
+    if (!fp.valid())
+        return false;
+    const auto contains = [&fp](const gfs::path &path) {
+        if (!sslconf::fs::exists(path))
+            return false;
+        sslconf::FingerprintDatabase db;
+        db.read(path);
+        return db.is_trusted(fp);
+    };
+    return contains(sslconf::DataDirectories::local_ssl_fingerprints_path())
+        || contains(sslconf::DataDirectories::trusted_servers_ssl_fingerprints_path())
+        || contains(sslconf::DataDirectories::trusted_clients_ssl_fingerprints_path());
+}
+
+int SslCertConf::verifyPeerCertificate(int preverify_ok, X509_STORE_CTX *ctx)
+{
+    (void)preverify_ok;
+    if (!ctx)
+        return 0;
+    X509 *cert = X509_STORE_CTX_get_current_cert(ctx);
+    if (!cert)
+        return 0;
+    try {
+        const auto fp = sslconf::get_ssl_cert_fingerprint(cert, sslconf::FingerprintType::SHA256);
+        const std::string line = sslconf::FingerprintDatabase::to_db_line(fp);
+        return SslCertConf::ins()->isTrustedFingerprint(line) ? 1 : 0;
+    } catch (...) {
+        return 0;
+    }
 }
 
 bool SslCertConf::generate_fingerprint(const gfs::path &cert_path)

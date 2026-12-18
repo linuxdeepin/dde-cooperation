@@ -9,6 +9,9 @@
 
 #include <filesystem>
 
+struct x509_store_ctx_st;
+typedef struct x509_store_ctx_st X509_STORE_CTX;
+
 namespace gfs = std::filesystem;
 
 class SslCertConf
@@ -20,6 +23,14 @@ public:
     std::string getCertificatePath();
     std::string getFingerPrint();
     void writeTrustPrint(bool server, const std::string &print);
+
+    // Return true when a certificate fingerprint (db line) is locally trusted:
+    // our own certificate or an entry in Local/TrustedServers/TrustedClients.
+    bool isTrustedFingerprint(const std::string &fingerprintLine) const;
+
+    // OpenSSL verify callback used with verify_peer: pins self-signed peer
+    // certificates against the fingerprint trust databases.
+    static int verifyPeerCertificate(int preverify_ok, X509_STORE_CTX *ctx);
 
 private:
     SslCertConf();

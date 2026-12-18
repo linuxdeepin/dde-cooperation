@@ -242,3 +242,15 @@ TEST(PicoJsonTest, ParseError)
     std::string err = picojson::parse(v, "{invalid}");
     EXPECT_FALSE(err.empty());
 }
+
+TEST(PicoJsonTest, MalformedJsonWrongTypeThrows)
+{
+    picojson::value v;
+    ASSERT_TRUE(picojson::parse(v, R"({"n":123})").empty());
+    EXPECT_THROW(v.get<std::string>(), std::runtime_error);
+    EXPECT_THROW(v.get("n").get<std::string>(), std::runtime_error);
+    EXPECT_THROW(v.get("n").get<picojson::array>(), std::runtime_error);
+    // Malformed JSON text still returns an error string instead of throwing.
+    picojson::value bad;
+    EXPECT_FALSE(picojson::parse(bad, "{not-json").empty());
+}

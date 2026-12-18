@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023-2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -11,10 +11,10 @@
 #include <QApplication>
 #include <QStandardPaths>
 #include <QCryptographicHash>
+#include <QRandomGenerator>
 #include <QThread>
 
 #define COO_SESSION_PORT 51588
-#define COO_HARD_PIN "515616"
 
 #define COO_WEB_PORT 51568
 
@@ -30,7 +30,9 @@ int main(int argc, char** argv)
     });
     auto sessionManager = new SessionManager();
     sessionManager->setSessionExtCallback(msg_cb);
-    sessionManager->updatePin(COO_HARD_PIN);
+    const QString pairingPin = QString("%1").arg(QRandomGenerator::system()->bounded(1000000),
+                                                 6, 10, QChar('0'));
+    sessionManager->updatePin(pairingPin);
     sessionManager->sessionListen(COO_SESSION_PORT);
 
     // 获取下载目录
@@ -45,7 +47,7 @@ int main(int argc, char** argv)
 #if 0
     QString ip = "10.8.11.98";
     LOG << "connect remote " << ip.toStdString();
-    sessionManager->sessionConnect(ip, COO_SESSION_PORT, COO_HARD_PIN);
+    sessionManager->sessionConnect(ip, COO_SESSION_PORT, QString());
     QThread::msleep(100);
     LOG << "sending file.........." << ip.toStdString();
     QStringList fileList;

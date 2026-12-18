@@ -164,3 +164,42 @@ TEST_F(TokenCacheTest, GetWebfromTokenMalformedPayload)
         SUCCEED();
     }
 }
+
+TEST_F(TokenCacheTest, TokenResourceBindingAllowsOnlyGrantedResource)
+{
+    auto token = TokenCache::GetInstance().genToken(R"(["file1.txt","dir1/"])");
+    ASSERT_FALSE(token.empty());
+    std::string t = token;
+    EXPECT_TRUE(TokenCache::GetInstance().verifyToken(t, "file1.txt"));
+    EXPECT_TRUE(TokenCache::GetInstance().verifyToken(t, "dir1/child.txt"));
+    EXPECT_FALSE(TokenCache::GetInstance().verifyToken(t, "other.txt"));
+    EXPECT_FALSE(TokenCache::GetInstance().verifyToken(t, "file1.txt.bak"));
+    EXPECT_FALSE(TokenCache::GetInstance().verifyToken(t, "dir2/child.txt"));
+}
+
+TEST_F(TokenCacheTest, RejectTamperedSignatureInGetWebfromToken)
+{
+    auto token = TokenCache::GetInstance().genToken(R"(["file1"])");
+    ASSERT_FALSE(token.empty());
+    std::string tampered = token;
+    const auto dot = tampered.rfind('.');
+    ASSERT_NE(dot, std::string::npos);
+    tampered[dot + 1] = (tampered[dot + 1] == 'A') ? 'B' : 'A';
+    std::string copy = tampered;
+    EXPECT_FALSE(TokenCache::GetInstance().verifyToken(copy));
+    EXPECT_THROW(TokenCache::GetInstance().getWebfromToken(tampered), std::invalid_argument);
+    EXPECT_FALSE(TokenCache::GetInstance().getDtpFromToken(tampered).present);
+}
+
+TEST_F(TokenCacheTest, RejectTamperedPayloadForResource)
+{
+    auto token = TokenCache::GetInstance().genToken(R"(["file1"])");
+    ASSERT_FALSE(token.empty());
+    std::string tampered = token;
+    const auto firstDot = tampered.find('.');
+    const auto secondDot = tampered.find('.', firstDot + 1);
+    ASSERT_NE(secondDot, std::string::npos);
+    tampered[secondDot - 1] = (tampered[secondDot - 1] == 'A') ? 'B' : 'A';
+    std::string copy = tampered;
+    EXPECT_FALSE(TokenCache::GetInstance().verifyToken(copy, "file1"));
+}

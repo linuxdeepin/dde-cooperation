@@ -10,6 +10,16 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <cerrno>
+#include <cstring>
+#if !SYSAPI_WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#else
+#include <io.h>
+#include <sys/stat.h>
+#endif
 
 namespace sslconf {
 
@@ -68,15 +78,44 @@ std::string read_file(const fs::path& path)
 
 void write_file(const fs::path& path, const char* data, std::size_t size)
 {
+#if SYSAPI_WIN32
     std::ofstream stream;
     open_utf8_path(stream, path, std::ios::out | std::ios::binary);
-    if (!stream) {
+    if (!stream)
         throw std::runtime_error("could not open file for writing: " + path.u8string());
-    }
     stream.write(data, static_cast<std::streamsize>(size));
-    if (!stream) {
+    if (!stream)
         throw std::runtime_error("could not write file: " + path.u8string());
+    stream.close();
+    _chmod(path.native().c_str(), _S_IREAD | _S_IWRITE);
+#else
+    const int fd = ::open(path.native().c_str(), O_WRONLY | O_CREAT | O_TRUNC,
+                          S_IRUSR | S_IWUSR);
+    if (fd < 0)
+        throw std::runtime_error("could not open file for writing: " + path.u8string());
+    if (::fchmod(fd, S_IRUSR | S_IWUSR) != 0) {
+        const int err = errno;
+        ::close(fd);
+        throw std::runtime_error("could not secure file permissions: " + path.u8string()
+                                 + ": " + std::strerror(err));
     }
+    const char *cursor = data;
+    std::size_t remaining = size;
+    while (remaining > 0) {
+        const ssize_t written = ::write(fd, cursor, remaining);
+        if (written < 0) {
+            if (errno == EINTR)
+                continue;
+            const int err = errno;
+            ::close(fd);
+            throw std::runtime_error("could not write file: " + path.u8string()
+                                     + ": " + std::strerror(err));
+        }
+        cursor += written;
+        remaining -= static_cast<std::size_t>(written);
+    }
+    if (::close(fd) != 0)
+        throw std::runtime_error("could not close file: " + path.u8string());
+#endif
 }
-
 } // namespace sslconf

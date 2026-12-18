@@ -7,6 +7,7 @@
 
 #include <QDir>
 #include <QStandardPaths>
+#include <QRandomGenerator>
 #include <QTimer>
 #include <QApplication>
 #include <QJsonDocument>
@@ -58,12 +59,8 @@ void TransferUtil::initOnlineState()
 
 QString TransferUtil::generateRandomNumber()
 {
-    QString randomString;
-    for (int i = 0; i < 6; i++) {
-        int randomNumber = QRandomGenerator::global()->bounded(10);   // 生成范围在 0 到 9 之间的随机数
-        randomString.append(QString::number(randomNumber));   // 将随机数转换成字符串并拼接到结果字符串
-    }
-    return randomString;
+    return QString("%1").arg(QRandomGenerator::system()->bounded(1000000),
+                             6, 10, QChar('0'));
 }
 
 QString TransferUtil::tempCacheDir()

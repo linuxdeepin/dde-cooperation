@@ -9,6 +9,7 @@
 
 #include "lib/cooperation/core/discover/mdns/mdnsservice.h"
 #include "lib/cooperation/core/discover/mdns/mdnsserviceinfo.h"
+#include "lib/cooperation/core/discover/mdns/dnsmessage.h"
 
 #include <QHostAddress>
 
@@ -65,4 +66,70 @@ TEST(MdnsServiceAddressTest, IsOnLocalSubnet)
     EXPECT_TRUE(service.isOnLocalSubnet(QHostAddress("10.42.0.234")));
     EXPECT_FALSE(service.isOnLocalSubnet(QHostAddress("10.8.15.62")));
     EXPECT_FALSE(service.isOnLocalSubnet(QHostAddress()));
+}
+
+namespace {
+void append16(QByteArray &out, quint16 v)
+{
+    out.append(static_cast<char>((v >> 8) & 0xff));
+    out.append(static_cast<char>(v & 0xff));
+}
+void append32(QByteArray &out, quint32 v)
+{
+    append16(out, static_cast<quint16>(v >> 16));
+    append16(out, static_cast<quint16>(v & 0xffff));
+}
+}
+
+TEST(MdnsParserSecurityTest, DnsBoundsRdLengthBeyondPacketRejected)
+{
+    using namespace cooperation_core;
+    QByteArray pkt;
+    pkt.append(QByteArray(12, '\0')); // header, anCount set below
+    pkt[7] = 1; // anCount=1
+    // owner name: single label "a" + terminating zero
+    pkt.append('\1'); pkt.append('a'); pkt.append('\0');
+    append16(pkt, DNS_TYPE_A);
+    append16(pkt, 1);
+    append32(pkt, 60);
+    append16(pkt, 100); // rdlength far beyond remaining bytes
+    int offset = 12;
+    DnsResourceRecord rr = DnsMessage::parseRecord(pkt, offset);
+    EXPECT_TRUE(rr.rdata.isEmpty());
+    EXPECT_TRUE(rr.aAddress.isNull());
+    EXPECT_EQ(offset, pkt.size());
+    EXPECT_NO_FATAL_FAILURE((void)DnsMessage::parse(pkt));
+}
+
+TEST(MdnsParserSecurityTest, MalformedPacketTruncatedSectionsSafe)
+{
+    using namespace cooperation_core;
+    QByteArray pkt;
+    pkt.append(QByteArray(12, '\0'));
+    pkt[5] = 1; // qdCount=1
+    pkt[7] = 1; // anCount=1
+    pkt.append('\3'); pkt.append("abc"); // missing terminator/bounds
+    EXPECT_NO_FATAL_FAILURE((void)DnsMessage::parse(pkt));
+    QByteArray shortPkt(5, '\0');
+    EXPECT_NO_FATAL_FAILURE((void)DnsMessage::parse(shortPkt));
+}
+
+TEST(MdnsParserSecurityTest, MalformedPacketCompressionPointerBounds)
+{
+    using namespace cooperation_core;
+    QByteArray pkt;
+    pkt.append(QByteArray(12, '\0'));
+    pkt.append(static_cast<char>(0xC0)); // pointer to...
+    pkt.append(static_cast<char>(0xFF)); // ...out of range
+    int consumed = 0;
+    const QByteArray name = DnsMessage::decodeName(pkt, 12, &consumed);
+    EXPECT_TRUE(name.isEmpty());
+    EXPECT_LE(consumed, pkt.size());
+    // Self-referential compression pointer must terminate safely.
+    QByteArray loop;
+    loop.append(QByteArray(12, '\0'));
+    loop.append(static_cast<char>(0xC0));
+    loop.append(static_cast<char>(12));
+    consumed = 0;
+    EXPECT_NO_FATAL_FAILURE((void)DnsMessage::decodeName(loop, 12, &consumed));
 }

@@ -10,6 +10,7 @@
 #include <deskmesh/factory.h>
 
 #include <string>
+#include <climits>
 #include <vector>
 
 using namespace coop::share::mesh;
@@ -359,4 +360,23 @@ TEST(ClipboardBackendTest, CreateAndDestroy)
     if (!clipboard)
         GTEST_SKIP() << "clipboard capability is unavailable";
     clipboard.reset();
+}
+
+TEST(ClipboardCodecTest, ClipboardSizeLimitRejectsOversizedDib)
+{
+    // Huge declared dimensions must be rejected before any pixel allocation.
+    const std::string dib = makeDib(100000, 100000, 24, {});
+    std::string png;
+    std::string error;
+    EXPECT_FALSE(bmpDibToPng(dib, png, &error));
+    EXPECT_FALSE(error.empty());
+}
+
+TEST(ClipboardCodecTest, IntMinHeightRejectedWithoutUb)
+{
+    const std::string dib = makeDib(1, INT_MIN, 24, {});
+    std::string png;
+    std::string error;
+    EXPECT_FALSE(bmpDibToPng(dib, png, &error));
+    EXPECT_FALSE(error.empty());
 }

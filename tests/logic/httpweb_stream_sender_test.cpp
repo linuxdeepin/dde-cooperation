@@ -65,7 +65,7 @@ protected:
         srvCtx->use_private_key_file(certPath, asio::ssl::context::pem);
 
         cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
-        cliCtx->set_verify_mode(asio::ssl::verify_none);
+        cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
         try {
             cliCtx->load_verify_file(certPath);
         } catch (...) {

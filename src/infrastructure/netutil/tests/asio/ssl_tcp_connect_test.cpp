@@ -47,7 +47,7 @@ TEST_CASE("SSLClient Connect to plain TCP listener", "[ssl_tcp]")
     auto service = std::make_shared<Service>();
     service->Start();
     auto ctx = std::make_shared<SSLContext>(asio::ssl::context::tlsv12);
-    ctx->set_verify_mode(asio::ssl::verify_none);
+    ctx->set_verify_mode(asio::ssl::verify_mode::none);
 
     int port = openTcpListener(service);
     REQUIRE(port > 0);
@@ -87,7 +87,7 @@ TEST_CASE("SSLClient strand connect to plain TCP listener", "[ssl_tcp][strand]")
     auto service = std::make_shared<Service>(2, true);
     service->Start();
     auto ctx = std::make_shared<SSLContext>(asio::ssl::context::tlsv12);
-    ctx->set_verify_mode(asio::ssl::verify_none);
+    ctx->set_verify_mode(asio::ssl::verify_mode::none);
 
     int port = openTcpListener(service);
 
@@ -118,7 +118,7 @@ TEST_CASE("SSLClient reconnect to plain TCP listener", "[ssl_tcp][reconnect]")
     auto service = std::make_shared<Service>();
     service->Start();
     auto ctx = std::make_shared<SSLContext>(asio::ssl::context::tlsv12);
-    ctx->set_verify_mode(asio::ssl::verify_none);
+    ctx->set_verify_mode(asio::ssl::verify_mode::none);
 
     int port = openTcpListener(service);
     auto client = std::make_shared<SSLClient>(service, ctx, "127.0.0.1", port);
@@ -134,7 +134,7 @@ TEST_CASE("SSLClient async disconnect after failed connect", "[ssl_tcp][disc]")
     auto service = std::make_shared<Service>();
     service->Start();
     auto ctx = std::make_shared<SSLContext>(asio::ssl::context::tlsv12);
-    ctx->set_verify_mode(asio::ssl::verify_none);
+    ctx->set_verify_mode(asio::ssl::verify_mode::none);
 
     int port = openTcpListener(service);
     auto client = std::make_shared<SSLClient>(service, ctx, "127.0.0.1", port);

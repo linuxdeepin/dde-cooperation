@@ -10,6 +10,7 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
+#include <sys/stat.h>
 
 using namespace sslconf;
 
@@ -104,3 +105,14 @@ TEST_F(FilesystemTest, FopenUtf8PathNonExistentRead)
     auto fp = fopen_utf8_path(path, "r");
     EXPECT_EQ(fp, nullptr);
 }
+
+#ifndef _WIN32
+TEST_F(FilesystemTest, WriteFileEnforcesOwnerOnlyPermissions)
+{
+    auto path = fs::u8path(tmpDir) / "secret.pem";
+    write_file(path, "private-key", 11);
+    struct stat st {};
+    ASSERT_EQ(::stat(path.native().c_str(), &st), 0);
+    EXPECT_EQ(st.st_mode & 0777, 0600);
+}
+#endif

@@ -16,6 +16,8 @@
 #include <QMap>
 #include <QByteArray>
 
+#include <mutex>
+
 class SessionWorker : public QObject, public SessionCallInterface
 {
     Q_OBJECT
@@ -24,10 +26,15 @@ public:
     ~SessionWorker();
 
     void onReceivedMessage(const proto::OriginMessage &request, proto::OriginMessage *response) override;
+    void onReceivedMessage(const std::string &sessionId, const std::string &remote,
+                           const proto::OriginMessage &request, proto::OriginMessage *response) override;
 
     bool onStateChanged(int state, std::string &msg) override;
 
     bool onTunnelMessage(const std::string &remote, const proto::OriginMessage &msg) override;
+    bool onTunnelMessage(const std::string &sessionId, const std::string &remote,
+                         const proto::OriginMessage &msg) override;
+    void onSessionClosed(const std::string &sessionId) override;
 
     void setExtMessageHandler(ExtenMessageHandler cb);
 
@@ -43,6 +50,7 @@ public:
 
     void updatePincode(QString code);
     void updateLogin(QString ip, bool logined);
+    void setClientSessionAuthenticated(bool authenticated);
     bool isClientLogin(QString &ip);
     // An authenticated peer may be connected through our server side (the
     // peer dialed us). That session is usable for outgoing RPCs as well.
@@ -77,6 +85,14 @@ public slots:
     void handleRejectConnection();
 
 private:
+    void handleIncomingMessage(const std::string &sessionId, const std::string &remote,
+                               const proto::OriginMessage &request, proto::OriginMessage *response);
+    bool isSessionAuthenticated(const std::string &sessionId) const;
+    void setSessionAuthenticated(const std::string &sessionId, const QString &remote,
+                                 const QString &token, const QString &name);
+    void clearSessionAuth(const std::string &sessionId);
+    bool pinMatches(const QString &candidate) const;
+
     bool listen(int port);
     bool connect(QString &address, int port);
 
@@ -98,8 +114,14 @@ private:
     // mark the connection need to retry after disconneted.
     bool _tryConnect { false };
 
-    // <ip, login>
+    // <ip, login>: legacy status/UI bookkeeping, never used as authorization.
     QMap<QString, bool> _login_hosts;
+
+    // Per-connection authentication state (session id -> token).
+    mutable std::mutex _authMutex;
+    QMap<QString, QString> _sessionTokens;
+    QMap<QString, QString> _sessionRemotes;
+    QMap<QString, QString> _sessionNames;
 };
 
 #endif // SESSIONWORKER_H

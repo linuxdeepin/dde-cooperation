@@ -303,15 +303,23 @@ bool bmpDibToPng(std::string_view dib, std::string &png, std::string *error)
             return errorOut(error, "invalid BMP DIB bitfield masks");
     }
 
+    if (signedHeight == INT32_MIN)
+        return errorOut(error, "invalid BMP DIB height");
     const uint32_t height = signedHeight < 0 ? static_cast<uint32_t>(-signedHeight)
                                              : static_cast<uint32_t>(signedHeight);
+    if (height == 0)
+        return errorOut(error, "invalid BMP DIB height");
+    const uint64_t rgbaWidthBytes = static_cast<uint64_t>(width) * 4;
+    if (rgbaWidthBytes > kMaxClipboardSize
+        || static_cast<uint64_t>(height) > kMaxClipboardSize / rgbaWidthBytes)
+        return errorOut(error, "BMP DIB is too large for a clipboard bitmap");
     const uint64_t stride = ((static_cast<uint64_t>(width) * bitCount + 31) / 32) * 4;
     const uint64_t pixelBytes = stride * height;
     if (pixelOffset > dib.size() || pixelBytes > dib.size() - pixelOffset)
         return errorOut(error, "truncated BMP DIB pixel data");
 
     const bool bottomUp = signedHeight > 0;
-    std::vector<uint8_t> rgba(static_cast<std::size_t>(width) * height * 4);
+    std::vector<uint8_t> rgba(static_cast<std::size_t>(rgbaWidthBytes * height));
     for (uint32_t y = 0; y < height; ++y) {
         const uint32_t sourceRow = bottomUp ? height - 1 - y : y;
         const uint8_t *row = reinterpret_cast<const uint8_t *>(dib.data()) + pixelOffset
@@ -374,22 +382,28 @@ bool pngToBmpDib(std::string_view png, std::string &dib, std::string *error)
         return errorOut(error, std::string("failed to decode PNG: ") + image.message);
 
     image.format = PNG_FORMAT_RGBA;
-    std::vector<uint8_t> rgba(PNG_IMAGE_SIZE(image));
+    const uint32_t width = image.width;
+    const uint32_t height = image.height;
+    if (width == 0 || height == 0) {
+        const std::string message = image.message;
+        png_image_free(&image);
+        return errorOut(error, "PNG has empty dimensions");
+    }
+    const uint64_t rowBytes = static_cast<uint64_t>(width) * 4;
+    if (rowBytes > kMaxClipboardSize
+        || static_cast<uint64_t>(height) > kMaxClipboardSize / rowBytes) {
+        const std::string message = image.message;
+        png_image_free(&image);
+        return errorOut(error, "PNG is too large for a clipboard bitmap");
+    }
+    const std::size_t imageBytes = static_cast<std::size_t>(rowBytes * height);
+    std::vector<uint8_t> rgba(imageBytes);
     if (!png_image_finish_read(&image, nullptr, rgba.data(), 0, nullptr)) {
         const std::string message = image.message;
         png_image_free(&image);
         return errorOut(error, "failed to decode PNG: " + message);
     }
-
-    const uint32_t width = image.width;
-    const uint32_t height = image.height;
     png_image_free(&image);
-    if (width == 0 || height == 0)
-        return errorOut(error, "PNG has empty dimensions");
-
-    const uint64_t rowBytes = static_cast<uint64_t>(width) * 4;
-    if (rowBytes * height > kMaxClipboardSize)
-        return errorOut(error, "PNG is too large for a clipboard bitmap");
 
     std::string result(40 + static_cast<std::size_t>(rowBytes * height), '\0');
     putU32(result, 0, 40);                    // biSize

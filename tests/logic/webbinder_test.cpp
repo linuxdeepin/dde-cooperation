@@ -5,6 +5,8 @@
 
 #include "webbinder.h"
 
+#include <filesystem>
+
 // WebBinder is a Singleton; clear before/after each test for determinism.
 class WebBinderTest : public ::testing::Test {
 protected:
@@ -120,4 +122,39 @@ TEST_F(WebBinderTest, MultipleBindsGetPathPicksFirst)
     WebBinder::GetInstance().bind("/files2", "/home/docs2");
     EXPECT_EQ(WebBinder::GetInstance().getPath("/files"), "/home/docs1");
     EXPECT_EQ(WebBinder::GetInstance().getPath("/files2"), "/home/docs2");
+}
+
+TEST_F(WebBinderTest, PathTraversalDotDotRejected)
+{
+    WebBinder::GetInstance().bind("/files", "/home/user/docs");
+    EXPECT_EQ(WebBinder::GetInstance().getPath("/files/../../etc/passwd"), "");
+    EXPECT_EQ(WebBinder::GetInstance().getPath("/files/sub/../../../etc/passwd"), "");
+    EXPECT_EQ(WebBinder::GetInstance().getPath("/files/%2e%2e/%2e%2e/etc/passwd"), "");
+}
+
+TEST_F(WebBinderTest, PathTraversalPrefixAndAbsoluteRejected)
+{
+    WebBinder::GetInstance().bind("/files", "/home/user/docs");
+    // Prefix must be a component boundary.
+    EXPECT_EQ(WebBinder::GetInstance().getPath("/files_evil/x"), "");
+    // Backslash and NUL are rejected as traversal smuggling attempts.
+    EXPECT_EQ(WebBinder::GetInstance().getPath("/files/..\\etc\\passwd"), "");
+    EXPECT_EQ(WebBinder::GetInstance().getPath(std::string("/files/a\0b", 10)), "");
+}
+
+TEST_F(WebBinderTest, PathTraversalSymlinkEscapeRejected)
+{
+    namespace fs = std::filesystem;
+    const fs::path base = fs::temp_directory_path() / "dde_webbinder_traversal_test";
+    std::error_code ec;
+    fs::remove_all(base, ec);
+    fs::create_directories(base / "root", ec);
+    fs::create_directories(base / "outside", ec);
+    fs::create_symlink(base / "outside", base / "root" / "link", ec);
+    ASSERT_FALSE(ec);
+
+    WebBinder::GetInstance().bind("/files", (base / "root").string());
+    EXPECT_EQ(WebBinder::GetInstance().getPath("/files/link/secret.txt"), "");
+    EXPECT_FALSE(WebBinder::GetInstance().getPath("/files/ok.txt").empty());
+    fs::remove_all(base, ec);
 }

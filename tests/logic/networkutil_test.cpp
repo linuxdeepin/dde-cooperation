@@ -36,18 +36,13 @@ picojson::value parseJson(const std::string &s)
 }   // namespace
 
 // ---------------------------------------------------------------------------
-// cooconstrants.h : 端口 / PIN / 申请类型常量
-//   networkutil.cpp 中 NetworkUtilPrivate 构造时使用 COO_SESSION_PORT、COO_HARD_PIN，
+// cooconstrants.h : 端口 / 申请类型常量
+//   networkutil.cpp 中 NetworkUtilPrivate 构造时使用 COO_SESSION_PORT，
 //   doNextCombiRequest / msg_cb 中按 APPLY_INFO / APPLY_TRANS / APPLY_SHARE 分发。
 // ---------------------------------------------------------------------------
 TEST(NetworkUtilTest, SessionPortConstant)
 {
     EXPECT_EQ(COO_SESSION_PORT, 51598);
-}
-
-TEST(NetworkUtilTest, HardPinConstant)
-{
-    EXPECT_STREQ(COO_HARD_PIN, "515616");
 }
 
 TEST(NetworkUtilTest, ApplyTypeDistinctValues)
@@ -69,7 +64,7 @@ TEST(NetworkUtilTest, ApplyTypeDistinctValues)
 
 TEST(NetworkUtilTest, ShareConnectReplyCodes)
 {
-    // networkutil.cpp handleCompatConnectResult / handleAsyncRpcResult 依据 result<=0 判定失败
+    // handleAsyncRpcResult 依据 result<=0 判定失败
     EXPECT_EQ(SHARE_CONNECT_UNABLE, -1);
     EXPECT_EQ(SHARE_CONNECT_REFUSE, 0);
     EXPECT_EQ(SHARE_CONNECT_COMFIRM, 1);

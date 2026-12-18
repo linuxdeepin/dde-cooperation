@@ -171,10 +171,10 @@ TEST_F(HttpWebStructFixture, WebBinderBindInsertsAtFront)
     EXPECT_EQ(WebBinder::GetInstance().lastWeb("/a"), true);
 }
 
-TEST_F(HttpWebStructFixture, WebBinderGetPathPartialPrefixMatch)
+TEST_F(HttpWebStructFixture, WebBinderGetPathPartialPrefixRejected)
 {
     ASSERT_EQ(WebBinder::GetInstance().bind("/files", "/home/docs"), 0);
-    EXPECT_EQ(WebBinder::GetInstance().getPath("/filesX"), "/home/docsX");
+    EXPECT_EQ(WebBinder::GetInstance().getPath("/filesX"), "");
 }
 
 TEST_F(HttpWebStructFixture, WebBinderUnbindMiddleKeepsOthers)
