@@ -71,7 +71,7 @@ bool streamLinksEnabled()
 
 dtp::Codec negotiatedStreamCodec(const std::string &token)
 {
-    const auto capability = TokenCache::GetInstance().getDtpFromToken(token);
+    const auto capability = TokenCache::GetInstance().getDtpFromTokenForClient(token);
     const bool serverZstd = std::find(capability.codecs.begin(), capability.codecs.end(), "zstd")
             != capability.codecs.end();
     if (serverZstd && dtp::codecSupported(dtp::Codec::Zstd))
@@ -274,7 +274,7 @@ FileClient::~FileClient()
 
 std::vector<std::string> FileClient::parseWeb(const std::string &token)
 {
-    return TokenCache::GetInstance().getWebfromToken(token);
+    return TokenCache::GetInstance().getWebfromTokenForClient(token);
 }
 
 void FileClient::setConfig(const std::string &token, const std::string &savedir)
@@ -657,7 +657,7 @@ FileClient::StreamAttempt FileClient::downloadStream(const std::string &name)
     // Tokens issued before DTP2 (or tokens generated with the compatibility
     // switch) carry no `dtp` claim: go straight to legacy instead of paying a
     // failed stream request.
-    if (!TokenCache::GetInstance().getDtpFromToken(_token).supportsStream())
+    if (!TokenCache::GetInstance().getDtpFromTokenForClient(_token).supportsStream())
         return StreamAttempt::Fallback;
 
     StreamResumeState state = loadCheckpoint(name);

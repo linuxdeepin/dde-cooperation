@@ -240,6 +240,147 @@ void TokenCache::clearTokens()
     _cache.clear();
 }
 
+namespace {
+
+// Shared structural validation for client-side hints. The token arrives from
+// an authenticated peer session; signature verification remains on the
+// sender's FileServer, which owns the ephemeral signing key cache.
+bool parseClientTokenPayload(const std::string &token, picojson::object *claims)
+{
+    const std::size_t firstDot = token.find('.');
+    if (firstDot == std::string::npos || firstDot == 0)
+        return false;
+    const std::size_t secondDot = token.find('.', firstDot + 1);
+    if (secondDot == std::string::npos || secondDot == firstDot + 1
+        || secondDot + 1 >= token.size())
+        return false;
+    if (token.find('.', secondDot + 1) != std::string::npos)
+        return false;
+
+    const std::string payload_json = jwt_es256k_get_payload(token);
+    if (payload_json.empty())
+        return false;
+
+    picojson::value payload;
+    if (!picojson::parse(payload, payload_json).empty() || !payload.is<picojson::object>())
+        return false;
+    const auto &obj = payload.get<picojson::object>();
+
+    auto iss = obj.find("iss");
+    if (iss == obj.end() || !iss->second.is<std::string>()
+        || iss->second.get<std::string>() != "deepin")
+        return false;
+    auto typ = obj.find("typ");
+    if (typ == obj.end() || !typ->second.is<std::string>()
+        || typ->second.get<std::string>() != "JWT")
+        return false;
+    auto jti = obj.find("jti");
+    if (jti == obj.end() || !jti->second.is<std::string>()
+        || jti->second.get<std::string>().empty())
+        return false;
+    auto exp = obj.find("exp");
+    if (exp == obj.end() || !exp->second.is<double>())
+        return false;
+    const auto nowSeconds = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+    if (static_cast<int64_t>(exp->second.get<double>()) <= nowSeconds)
+        return false;
+
+    *claims = obj;
+    return true;
+}
+
+bool isSafeClientWebName(const std::string &name)
+{
+    if (name.empty() || name.size() > 4096)
+        return false;
+    if (name.front() == '/' || name.front() == '\\')
+        return false;
+    for (const unsigned char c : name) {
+        if (c < 0x20 || c == 0x7f || c == '\\' || c == ':')
+            return false;
+    }
+    std::size_t pos = 0;
+    while (pos <= name.size()) {
+        const std::size_t slash = name.find('/', pos);
+        const std::string segment = slash == std::string::npos
+                ? name.substr(pos)
+                : name.substr(pos, slash - pos);
+        if (segment == "..")
+            return false;
+        if (slash == std::string::npos)
+            break;
+        pos = slash + 1;
+    }
+    return true;
+}
+
+} // namespace
+
+std::vector<std::string> TokenCache::getWebfromTokenForClient(const std::string &token)
+{
+    std::vector<std::string> web_vector;
+    if (token.empty())
+        throw std::invalid_argument("invalid JWT token");
+
+    picojson::object obj;
+    if (!parseClientTokenPayload(token, &obj))
+        throw std::invalid_argument("invalid JWT token");
+
+    auto it_web = obj.find("web");
+    if (it_web == obj.end() || !it_web->second.is<std::string>())
+        return web_vector;
+
+    picojson::value v;
+    std::string err = picojson::parse(v, it_web->second.get<std::string>());
+    if (!err.empty() || !v.is<picojson::array>())
+        throw std::invalid_argument("invalid JWT web claim");
+
+    for (const auto &entry : v.get<picojson::array>()) {
+        if (!entry.is<std::string>())
+            throw std::invalid_argument("invalid JWT web entry");
+        const std::string name = entry.get<std::string>();
+        if (!isSafeClientWebName(name))
+            throw std::invalid_argument("unsafe JWT web entry");
+        web_vector.push_back(name);
+    }
+    return web_vector;
+}
+
+TokenCache::DtpCapability TokenCache::getDtpFromTokenForClient(const std::string &token) const
+{
+    DtpCapability capability;
+    try {
+        picojson::object payload_obj;
+        if (!parseClientTokenPayload(token, &payload_obj))
+            return capability;
+        auto dtp = payload_obj.find("dtp");
+        if (dtp == payload_obj.end() || !dtp->second.is<std::string>())
+            return capability;
+
+        picojson::value value;
+        const std::string error = picojson::parse(value, dtp->second.get<std::string>());
+        if (!error.empty() || !value.is<picojson::object>())
+            return capability;
+
+        const auto &object = value.get<picojson::object>();
+        auto version = object.find("v");
+        if (version != object.end() && version->second.is<double>())
+            capability.version = static_cast<int>(version->second.get<double>());
+        auto codecs = object.find("codecs");
+        if (codecs != object.end() && codecs->second.is<picojson::array>()) {
+            for (const auto &codec : codecs->second.get<picojson::array>()) {
+                if (codec.is<std::string>())
+                    capability.codecs.push_back(codec.get<std::string>());
+            }
+        }
+        capability.present = true;
+    } catch (...) {
+        capability = DtpCapability {};
+    }
+    return capability;
+}
+
 std::vector<std::string> TokenCache::getWebfromToken(const std::string &token)
 {
     std::vector<std::string> web_vector;

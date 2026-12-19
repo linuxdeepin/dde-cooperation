@@ -203,3 +203,41 @@ TEST_F(TokenCacheTest, RejectTamperedPayloadForResource)
     std::string copy = tampered;
     EXPECT_FALSE(TokenCache::GetInstance().verifyToken(copy, "file1"));
 }
+
+TEST_F(TokenCacheTest, ClientHintsWorkWithoutSenderKeyCache)
+{
+    auto token = TokenCache::GetInstance().genToken(R"(["notes.txt","payload.bin"])");
+    ASSERT_FALSE(token.empty());
+    TokenCache::GetInstance().clearTokens();
+
+    // The receiver process cannot verify the sender's ephemeral signature;
+    // the sender still rejects the same token if its own cache is gone.
+    std::string copy = token;
+    EXPECT_FALSE(TokenCache::GetInstance().verifyToken(copy));
+
+    auto webs = TokenCache::GetInstance().getWebfromTokenForClient(token);
+    ASSERT_EQ(webs.size(), 2u);
+    EXPECT_EQ(webs[0], "notes.txt");
+    EXPECT_EQ(webs[1], "payload.bin");
+
+    const auto capability = TokenCache::GetInstance().getDtpFromTokenForClient(token);
+    EXPECT_TRUE(capability.present);
+    EXPECT_TRUE(capability.supportsStream());
+}
+
+TEST_F(TokenCacheTest, ClientHintsRejectUnsafeWebNames)
+{
+    auto traversal = TokenCache::GetInstance().genToken(R"(["../escape.txt"])");
+    ASSERT_FALSE(traversal.empty());
+    EXPECT_THROW(TokenCache::GetInstance().getWebfromTokenForClient(traversal),
+                 std::invalid_argument);
+
+    auto absolute = TokenCache::GetInstance().genToken(R"(["/etc/passwd"])");
+    ASSERT_FALSE(absolute.empty());
+    EXPECT_THROW(TokenCache::GetInstance().getWebfromTokenForClient(absolute),
+                 std::invalid_argument);
+
+    EXPECT_THROW(TokenCache::GetInstance().getWebfromTokenForClient("invalid.token.here"),
+                 std::invalid_argument);
+    EXPECT_FALSE(TokenCache::GetInstance().getDtpFromTokenForClient("invalid.token.here").present);
+}

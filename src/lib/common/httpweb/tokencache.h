@@ -45,6 +45,16 @@ public:
     // tokens whose claim is not valid JSON. Never throws.
     DtpCapability getDtpFromToken(const std::string &token) const;
 
+    // Client-side hint helpers. The receiver obtains the token from an
+    // authenticated session peer and has no access to the sender's ephemeral
+    // signing key, so it cannot verify the signature locally. These validate
+    // the JWT shape, issuer/type/expiry claims and reject unsafe web paths
+    // (absolute, traversal, control characters) before returning hints. The
+    // sender remains the authority: FileServer verifies signature, expiry
+    // and resource binding on every HTTP request via verifyToken().
+    std::vector<std::string> getWebfromTokenForClient(const std::string &token);
+    DtpCapability getDtpFromTokenForClient(const std::string &token) const;
+
     void clearTokens();
 
 private:
