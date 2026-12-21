@@ -195,9 +195,13 @@ bool Coordinator::pinPeerFingerprint(const QByteArray &fingerprint, bool peerIsS
     if (fingerprint.isEmpty())
         return false;
     try {
-        // Target pins the peer as a trusted client; requester pins the peer as
-        // a trusted server.
+        // The SAS challenge authenticates both peers mutually, and the later
+        // cooperation/mesh roles are decided by the cooperation flow, not by
+        // who accepted the prompt. Pin the peer for both TLS roles so a paired
+        // device can act as server or client in either direction; role
+        // isolation still applies to peers that were never SAS-verified.
         SslCertConf::ins()->writeTrustPrint(peerIsServer, fingerprint.toStdString());
+        SslCertConf::ins()->writeTrustPrint(!peerIsServer, fingerprint.toStdString());
     } catch (const std::exception &e) {
         std::cerr << "IP direct trust pin failed: " << e.what() << std::endl;
         return false;
@@ -205,7 +209,11 @@ bool Coordinator::pinPeerFingerprint(const QByteArray &fingerprint, bool peerIsS
     const SslCertConf::TrustRole role = peerIsServer
             ? SslCertConf::TrustRole::Server
             : SslCertConf::TrustRole::Client;
-    return SslCertConf::ins()->isTrustedFingerprintForRole(fingerprint.toStdString(), role);
+    const SslCertConf::TrustRole otherRole = peerIsServer
+            ? SslCertConf::TrustRole::Client
+            : SslCertConf::TrustRole::Server;
+    return SslCertConf::ins()->isTrustedFingerprintForRole(fingerprint.toStdString(), role)
+            && SslCertConf::ins()->isTrustedFingerprintForRole(fingerprint.toStdString(), otherRole);
 }
 
 bool Coordinator::respond(const QByteArray &requestId, bool accept)
