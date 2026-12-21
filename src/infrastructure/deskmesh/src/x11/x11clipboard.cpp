@@ -955,6 +955,10 @@ void X11Clipboard::Impl::handlePropertyNotify(const XPropertyEvent &event)
 void X11Clipboard::Impl::handleXfixesSelection(const XFixesSelectionNotifyEvent &event)
 {
     SelectionContext *context = contextForAtom(event.selection);
+    logMessage(LogLevel::Debug,
+               std::string("xfixes selection event: atom=") + std::to_string(event.selection)
+                   + " owner=" + std::to_string(event.owner)
+                   + (context ? "" : " (unknown selection)"));
     if (!context)
         return;
 
@@ -983,8 +987,12 @@ void X11Clipboard::Impl::queueCallback(ClipboardSelection selection)
         return;
     {
         std::lock_guard<std::mutex> lock(callbackMutex);
-        if (!callbacks[index])
+        if (!callbacks[index]) {
+            logMessage(LogLevel::Debug,
+                       std::string("clipboard change dropped, no callback for ")
+                           + selectionName(selection));
             return;
+        }
     }
     {
         std::lock_guard<std::mutex> lock(signalMutex);
