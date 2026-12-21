@@ -172,3 +172,125 @@ TEST(ShareCooperationServiceManagerTest, StartServerEmitsAndReturnsTrue)
 {
     EXPECT_TRUE(ShareCooperationServiceManager::instance()->startServer("msg"));
 }
+
+// ============ setScreenLink direction tests ============
+// Verify that setServerConfig(ShareServerConfig) writes correct barrier links
+// for each of the four link directions by reading back the config file.
+
+#include <QFile>
+#include <QTextStream>
+
+static QString readConfigFile(ShareCooperationService *svc)
+{
+    // setServerConfig writes to configFilename(); read it back.
+    // We use a fixed temp profile dir set on the service beforehand.
+    QString path = svc->configFilename();
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return QString();
+    QTextStream in(&f);
+    return in.readAll();
+}
+
+TEST(ShareCooperationServiceTest, SetScreenLinkRightModeWritesLeftRight)
+{
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    auto svc = ShareCooperationServiceManager::instance()->server();
+    svc->setBarrierProfile(tmp.path());
+    ShareServerConfig cfg;
+    cfg.screen_left = "10.0.0.1";
+    cfg.screen_right = "10.0.0.2";
+    cfg.direction = 0;  // RightMode
+    ASSERT_TRUE(svc->setServerConfig(cfg));
+    QString content = readConfigFile(svc.data());
+    EXPECT_TRUE(content.contains("right = 10.0.0.2"));
+    EXPECT_TRUE(content.contains("left = 10.0.0.1"));
+    EXPECT_FALSE(content.contains("up ="));
+    EXPECT_FALSE(content.contains("down ="));
+}
+
+TEST(ShareCooperationServiceTest, SetScreenLinkLeftModeWritesLeftRight)
+{
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    auto svc = ShareCooperationServiceManager::instance()->server();
+    svc->setBarrierProfile(tmp.path());
+    ShareServerConfig cfg;
+    cfg.screen_left = "10.0.0.2";
+    cfg.screen_right = "10.0.0.1";
+    cfg.direction = 1;  // LeftMode
+    ASSERT_TRUE(svc->setServerConfig(cfg));
+    QString content = readConfigFile(svc.data());
+    EXPECT_TRUE(content.contains("right = 10.0.0.1"));
+    EXPECT_TRUE(content.contains("left = 10.0.0.2"));
+    EXPECT_FALSE(content.contains("up ="));
+    EXPECT_FALSE(content.contains("down ="));
+}
+
+TEST(ShareCooperationServiceTest, SetScreenLinkTopModeWritesUpDown)
+{
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    auto svc = ShareCooperationServiceManager::instance()->server();
+    svc->setBarrierProfile(tmp.path());
+    ShareServerConfig cfg;
+    cfg.screen_left = "10.0.0.1";
+    cfg.screen_right = "10.0.0.2";
+    cfg.direction = 2;  // TopMode
+    ASSERT_TRUE(svc->setServerConfig(cfg));
+    QString content = readConfigFile(svc.data());
+    EXPECT_TRUE(content.contains("up = 10.0.0.2"));
+    EXPECT_TRUE(content.contains("down = 10.0.0.1"));
+    EXPECT_FALSE(content.contains("right ="));
+    EXPECT_FALSE(content.contains("left ="));
+}
+
+TEST(ShareCooperationServiceTest, SetScreenLinkBottomModeWritesDownUp)
+{
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    auto svc = ShareCooperationServiceManager::instance()->server();
+    svc->setBarrierProfile(tmp.path());
+    ShareServerConfig cfg;
+    cfg.screen_left = "10.0.0.2";
+    cfg.screen_right = "10.0.0.1";
+    cfg.direction = 3;  // BottomMode
+    ASSERT_TRUE(svc->setServerConfig(cfg));
+    QString content = readConfigFile(svc.data());
+    EXPECT_TRUE(content.contains("up = 10.0.0.1"));
+    EXPECT_TRUE(content.contains("down = 10.0.0.2"));
+    EXPECT_FALSE(content.contains("right ="));
+    EXPECT_FALSE(content.contains("left ="));
+}
+
+// Verify setServerConfig(devices) sets direction from linkMode for all 4 modes.
+TEST(ShareCooperationServiceTest, SetServerConfigFromDevicesTopMode)
+{
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    auto svc = ShareCooperationServiceManager::instance()->server();
+    svc->setBarrierProfile(tmp.path());
+    DeviceInfoPointer self(new DeviceInfo("10.0.0.1", "Self"));
+    DeviceInfoPointer target(new DeviceInfo("10.0.0.2", "Target"));
+    self->setLinkMode(DeviceInfo::LinkMode::TopMode);
+    EXPECT_NO_FATAL_FAILURE(svc->setServerConfig(self, target));
+    QString content = readConfigFile(svc.data());
+    EXPECT_TRUE(content.contains("up = 10.0.0.2"));
+    EXPECT_TRUE(content.contains("down = 10.0.0.1"));
+}
+
+TEST(ShareCooperationServiceTest, SetServerConfigFromDevicesBottomMode)
+{
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    auto svc = ShareCooperationServiceManager::instance()->server();
+    svc->setBarrierProfile(tmp.path());
+    DeviceInfoPointer self(new DeviceInfo("10.0.0.1", "Self"));
+    DeviceInfoPointer target(new DeviceInfo("10.0.0.2", "Target"));
+    self->setLinkMode(DeviceInfo::LinkMode::BottomMode);
+    EXPECT_NO_FATAL_FAILURE(svc->setServerConfig(self, target));
+    QString content = readConfigFile(svc.data());
+    EXPECT_TRUE(content.contains("up = 10.0.0.1"));
+    EXPECT_TRUE(content.contains("down = 10.0.0.2"));
+}

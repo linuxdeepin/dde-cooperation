@@ -24,6 +24,7 @@ struct ShareServerConfig
     QString client_screen { "" };
     QString screen_left { "" };
     QString screen_right { "" };
+    int direction { 0 };
     bool left_halfDuplexCapsLock { false };
     bool left_halfDuplexNumLock { false };
     bool left_halfDuplexScrollLock { false };

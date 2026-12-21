@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023-2024 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -29,9 +29,13 @@
 #ifdef __linux__
 static const char *Kdisplay_right = "display_right";
 static const char *Kdisplay_left = "display_left";
+static const char *Kdisplay_up = "display_up";
+static const char *Kdisplay_down = "display_down";
 #else
 const char *Kdisplay_right = ":/icons/deepin/builtin/texts/display_right_24px.svg";
 const char *Kdisplay_left = ":/icons/deepin/builtin/texts/display_left_24px.svg";
+const char *Kdisplay_up = ":/icons/deepin/builtin/texts/display_up_24px.svg";
+const char *Kdisplay_down = ":/icons/deepin/builtin/texts/display_down_24px.svg";
 #endif
 
 static const char *KAlert = "tool_tip_name_is_valid";
@@ -48,7 +52,9 @@ SettingDialogPrivate::SettingDialogPrivate(SettingDialog *qq)
 
                      << tr("Not allow");
     connectComboBoxInfo << QPair<QString, QString>(Kdisplay_right, tr("Screen right"))
-                        << QPair<QString, QString>(Kdisplay_left, tr("Screen left"));
+                        << QPair<QString, QString>(Kdisplay_left, tr("Screen left"))
+                        << QPair<QString, QString>(Kdisplay_up, tr("Screen top"))
+                        << QPair<QString, QString>(Kdisplay_down, tr("Screen bottom"));
 
     transferComboBoxInfo << tr("Everyone in the same LAN")
                          << tr("Only those who are collaborating are allowed")
@@ -628,15 +634,14 @@ void SettingDialog::loadConfig()
     }
 
     value = ConfigManager::instance()->appAttribute(AppSettings::GenericGroup, AppSettings::LinkDirectionKey);
-    d->connectCB->setCurrentIndex(value.isValid() ? value.toInt() : 0);
-    if (value.isValid()) {
-        d->connectCB->setCurrentIndex(value.toInt());
-    } else {
+    int dirIdx = value.isValid() ? value.toInt() : 0;
+    if (dirIdx < 0 || dirIdx > 3)
+        dirIdx = 0;
+    d->connectCB->setCurrentIndex(dirIdx);
+    if (!value.isValid()) {
         DLOG << "LinkDirectionKey not found, setting default value";
         // sync the default value into config
         ConfigManager::instance()->setAppAttribute(AppSettings::GenericGroup, AppSettings::LinkDirectionKey, 0);
-
-        d->connectCB->setCurrentIndex(0);
     }
 
 #ifdef linux
