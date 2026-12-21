@@ -20,6 +20,12 @@ using ::DeviceInfoPointer;
 
 // stub: TransferHelperPrivate::notifyMessage (DBus) → no-op
 static void stub_thp_notifyMessage(TransferHelperPrivate *, const QString &, const QStringList &, int, const QVariantMap &) {}
+
+// capturing stub: records the actions list passed to notifyMessage
+static QStringList g_capturedNotifyActions;
+static void stub_thp_notifyMessage_capture(TransferHelperPrivate *, const QString &, const QStringList &actions, int, const QVariantMap &) {
+    g_capturedNotifyActions = actions;
+}
 static void stub_thp_reportTransferResult(TransferHelperPrivate *, bool) {}
 // stub: NetworkUtil 网络/IPC 方法
 static void stub_setStorageFolder(NetworkUtil *, const QString &) {}
@@ -202,6 +208,21 @@ TEST_F(TransferHelperCoreTest, NotifyTransferRequestNoCrash)
 {
     TransferHelperStubScope s;
     EXPECT_NO_FATAL_FAILURE(helper->notifyTransferRequest("nick", "10.0.0.30"));
+}
+
+// Verify notifyTransferRequest passes exactly 2 actions (reject + accept), no close
+TEST_F(TransferHelperCoreTest, NotifyTransferRequestPassesTwoActions)
+{
+    TransferHelperStubScope s;
+    s.stub.set(ADDR(TransferHelperPrivate, notifyMessage), stub_thp_notifyMessage_capture);
+    g_capturedNotifyActions.clear();
+    helper->notifyTransferRequest("nick", "10.0.0.30");
+    // actions list is pairs of [action_id, label]: 2 actions = 4 elements
+    ASSERT_EQ(g_capturedNotifyActions.size(), 4);
+    EXPECT_EQ(g_capturedNotifyActions[0], "reject");
+    EXPECT_EQ(g_capturedNotifyActions[2], "accept");
+    // ensure "close" action is not present
+    EXPECT_FALSE(g_capturedNotifyActions.contains("close"));
 }
 
 TEST_F(TransferHelperCoreTest, HandleCancelTransferApplyNotifies)
