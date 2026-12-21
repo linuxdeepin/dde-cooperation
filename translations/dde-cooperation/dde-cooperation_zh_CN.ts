@@ -571,6 +571,16 @@
         <translation>屏幕左侧</translation>
     </message>
     <message>
+        <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="52"/>
+        <source>Screen top</source>
+        <translation>屏幕上侧</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="53"/>
+        <source>Screen bottom</source>
+        <translation>屏幕下侧</translation>
+    </message>
+    <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="54"/>
         <source>Only those who are collaborating are allowed</source>
         <translation>仅允许正在协同的人</translation>

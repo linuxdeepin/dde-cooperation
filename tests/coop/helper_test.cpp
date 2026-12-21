@@ -509,3 +509,78 @@ TEST(HelperConstants, AppNameString)
 {
     EXPECT_STREQ(MainAppName, "dde-cooperation");
 }
+
+// ----------------------------------------------------------------------------
+// LinkMode enum extension: verify TopMode and BottomMode values are 2 and 3.
+// ----------------------------------------------------------------------------
+TEST(HelperLinkModeEnum, TopModeValueIsTwo)
+{
+    EXPECT_EQ(static_cast<int>(DeviceInfo::LinkMode::TopMode), 2);
+}
+
+TEST(HelperLinkModeEnum, BottomModeValueIsThree)
+{
+    EXPECT_EQ(static_cast<int>(DeviceInfo::LinkMode::BottomMode), 3);
+}
+
+TEST(HelperLinkModeEnum, RightModeValueIsZero)
+{
+    EXPECT_EQ(static_cast<int>(DeviceInfo::LinkMode::RightMode), 0);
+}
+
+TEST(HelperLinkModeEnum, LeftModeValueIsOne)
+{
+    EXPECT_EQ(static_cast<int>(DeviceInfo::LinkMode::LeftMode), 1);
+}
+
+// ----------------------------------------------------------------------------
+// DeviceInfo LinkMode round-trip for TopMode and BottomMode.
+// ----------------------------------------------------------------------------
+TEST(HelperDeviceInfo, LinkModeRoundTripTopMode)
+{
+    DeviceInfo src("10.0.0.10", "top_test");
+    src.setLinkMode(DeviceInfo::LinkMode::TopMode);
+    QVariantMap map = src.toVariantMap();
+    EXPECT_EQ(map.value(AppSettings::LinkDirectionKey).toInt(), 2);
+    DeviceInfoPointer restored = DeviceInfo::fromVariantMap(map);
+    EXPECT_EQ(restored->linkMode(), DeviceInfo::LinkMode::TopMode);
+}
+
+TEST(HelperDeviceInfo, LinkModeRoundTripBottomMode)
+{
+    DeviceInfo src("10.0.0.11", "bottom_test");
+    src.setLinkMode(DeviceInfo::LinkMode::BottomMode);
+    QVariantMap map = src.toVariantMap();
+    EXPECT_EQ(map.value(AppSettings::LinkDirectionKey).toInt(), 3);
+    DeviceInfoPointer restored = DeviceInfo::fromVariantMap(map);
+    EXPECT_EQ(restored->linkMode(), DeviceInfo::LinkMode::BottomMode);
+}
+
+TEST(HelperDeviceInfo, LinkModeRoundTripRightMode)
+{
+    DeviceInfo src("10.0.0.12", "right_test");
+    src.setLinkMode(DeviceInfo::LinkMode::RightMode);
+    QVariantMap map = src.toVariantMap();
+    EXPECT_EQ(map.value(AppSettings::LinkDirectionKey).toInt(), 0);
+    DeviceInfoPointer restored = DeviceInfo::fromVariantMap(map);
+    EXPECT_EQ(restored->linkMode(), DeviceInfo::LinkMode::RightMode);
+}
+
+TEST(HelperDeviceInfo, LinkModeRoundTripLeftMode)
+{
+    DeviceInfo src("10.0.0.13", "left_test");
+    src.setLinkMode(DeviceInfo::LinkMode::LeftMode);
+    QVariantMap map = src.toVariantMap();
+    EXPECT_EQ(map.value(AppSettings::LinkDirectionKey).toInt(), 1);
+    DeviceInfoPointer restored = DeviceInfo::fromVariantMap(map);
+    EXPECT_EQ(restored->linkMode(), DeviceInfo::LinkMode::LeftMode);
+}
+
+TEST(HelperDeviceInfo, LinkModeAssignmentOperator)
+{
+    DeviceInfo src("10.0.0.14", "assign_src");
+    src.setLinkMode(DeviceInfo::LinkMode::TopMode);
+    DeviceInfo dst("10.0.0.15", "assign_dst");
+    dst = src;
+    EXPECT_EQ(dst.linkMode(), DeviceInfo::LinkMode::TopMode);
+}

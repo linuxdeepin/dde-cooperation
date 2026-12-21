@@ -566,6 +566,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="52"/>
+        <source>Screen top</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="53"/>
+        <source>Screen bottom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="54"/>
         <source>Only those who are collaborating are allowed</source>
         <translation type="unfinished"></translation>

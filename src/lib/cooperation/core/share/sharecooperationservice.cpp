@@ -56,9 +56,21 @@ void ShareCooperationService::setServerConfig(const DeviceInfoPointer selfDevice
     config.server_screen = selfDevice->ipAddress();
     config.client_screen = targetDevice->ipAddress();
 
-    bool link = selfDevice->linkMode() == cooperation_core::DeviceInfo::LinkMode::RightMode;
-    config.screen_left = link ? selfDevice->ipAddress() : targetDevice->ipAddress();
-    config.screen_right = link ? targetDevice->ipAddress() : selfDevice->ipAddress();
+    auto mode = selfDevice->linkMode();
+    config.direction = static_cast<int>(mode);
+
+    switch (mode) {
+    case cooperation_core::DeviceInfo::LinkMode::RightMode:
+    case cooperation_core::DeviceInfo::LinkMode::TopMode:
+        config.screen_left = selfDevice->ipAddress();
+        config.screen_right = targetDevice->ipAddress();
+        break;
+    case cooperation_core::DeviceInfo::LinkMode::LeftMode:
+    case cooperation_core::DeviceInfo::LinkMode::BottomMode:
+        config.screen_left = targetDevice->ipAddress();
+        config.screen_right = selfDevice->ipAddress();
+        break;
+    }
 
     config.clipboardSharing = selfDevice->clipboardShared();
     setServerConfig(config);
@@ -387,12 +399,40 @@ void ShareCooperationService::setScreen(const ShareServerConfig &config, QTextSt
 void ShareCooperationService::setScreenLink(const ShareServerConfig &config, QTextStream *stream)
 {
     *stream << "section: links" << QT_ENDL;
-    *stream << "\t" << config.screen_left << ":" << QT_ENDL;
-    *stream << "\t\t"
-            << "right = " << config.screen_right << QT_ENDL;
-    *stream << "\t" << config.screen_right << ":" << QT_ENDL;
-    *stream << "\t\t"
-            << "left = " << config.screen_left << QT_ENDL;
+    switch (config.direction) {
+    case 0:  // RightMode
+        *stream << "\t" << config.screen_left << ":" << QT_ENDL;
+        *stream << "\t\t"
+                << "right = " << config.screen_right << QT_ENDL;
+        *stream << "\t" << config.screen_right << ":" << QT_ENDL;
+        *stream << "\t\t"
+                << "left = " << config.screen_left << QT_ENDL;
+        break;
+    case 1:  // LeftMode
+        *stream << "\t" << config.screen_left << ":" << QT_ENDL;
+        *stream << "\t\t"
+                << "right = " << config.screen_right << QT_ENDL;
+        *stream << "\t" << config.screen_right << ":" << QT_ENDL;
+        *stream << "\t\t"
+                << "left = " << config.screen_left << QT_ENDL;
+        break;
+    case 2:  // TopMode
+        *stream << "\t" << config.screen_left << ":" << QT_ENDL;
+        *stream << "\t\t"
+                << "up = " << config.screen_right << QT_ENDL;
+        *stream << "\t" << config.screen_right << ":" << QT_ENDL;
+        *stream << "\t\t"
+                << "down = " << config.screen_left << QT_ENDL;
+        break;
+    case 3:  // BottomMode
+        *stream << "\t" << config.screen_left << ":" << QT_ENDL;
+        *stream << "\t\t"
+                << "up = " << config.screen_right << QT_ENDL;
+        *stream << "\t" << config.screen_right << ":" << QT_ENDL;
+        *stream << "\t\t"
+                << "down = " << config.screen_left << QT_ENDL;
+        break;
+    }
     *stream << "end" << QT_ENDL
             << QT_ENDL;
 }
