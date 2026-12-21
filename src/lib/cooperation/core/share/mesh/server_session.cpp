@@ -812,7 +812,10 @@ bool ServerSession::sendPayload(ClipboardId id, const ClipboardPayload &payload,
         return fail(error, "clipboard payload is empty");
 
     const std::string marshalled = marshalClipboard(payload);
-    if (!active_) {
+    // Mirror the clipboard for as long as the client is connected. Pointer
+    // activity (active_) only gates input forwarding: keeping it here cached
+    // Linux copies until the pointer entered the peer screen.
+    if (!clientConnected_) {
         std::lock_guard<std::mutex> lock(dataMutex_);
         pendingClipboard_ = marshalled;
         return true;
@@ -843,7 +846,8 @@ bool ServerSession::sendLocalClipboard(std::string *error)
         if (!lastSentClipboard_.empty() && lastSentClipboard_ == marshalled)
             return true;
     }
-    if (!active_) {
+    // Mirror while the client is connected; active_ only gates input.
+    if (!clientConnected_) {
         std::lock_guard<std::mutex> lock(dataMutex_);
         pendingClipboard_ = marshalled;
         return true;
