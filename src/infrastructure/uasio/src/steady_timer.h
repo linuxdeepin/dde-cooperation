@@ -101,18 +101,26 @@ private:
         }
         
         ~steady_timer_service() {
+            std::vector<timer_op> leftovers;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 shutdown_ = true;
-                // 清空定时器队列
+                // 先把残留定时器移到锁外再销毁：回调析构可能释放最后一个
+                // Timer 引用，进而回调到 cancel() 再次加锁。
                 while (!timer_queue_.empty()) {
+                    leftovers.push_back(timer_queue_.top());
                     timer_queue_.pop();
                 }
             }
             cv_.notify_all();
             if (worker_thread_.joinable()) {
-                worker_thread_.join();
+                // 工作线程自身触发析构时不能 join 自己。
+                if (worker_thread_.get_id() == std::this_thread::get_id())
+                    worker_thread_.detach();
+                else
+                    worker_thread_.join();
             }
+            leftovers.clear();
         }
         
         void async_wait(const time_point& expires_at,
@@ -135,21 +143,26 @@ private:
         }
         
         std::size_t cancel() {
-            std::lock_guard<std::mutex> lock(mutex_);
-            
-            std::size_t cancelled_count = timer_queue_.size();
-            
-            // 取消所有定时器
-            while (!timer_queue_.empty()) {
-                auto op = timer_queue_.top();
-                timer_queue_.pop();
-                
-                io_context_.post([handler = std::move(op.handler)]() {
+            std::vector<std::function<void(const uasio::error_code&)>> aborted;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+
+                aborted.reserve(timer_queue_.size());
+                while (!timer_queue_.empty()) {
+                    aborted.push_back(timer_queue_.top().handler);
+                    timer_queue_.pop();
+                }
+            }
+
+            // 在锁外投递：回调析构可能释放最后一个 Timer 引用，
+            // 而它的析构会再次进入 cancel()。
+            for (auto &handler : aborted) {
+                io_context_.post([handler = std::move(handler)]() {
                     handler(uasio::make_error_code(uasio::error::operation_aborted));
                 });
             }
-            
-            return cancelled_count;
+
+            return aborted.size();
         }
         
     private:
@@ -166,37 +179,39 @@ private:
         // 工作线程函数
         void worker_thread_func() {
             while (true) {
-                std::unique_lock<std::mutex> lock(mutex_);
-                
-                if (shutdown_) {
-                    break;
+                std::function<void(const uasio::error_code&)> expired;
+                {
+                    std::unique_lock<std::mutex> lock(mutex_);
+
+                    if (shutdown_) {
+                        break;
+                    }
+
+                    if (timer_queue_.empty()) {
+                        // 如果没有定时器，等待直到有新的定时器添加或者关闭
+                        cv_.wait(lock);
+                        continue;
+                    }
+
+                    const auto next_expires_at = timer_queue_.top().expires_at;
+                    auto now = clock_type::now();
+
+                    if (next_expires_at <= now) {
+                        // 定时器已到期：先在锁内复制回调，保证队列元素析构时
+                        // 不会释放最后一个 Timer 引用（否则会在这里析构 service）。
+                        expired = timer_queue_.top().handler;
+                        timer_queue_.pop();
+                    } else {
+                        // 定时器未到期，等待直到下一个定时器到期或有新的定时器添加
+                        cv_.wait_until(lock, next_expires_at);
+                        continue;
+                    }
                 }
-                
-                if (timer_queue_.empty()) {
-                    // 如果没有定时器，等待直到有新的定时器添加或者关闭
-                    cv_.wait(lock);
-                    continue;
-                }
-                
-                auto next_timer = timer_queue_.top();
-                auto now = clock_type::now();
-                
-                if (next_timer.expires_at <= now) {
-                    // 定时器已到期，处理它
-                    timer_queue_.pop();
-                    
-                    // 解锁互斥量，以便其他线程可以添加定时器
-                    auto handler = std::move(next_timer.handler);
-                    lock.unlock();
-                    
-                    // 在IO上下文中执行回调
-                    io_context_.post([handler]() {
-                        handler(uasio::make_error_code(0));
-                    });
-                } else {
-                    // 定时器未到期，等待直到下一个定时器到期或有新的定时器添加
-                    cv_.wait_until(lock, next_timer.expires_at);
-                }
+
+                // 在锁外、且以移动方式交给 IO 上下文执行回调
+                io_context_.post([handler = std::move(expired)]() {
+                    handler(uasio::make_error_code(0));
+                });
             }
         }
         
