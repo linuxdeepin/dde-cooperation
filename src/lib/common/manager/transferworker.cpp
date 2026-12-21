@@ -214,17 +214,18 @@ bool TransferWorker::tryStartReceive(QStringList names, QString &ip, int port, Q
     std::string savePath = dirname.toStdString();
     _file_client->setConfig(accessToken, savePath);
 
-#ifdef ENABLE_AUTO_UNIT_TEST
+    // The token comes from the peer, so malformed claims are expected input:
+    // parseWeb throws on invalid tokens and must never escape into the Qt
+    // event loop (that used to abort the whole application).
     std::vector<std::string> webs;
     try {
         webs = _file_client->parseWeb(accessToken);
-    } catch (...) {
-        ELOG << "invalid access token, JWT parse failed";
+    } catch (const std::exception &e) {
+        ELOG << "invalid access token, JWT parse failed: " << e.what()
+             << " len:" << accessToken.size()
+             << " head:" << accessToken.substr(0, 16);
         return false;
     }
-#else
-    std::vector<std::string> webs = _file_client->parseWeb(accessToken);
-#endif
 #ifdef QT_DEBUG
     for (const auto& web : webs) {
         DLOG << "Web: " << web;
