@@ -93,6 +93,62 @@ TEST(SecureConfigSecurityTest, UntrustedPeerCertificateRejected)
     service->Stop();
 }
 
+TEST(SecureConfigSecurityTest, PinPairingAllowsUntrustedPeerCertificates)
+{
+    const std::string originalProfile =
+            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation).toStdString();
+    struct RestoreProfile {
+        std::string profile;
+        ~RestoreProfile() { SslCertConf::ins()->generateCertificate(profile); }
+    } restore { originalProfile };
+
+    QTemporaryDir profileA;
+    QTemporaryDir profileB;
+    ASSERT_TRUE(profileA.isValid());
+    ASSERT_TRUE(profileB.isValid());
+
+    ASSERT_TRUE(SslCertConf::ins()->generateCertificate(profileA.path().toStdString()));
+    const std::string certA = SslCertConf::ins()->getCertificatePath();
+    ASSERT_TRUE(SslCertConf::ins()->generateCertificate(profileB.path().toStdString()));
+    const std::string certB = SslCertConf::ins()->getCertificatePath();
+
+    EXPECT_FALSE(SecureConfig::isPinPairingEnabled());
+    SecureConfig::setPinPairingEnabled(true);
+    EXPECT_TRUE(SecureConfig::isPinPairingEnabled());
+    struct RestorePinMode {
+        ~RestorePinMode() { SecureConfig::setPinPairingEnabled(false); }
+    } restorePinMode;
+
+    auto makeContext = [](const std::string &cert, bool server) {
+        auto ctx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv13);
+        ctx->use_certificate_file(cert, asio::ssl::context::pem);
+        ctx->use_rsa_private_key_file(cert, asio::ssl::context::pem);
+        ctx->set_verify_callback(&SslCertConf::verifyPeerCertificateForPinPairing);
+        auto mode = static_cast<asio::ssl::verify_mode>(static_cast<int>(asio::ssl::verify_peer)
+                | (server ? static_cast<int>(asio::ssl::verify_fail_if_no_peer_cert) : 0));
+        ctx->set_verify_mode(mode);
+        return ctx;
+    };
+
+    auto service = std::make_shared<AsioService>();
+    service->Start();
+    int port = 22000 + QRandomGenerator::global()->bounded(1000);
+    auto server = std::make_shared<ProtoServer>(service, makeContext(certA, true), port);
+    server->SetupReuseAddress(true);
+    server->SetupReusePort(true);
+    server->setCallbacks(std::make_shared<ServerCallbacks>());
+    ASSERT_TRUE(server->Start());
+
+    auto client = std::make_shared<ProtoClient>(service, makeContext(certB, false), "127.0.0.1", port);
+    client->ConnectAsync();
+    QTest::qWait(500);
+    EXPECT_TRUE(client->IsHandshaked());
+
+    client->DisconnectAndStop();
+    server->Stop();
+    service->Stop();
+}
+
 TEST(SecureConfigSecurityTest, LocalCertificateIsTrusted)
 {
     ASSERT_TRUE(SslCertConf::ins()->generateCertificate(

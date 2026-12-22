@@ -28,6 +28,10 @@ public:
 
     void setSessionExtCallback(ExtenMessageHandler cb);
     void updatePin(QString code);
+    // Enable PIN-based first-connection TLS pairing (used by data transfer,
+    // whose UOS side displays the PIN). Cooperation keeps strict certificate
+    // trust and uses the IP direct request channel instead.
+    static void setPinPairingEnabled(bool enabled);
     void setStorageRoot(const QString &root);
     void updateSaveFolder(const QString &folder);
     void updateLoginStatus(QString &ip, bool logined);

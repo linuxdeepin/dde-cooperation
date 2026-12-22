@@ -27,6 +27,9 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
     : q(qq)
 {
     DLOG << "Initializing NetworkUtil private implementation";
+    // Data transfer pairs with the 6-digit PIN shown on UOS, so TLS must not
+    // require a pre-existing certificate trust entry on the first connection.
+    SessionManager::setPinPairingEnabled(true);
     ExtenMessageHandler msg_cb([this](int32_t mask, const picojson::value &json_value, std::string *res_msg) -> bool {
         DLOG << "NetworkUtil >> " << mask << " msg_cb, json_msg: " << json_value << std::endl;
         switch (mask) {

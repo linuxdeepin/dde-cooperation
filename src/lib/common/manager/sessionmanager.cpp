@@ -10,6 +10,7 @@
 #include "sessionworker.h"
 #include "transferworker.h"
 #include "filesizecounter.h"
+#include "secureconfig.h"
 
 #include <QDir>
 #include <QStandardPaths>
@@ -133,6 +134,12 @@ void SessionManager::updatePin(QString code)
 {
     DLOG << "Updating pairing PIN";
     _session_worker->updatePincode(code);
+}
+
+void SessionManager::setPinPairingEnabled(bool enabled)
+{
+    DLOG << "Setting pin pairing enabled:" << enabled;
+    SecureConfig::setPinPairingEnabled(enabled);
 }
 
 void SessionManager::setStorageRoot(const QString &root)

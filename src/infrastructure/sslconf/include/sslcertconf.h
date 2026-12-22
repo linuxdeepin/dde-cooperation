@@ -55,6 +55,10 @@ public:
     static int verifyPeerCertificate(int preverify_ok, X509_STORE_CTX *ctx);
     static int verifyPeerCertificateForRole(int preverify_ok, X509_STORE_CTX *ctx,
                                             TrustRole role);
+    // Used only by the data-transfer PIN pairing process: validates certificate
+    // validity/key usage but defers trust to the pairing PIN + certificate
+    // pinning after a successful PIN login.
+    static int verifyPeerCertificateForPinPairing(int preverify_ok, X509_STORE_CTX *ctx);
 
 private:
     SslCertConf();
