@@ -25,7 +25,10 @@ namespace IpDirect {
 // Independent, restricted request channel used for PC-to-PC IP direct connect.
 // It must stay separate from the normal cooperation session (RPC/tunnel).
 inline constexpr quint8 kProtocolVersion = 1;
-inline constexpr quint16 kDefaultPort = 51596;
+// Keep the IP direct listener separate from the data-transfer session port
+// (DATA_SESSION_PORT = 51596); otherwise both listeners can bind the same
+// TCP port with SO_REUSEPORT and incoming connections are delivered randomly.
+inline constexpr quint16 kDefaultPort = 51597;
 inline constexpr int kHeaderSize = 6;
 inline constexpr int kMaxFrameSize = 512;
 inline constexpr int kMaxPayloadSize = kMaxFrameSize - kHeaderSize;
