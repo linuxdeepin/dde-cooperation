@@ -80,8 +80,10 @@ protected:
 class NotificationActionButton : public QAbstractButton
 {
 public:
-    explicit NotificationActionButton(const QString &text, QWidget *parent = nullptr)
+    explicit NotificationActionButton(const QString &text, bool suggest = false,
+                                       QWidget *parent = nullptr)
         : QAbstractButton(parent)
+        , suggest_(suggest)
     {
         setText(text);
         setCursor(Qt::PointingHandCursor);
@@ -89,6 +91,7 @@ public:
         setFont(DTheme::instance()->font(T9, QFont::Medium));
         setFixedHeight(24);
         setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
+        setProperty("suggest", suggest_);
     }
 
     QSize sizeHint() const override
@@ -103,13 +106,23 @@ protected:
         Q_UNUSED(event)
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        QColor background = DTheme::instance()->color(ColorRole::NotificationActionBackground);
-        if (underMouse())
-            background = DTheme::instance()->color(ColorRole::NotificationActionHover);
+        QColor background;
+        QColor foreground;
+        if (suggest_) {
+            background = DTheme::instance()->color(ColorRole::SuggestBackground);
+            if (underMouse())
+                background = DTheme::instance()->color(ColorRole::SuggestHover);
+            foreground = Qt::white;
+        } else {
+            background = DTheme::instance()->color(ColorRole::NotificationActionBackground);
+            if (underMouse())
+                background = DTheme::instance()->color(ColorRole::NotificationActionHover);
+            foreground = DTheme::instance()->color(ColorRole::TextPrimary);
+        }
         painter.setPen(Qt::NoPen);
         painter.setBrush(background);
         painter.drawRoundedRect(rect(), 6, 6);
-        painter.setPen(DTheme::instance()->color(ColorRole::TextPrimary));
+        painter.setPen(foreground);
         painter.setFont(font());
         painter.drawText(rect(), Qt::AlignCenter, text());
     }
@@ -131,6 +144,9 @@ protected:
         QAbstractButton::leaveEvent(event);
         update();
     }
+
+private:
+    bool suggest_ { false };
 };
 
 void relayoutStack()
@@ -267,6 +283,18 @@ void DNotification::setBody(const QString &body)
 
 void DNotification::setActions(const QStringList &actions)
 {
+    actions_ = actions;
+    rebuildActions();
+}
+
+void DNotification::setSuggestAction(const QString &actionId)
+{
+    suggestAction_ = actionId;
+    rebuildActions();
+}
+
+void DNotification::rebuildActions()
+{
     while (QLayoutItem *item = actionLayout_->takeAt(0)) {
         if (QWidget *widget = item->widget())
             widget->deleteLater();
@@ -278,9 +306,10 @@ void DNotification::setActions(const QStringList &actions)
     rowLayout->setContentsMargins(0, 0, 0, 0);
     rowLayout->setSpacing(2);
     rowLayout->addStretch();
-    for (int i = 0; i + 1 < actions.size(); i += 2) {
-        const QString actionId = actions.at(i);
-        auto *button = new NotificationActionButton(actions.at(i + 1), row);
+    for (int i = 0; i + 1 < actions_.size(); i += 2) {
+        const QString actionId = actions_.at(i);
+        auto *button = new NotificationActionButton(actions_.at(i + 1),
+                                                    actionId == suggestAction_, row);
         connect(button, &QAbstractButton::clicked, this, [this, actionId] {
             Q_EMIT actionInvoked(actionId);
             dismiss();
@@ -288,7 +317,7 @@ void DNotification::setActions(const QStringList &actions)
         rowLayout->addWidget(button);
     }
     actionLayout_->addWidget(row);
-    actionArea_->setVisible(!actions.isEmpty());
+    actionArea_->setVisible(!actions_.isEmpty());
     updateSize();
 }
 
