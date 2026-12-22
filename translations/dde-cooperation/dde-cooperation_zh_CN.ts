@@ -285,6 +285,118 @@
     </message>
 </context>
 <context>
+    <name>cooperation_core::IpDirectDialog</name>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="52"/>
+        <source>Reject</source>
+        <comment>button</comment>
+        <translation>拒绝</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="55"/>
+        <source>Accept</source>
+        <comment>button</comment>
+        <translation>接受</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="92"/>
+        <source>Cancel</source>
+        <comment>button</comment>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="110"/>
+        <source>Ok</source>
+        <comment>button</comment>
+        <translation>确定</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="143"/>
+        <source>Device: %1
+Source IP: %2</source>
+        <translation>设备：%1
+IP 地址：%2</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="144"/>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="168"/>
+        <source>Verification code: %1</source>
+        <translation>验证码：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="165"/>
+        <source>Waiting for &quot;%1&quot; to confirm...</source>
+        <translation>等待“%1”确认…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="167"/>
+        <source>Waiting for &quot;%1&quot; (%2) to confirm...</source>
+        <translation>等待“%1”（%2）确认…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="204"/>
+        <source>IP Direct Connection</source>
+        <translation>IP 直连</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="210"/>
+        <source>The peer</source>
+        <translation>对方</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="213"/>
+        <source>The peer has not allowed IP direct connections. Enable &quot;IP direct connection&quot; in their settings and try again.</source>
+        <translation>对方未允许 IP 直连。请在对端设置中开启“IP 直连”后重试。</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="215"/>
+        <source>&quot;%1&quot; rejected the connection request.</source>
+        <translation>“%1”拒绝了连接请求。</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="217"/>
+        <source>The IP direct connection request timed out. Please try again.</source>
+        <translation>IP 直连请求超时，请重试。</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="219"/>
+        <source>&quot;%1&quot; is busy right now. Please try again later.</source>
+        <translation>“%1”正忙，请稍后再试。</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="221"/>
+        <source>Too many IP direct connection requests. Please try again later.</source>
+        <translation>IP 直连请求过于频繁，请稍后再试。</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="223"/>
+        <source>Security verification failed. The connection request was canceled.</source>
+        <translation>安全校验失败，连接请求已取消。</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="225"/>
+        <source>The connection request was canceled.</source>
+        <translation>连接请求已取消。</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="227"/>
+        <source>Unable to reach &quot;%1&quot; by IP direct connection.</source>
+        <translation>无法通过 IP 直连连接到“%1”。</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="234"/>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="236"/>
+        <source>Unable to connect by IP direct connection.</source>
+        <translation>无法通过 IP 直连进行连接。</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="248"/>
+        <location filename="../../src/lib/cooperation/core/net/helper/dialogs/ipdirectdialog.cpp" line="272"/>
+        <source>Expires in %1s</source>
+        <translation>%1 秒后过期</translation>
+    </message>
+</context>
+<context>
     <name>cooperation_core::LockScreenWidget</name>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/phone/screenmirroringwindow.cpp" line="204"/>
@@ -571,6 +683,11 @@
         <translation>屏幕右侧</translation>
     </message>
     <message>
+        <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="50"/>
+        <source>Allow (new devices need confirmation)</source>
+        <translation>允许（新设备需确认）</translation>
+    </message>
+    <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="51"/>
         <source>Screen left</source>
         <translation>屏幕左侧</translation>
@@ -599,6 +716,16 @@
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="195"/>
         <source>Device name</source>
         <translation>设备昵称</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="206"/>
+        <source>IP direct connection</source>
+        <translation>IP 直连</translation>
+    </message>
+    <message>
+        <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="209"/>
+        <source>Allow other devices to connect directly by IP address. New devices require your confirmation. This setting is independent of the discovery mode.</source>
+        <translation>允许其他设备通过 IP 地址直接连接。新设备需要您确认。此设置与发现模式相互独立。</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="213"/>
