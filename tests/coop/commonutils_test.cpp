@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QStandardPaths>
 #include <QFile>
+#include <QSet>
 #include <QString>
 
 using deepin_cross::CommonUitls;
@@ -112,6 +113,19 @@ TEST(CommonUitlsTest, GetFirstIpDoesNotCrash)
     EXPECT_NO_FATAL_FAILURE(CommonUitls::getFirstIp());
     if (!ip.empty()) {
         EXPECT_GT(ip.length(), static_cast<size_t>(0));
+    }
+}
+
+TEST(CommonUitlsTest, GetAllLocalIPv4AddressesContainsFirstIp)
+{
+    const std::string first = CommonUitls::getFirstIp();
+    const QStringList all = CommonUitls::getAllLocalIPv4Addresses();
+    if (!first.empty()) {
+        ASSERT_FALSE(all.isEmpty());
+        EXPECT_TRUE(all.contains(QString::fromStdString(first)));
+        EXPECT_FALSE(all.contains(QStringLiteral("127.0.0.1")));
+        const QSet<QString> unique(all.begin(), all.end());
+        EXPECT_EQ(all.size(), unique.size());
     }
 }
 

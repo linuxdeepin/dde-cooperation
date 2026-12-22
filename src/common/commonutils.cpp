@@ -157,6 +157,37 @@ std::string CommonUitls::getFirstIp()
     return ip.toStdString();
 }
 
+QStringList CommonUitls::getAllLocalIPv4Addresses()
+{
+    DLOG << "Getting all local IPv4 addresses";
+    QStringList addresses;
+    foreach (const QNetworkInterface &netInterface, QNetworkInterface::allInterfaces()) {
+        if (!netInterface.flags().testFlag(QNetworkInterface::IsRunning)
+            || (netInterface.type() != QNetworkInterface::Ethernet
+                && netInterface.type() != QNetworkInterface::Wifi)) {
+            continue;
+        }
+
+        if (isVirtualInterface(netInterface)) {
+            continue;
+        }
+
+        foreach (const QNetworkAddressEntry &entry, netInterface.addressEntries()) {
+            if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol
+                || entry.ip() == QHostAddress::LocalHost) {
+                continue;
+            }
+            const QString address = entry.ip().toString();
+            if (!addresses.contains(address)) {
+                addresses.append(address);
+                DLOG << "Found local IPv4: " << address.toStdString()
+                     << "on interface:" << netInterface.name().toStdString();
+            }
+        }
+    }
+    return addresses;
+}
+
 void CommonUitls::loadTranslator()
 {
     qInfo() << "Loading translator for locale: " << QLocale::system().name();
