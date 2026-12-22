@@ -566,12 +566,12 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="52"/>
         <source>Screen top</source>
-        <translation type="unfinished"/>
+        <translation>Parte superior de la pantalla</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="53"/>
         <source>Screen bottom</source>
-        <translation type="unfinished"/>
+        <translation>Parte inferior de la pantalla</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="54"/>
