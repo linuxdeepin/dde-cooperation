@@ -9,6 +9,12 @@
 
 class SecureConfig {
 public:
+    // Data transfer authenticates first connections with the pairing PIN
+    // instead of a pre-existing certificate trust entry. Other processes keep
+    // the strict trust check.
+    static void setPinPairingEnabled(bool enabled);
+    static bool isPinPairingEnabled();
+
     static std::shared_ptr<NetUtil::Asio::SSLContext> serverContext();
 
     static std::shared_ptr<NetUtil::Asio::SSLContext> clientContext();

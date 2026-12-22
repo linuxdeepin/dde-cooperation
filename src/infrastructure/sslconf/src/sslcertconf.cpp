@@ -219,6 +219,28 @@ int SslCertConf::verifyPeerCertificate(int preverify_ok, X509_STORE_CTX *ctx)
     return verifyPeerCertificateForRole(preverify_ok, ctx, role);
 }
 
+int SslCertConf::verifyPeerCertificateForPinPairing(int preverify_ok, X509_STORE_CTX *ctx)
+{
+    (void)preverify_ok;
+    if (!ctx)
+        return 0;
+    X509 *cert = X509_STORE_CTX_get_current_cert(ctx);
+    if (!cert)
+        return 0;
+    TrustRole role = TrustRole::Server;
+    const int exIndex = SSL_get_ex_data_X509_STORE_CTX_idx();
+    if (exIndex >= 0) {
+        SSL *ssl = static_cast<SSL *>(X509_STORE_CTX_get_ex_data(ctx, exIndex));
+        if (ssl && SSL_is_server(ssl))
+            role = TrustRole::Client;
+    }
+    try {
+        return isCertificateValidForRole(cert, role) ? 1 : 0;
+    } catch (...) {
+        return 0;
+    }
+}
+
 bool SslCertConf::generate_fingerprint(const gfs::path &cert_path)
 {
     try {
