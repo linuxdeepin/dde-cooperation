@@ -48,6 +48,9 @@ TEST(IpDirectDialogTest, IpDirectPromptSourceAndSas)
 
     auto *acceptBtn = dlg.findChild<QPushButton *>("IpDirectAcceptButton");
     ASSERT_NE(acceptBtn, nullptr);
+    // The primary action uses the highlighted suggest button like the
+    // cooperation confirm dialog.
+    EXPECT_NE(dynamic_cast<CooperationSuggestButton *>(acceptBtn), nullptr);
     acceptBtn->click();
     EXPECT_EQ(acceptedSpy.count(), 1);
     EXPECT_EQ(rejectedSpy.count(), 0);
@@ -116,6 +119,7 @@ TEST(IpDirectDialogTest, IpDirectRejectedDialog)
     EXPECT_TRUE(dlg.resultMessage().contains(QStringLiteral("not allowed"), Qt::CaseInsensitive));
     auto *okBtn = dlg.findChild<QPushButton *>("IpDirectOkButton");
     ASSERT_NE(okBtn, nullptr);
+    EXPECT_NE(dynamic_cast<CooperationSuggestButton *>(okBtn), nullptr);
     okBtn->click();
     EXPECT_EQ(acknowledgedSpy.count(), 1);
 

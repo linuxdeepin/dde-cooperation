@@ -51,7 +51,8 @@ void IpDirectDialog::initUi()
 
     _rejectBtn = new CooperationButton(tr("Reject", "button"), _promptPage);
     _rejectBtn->setObjectName("IpDirectRejectButton");
-    _acceptBtn = new CooperationButton(tr("Accept", "button"), _promptPage);
+    // Same primary/secondary button style as the cooperation confirm dialog.
+    _acceptBtn = new CooperationSuggestButton(tr("Accept", "button"), _promptPage);
     _acceptBtn->setObjectName("IpDirectAcceptButton");
     connect(_rejectBtn, &QPushButton::clicked, this, &IpDirectDialog::onRejectClicked);
     connect(_acceptBtn, &QPushButton::clicked, this, &IpDirectDialog::onAcceptClicked);
@@ -106,7 +107,7 @@ void IpDirectDialog::initUi()
     _resultMsgLabel->setObjectName("IpDirectResultMessageLabel");
     _resultMsgLabel->setWordWrap(true);
     _resultMsgLabel->setAlignment(Qt::AlignCenter);
-    _okBtn = new CooperationButton(tr("Ok", "button"), _resultPage);
+    _okBtn = new CooperationSuggestButton(tr("Ok", "button"), _resultPage);
     _okBtn->setObjectName("IpDirectOkButton");
     connect(_okBtn, &QPushButton::clicked, this, &IpDirectDialog::onOkClicked);
 
