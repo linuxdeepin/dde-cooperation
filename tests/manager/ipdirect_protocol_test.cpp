@@ -252,6 +252,13 @@ TEST(IpDirectProtocolTest, IpDirectRequestCodec)
     EXPECT_FALSE(RequestCodec::decodeHeader(requestFrame.left(3), nullptr, &error));
 }
 
+TEST(IpDirectProtocolTest, DefaultPortDoesNotCollideWithDataTransfer)
+{
+    // DATA_SESSION_PORT in src/lib/data-transfer/core/net/protoconstants.h.
+    EXPECT_NE(IpDirect::kDefaultPort, 51596);
+    EXPECT_EQ(IpDirect::kDefaultPort, 51597);
+}
+
 TEST(IpDirectProtocolTest, IpDirectSas)
 {
     using namespace IpDirect;
