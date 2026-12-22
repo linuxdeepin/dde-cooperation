@@ -150,3 +150,24 @@ TEST(DNotificationTest, ReplacesActions)
     EXPECT_EQ(nullptr, actionButton(notification, "Accept"));
     ASSERT_NE(nullptr, actionButton(notification, "Cancel"));
 }
+
+TEST(DNotificationTest, SuggestActionIsMarkedAsPrimary)
+{
+    ddtk::DNotification notification;
+    notification.setActions({ "reject", "Reject", "accept", "Accept" });
+    notification.setSuggestAction("accept");
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+
+    QAbstractButton *accept = actionButton(notification, "Accept");
+    QAbstractButton *reject = actionButton(notification, "Reject");
+    ASSERT_NE(nullptr, accept);
+    ASSERT_NE(nullptr, reject);
+    EXPECT_TRUE(accept->property("suggest").toBool());
+    EXPECT_FALSE(reject->property("suggest").toBool());
+
+    // The highlighted button still emits its action.
+    QSignalSpy actionSpy(&notification, &ddtk::DNotification::actionInvoked);
+    accept->click();
+    ASSERT_EQ(1, actionSpy.count());
+    EXPECT_EQ("accept", actionSpy.first().at(0).toString());
+}

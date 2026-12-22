@@ -6,6 +6,7 @@
 #define DDTK_DNOTIFICATION_H
 
 #include <QIcon>
+#include <QStringList>
 #include <QWidget>
 
 class QLabel;
@@ -34,6 +35,8 @@ public:
     void setBody(const QString &body);
     // Flat list of pairs: action id, user visible label, ...
     void setActions(const QStringList &actions);
+    // Action id rendered as the highlighted primary button (empty = none).
+    void setSuggestAction(const QString &actionId);
     void setTimeout(int milliseconds);
     void setTimestamp(const QString &timestamp);
 
@@ -63,7 +66,10 @@ protected:
 private:
     void relayout();
     void updateSize();
+    void rebuildActions();
 
+    QStringList actions_;
+    QString suggestAction_;
     DLabel *appNameLabel_ { nullptr };
     DLabel *titleLabel_ { nullptr };
     DLabel *bodyLabel_ { nullptr };

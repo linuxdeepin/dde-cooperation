@@ -463,9 +463,10 @@ void TransferHelper::notifyTransferRequest(const QString &nick, const QString &i
     d->targetDeviceIp = ip;
 
     DLOG << "Sending transfer request notification";
+    // Keep exactly two actions (Reject/Accept) so the confirmation matches
+    // the cooperation request notification and the primary action is clear.
     QStringList actions { NotifyRejectAction, tr("Reject"),
-                          NotifyAcceptAction, tr("Accept"),
-                          NotifyCloseAction, tr("Close") };
+                          NotifyAcceptAction, tr("Accept") };
     QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
 
     d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25)), actions, 10 * 1000, hitMap);

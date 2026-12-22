@@ -67,6 +67,14 @@ uint NoticeUtil::sendNotify(const QString &title, const QString &body, const QSt
     toast_->setTitle(title);
     toast_->setBody(body);
     toast_->setActions(actions);
+    // Both the cooperation and the file-transfer confirmations use the
+    // "accept" action id; render it as the highlighted primary button.
+    QStringList actionIds;
+    for (int i = 0; i + 1 < actions.size(); i += 2)
+        actionIds.append(actions.at(i));
+    toast_->setSuggestAction(actionIds.contains(QStringLiteral("accept"))
+                                      ? QStringLiteral("accept")
+                                      : QString());
     toast_->setTimeout(expireTimeout);
     toast_->present();
     return shownId;
