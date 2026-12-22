@@ -20,6 +20,15 @@ public:
     // to connect back; falls back to getFirstIp() when target is empty.
     static std::string getIpForTarget(const QString &target);
 
+    // True when `ip` is one of this host's non-loopback IPv4 interface
+    // addresses.
+    static bool isLocalAddress(const QString &ip);
+
+    // True when `ip` shares an IPv4 subnet with any local non-virtual
+    // interface. On a multi-homed host (wired + Wi-Fi) peers on every
+    // attached network must be accepted, not just the one getFirstIp() picks.
+    static bool isLocalSubnetAddress(const QString &ip);
+
     static void loadTranslator();
 
     static void initLog();

@@ -114,3 +114,26 @@ TEST(CommonUitlsTest, GetFirstIpDoesNotCrash)
         EXPECT_GT(ip.length(), static_cast<size_t>(0));
     }
 }
+
+TEST(CommonUitlsTest, LocalSubnetAddressMatchesOwnIp)
+{
+    const std::string ip = CommonUitls::getFirstIp();
+    if (ip.empty()) {
+        // No wired/Wi-Fi interface available (unusual CI containers).
+        return;
+    }
+    const QString address = QString::fromStdString(ip);
+    // The first local address is a local address and belongs to a local subnet.
+    EXPECT_TRUE(CommonUitls::isLocalAddress(address));
+    EXPECT_TRUE(CommonUitls::isLocalSubnetAddress(address));
+    // Its /24-style subnet neighbours belong to a local subnet too.
+    const int lastDot = address.lastIndexOf('.');
+    ASSERT_GT(lastDot, 0);
+    const QString neighbour = address.left(lastDot) + QStringLiteral(".1");
+    EXPECT_TRUE(CommonUitls::isLocalSubnetAddress(neighbour));
+    // Garbage, IPv6 and loopback are rejected.
+    EXPECT_FALSE(CommonUitls::isLocalAddress(QStringLiteral("not-an-ip")));
+    EXPECT_FALSE(CommonUitls::isLocalSubnetAddress(QStringLiteral("not-an-ip")));
+    EXPECT_FALSE(CommonUitls::isLocalSubnetAddress(QStringLiteral("::1")));
+    EXPECT_FALSE(CommonUitls::isLocalAddress(QStringLiteral("127.0.0.1")));
+}

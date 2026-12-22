@@ -22,8 +22,6 @@ private:
     MdnsService *zeroConf = { nullptr };
     QList<DeviceInfoPointer> onlineDeviceList;
     DeviceInfoPointer searchDevice;
-    //过滤非同子网段
-    QString ipfilter;
     //发现服务名，需要为局域网唯一
     QString zeroconfname;
     // Store complete history device info (IP -> DeviceName)
