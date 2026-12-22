@@ -102,7 +102,10 @@ void ConnectWidget::initConnectLayout()
 {
     DLOG << "ConnectWidget initConnectLayout";
     //ipLayout
-    QString ipaddress = deepin_cross::CommonUitls::getFirstIp().data();
+    QStringList ipAddresses = deepin_cross::CommonUitls::getAllLocalIPv4Addresses();
+    QString ipaddress = ipAddresses.isEmpty()
+            ? QString::fromStdString(deepin_cross::CommonUitls::getFirstIp())
+            : ipAddresses.join(QStringLiteral(" / "));
 
     QVBoxLayout *ipVLayout = new QVBoxLayout();
     QLabel *iconLabel = new QLabel(this);

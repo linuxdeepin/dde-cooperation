@@ -8,12 +8,18 @@
 #include "log.h"
 
 #include <QString>
+#include <QStringList>
 
 namespace deepin_cross {
 class CommonUitls
 {
 public:
     static std::string getFirstIp();
+
+    // Every usable local IPv4 address (running wired/Wi-Fi, non-virtual,
+    // non-loopback), so multi-homed hosts can show all addresses a peer may
+    // reach instead of only the interface that happens to come first.
+    static QStringList getAllLocalIPv4Addresses();
 
     // Local address the kernel would use to reach `target`. On a multi-homed
     // host this is the only reliable choice for messages that tell the peer how
