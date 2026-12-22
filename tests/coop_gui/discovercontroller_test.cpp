@@ -279,3 +279,89 @@ TEST_F(DiscoverControllerStateTest, AddSearchDeivceInvalidEmitsDiscoveryFinished
     EXPECT_EQ(spy.count(), 1);
     EXPECT_FALSE(spy.takeFirst().at(0).toBool());
 }
+
+namespace {
+cooperation_core::MdnsServiceInfo makePeerService(const QString &peerIp, const QString &name)
+{
+    auto service = cooperation_core::MdnsServiceInfo(new cooperation_core::MdnsServiceInfoData);
+    service->setName(QStringLiteral("peer-service"));
+    service->setType(QStringLiteral("_cooperation._udp"));
+    service->setDomain(QStringLiteral("local"));
+    service->setHost(QStringLiteral("peer-pc.local"));
+    service->setPort(51595);
+    service->setIp(QHostAddress(peerIp));
+    QMap<QByteArray, QByteArray> txt;
+    txt.insert(AppSettings::IPAddress, peerIp.toUtf8().toBase64());
+    txt.insert(AppSettings::DeviceNameKey, name.toUtf8().toBase64());
+    service->setTxt(txt);
+    return service;
+}
+
+QString peerAddressOnLocalSubnet()
+{
+    const QString local = QString::fromStdString(deepin_cross::CommonUitls::getFirstIp());
+    if (local.isEmpty())
+        return QString();
+    const int lastDot = local.lastIndexOf('.');
+    if (lastDot <= 0)
+        return QString();
+    return local.left(lastDot) + QStringLiteral(".100");
+}
+}   // namespace
+
+// A history device is Offline before mDNS sees it again; re-discovery must
+// promote it to Connectable instead of copying the stale Offline status.
+TEST_F(DiscoverControllerStateTest, ParseDeviceServicePromotesOfflineHistoryDevice)
+{
+    const QString peerIp = peerAddressOnLocalSubnet();
+    if (peerIp.isEmpty())
+        return;
+
+    QMap<QString, QString> hist;
+    hist.insert(peerIp, QStringLiteral("peer-pc"));
+    ctrl->updateHistoryDevices(hist);
+    ASSERT_NE(ctrl->findDeviceByIP(peerIp), nullptr);
+    ASSERT_EQ(ctrl->findDeviceByIP(peerIp)->connectStatus(), DeviceInfo::Offline);
+
+    auto parsed = ctrl->parseDeviceService(makePeerService(peerIp, QStringLiteral("peer-pc")));
+    ASSERT_NE(parsed, nullptr);
+    EXPECT_EQ(parsed->connectStatus(), DeviceInfo::Connectable);
+}
+
+// A Connected device keeps its Connected state when the service is refreshed.
+TEST_F(DiscoverControllerStateTest, ParseDeviceServiceKeepsConnectedStatus)
+{
+    const QString peerIp = peerAddressOnLocalSubnet();
+    if (peerIp.isEmpty())
+        return;
+
+    DeviceInfoPointer connected(new DeviceInfo(peerIp, QStringLiteral("peer-pc")));
+    connected->setConnectStatus(DeviceInfo::Connected);
+    ctrl->d->onlineDeviceList.append(connected);
+
+    auto parsed = ctrl->parseDeviceService(makePeerService(peerIp, QStringLiteral("peer-pc")));
+    ASSERT_NE(parsed, nullptr);
+    EXPECT_EQ(parsed->connectStatus(), DeviceInfo::Connected);
+}
+
+// Adding a newly seen service must replace the offline history entry rather
+// than leaving two entries with the same IP in the online list.
+TEST_F(DiscoverControllerStateTest, AddServiceReplacesOfflineHistoryDevice)
+{
+    const QString peerIp = peerAddressOnLocalSubnet();
+    if (peerIp.isEmpty())
+        return;
+
+    QMap<QString, QString> hist;
+    hist.insert(peerIp, QStringLiteral("peer-pc"));
+    ctrl->updateHistoryDevices(hist);
+    ASSERT_EQ(ctrl->d->onlineDeviceList.size(), 1);
+    ASSERT_EQ(ctrl->findDeviceByIP(peerIp)->connectStatus(), DeviceInfo::Offline);
+
+    QSignalSpy spy(ctrl, &DiscoverController::deviceOnline);
+    ctrl->addService(makePeerService(peerIp, QStringLiteral("peer-pc")));
+    EXPECT_EQ(spy.count(), 1);
+    EXPECT_EQ(ctrl->d->onlineDeviceList.size(), 1);
+    ASSERT_NE(ctrl->findDeviceByIP(peerIp), nullptr);
+    EXPECT_EQ(ctrl->findDeviceByIP(peerIp)->connectStatus(), DeviceInfo::Connectable);
+}

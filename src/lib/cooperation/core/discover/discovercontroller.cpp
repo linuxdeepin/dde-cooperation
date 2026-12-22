@@ -244,9 +244,15 @@ DeviceInfoPointer DiscoverController::parseDeviceService(MdnsServiceInfo zcs)
 
     auto old = findDeviceByIP(devInfo->ipAddress());
     if (old) {
-        DLOG << "Found existing device with the same IP, updating status";
-        // update its status
-        devInfo->setConnectStatus(old->connectStatus());
+        // A history entry may still be marked Offline: seeing its mDNS service
+        // again means the device is online, so promote it instead of copying
+        // the stale Offline state (which also keeps the UI offline until the
+        // user clicks refresh).
+        DLOG << "Found existing device with the same IP, old status:"
+             << static_cast<int>(old->connectStatus());
+        const bool isConnected = old->connectStatus() == DeviceInfo::Connected;
+        devInfo->setConnectStatus(isConnected ? DeviceInfo::Connected
+                                               : DeviceInfo::Connectable);
     } else {
         DLOG << "No existing device found, setting status to Connectable";
         // set default status
@@ -431,6 +437,12 @@ void DiscoverController::addService(MdnsServiceInfo zcs)
     if (!devInfo) {
         DLOG << "Parsed device info is invalid, ignoring";
         return;
+    }
+
+    auto oldinfo = findDeviceByIP(devInfo->ipAddress());
+    if (oldinfo) {
+        DLOG << "Removing old device info before adding";
+        d->onlineDeviceList.removeOne(oldinfo);
     }
 
     d->onlineDeviceList.append(devInfo);
