@@ -10,6 +10,7 @@
 #include "lib/cooperation/core/net/helper/transferhelper.h"
 #include "lib/cooperation/core/net/helper/transferhelper_p.h"
 #include "lib/cooperation/core/net/networkutil.h"
+#include "lib/cooperation/core/net/networkutill_p.h"
 #include "lib/cooperation/core/net/cooconstrants.h"
 #include "lib/cooperation/core/discover/deviceinfo.h"
 #include "common/constant.h"
@@ -74,6 +75,8 @@ protected:
         helper->d->recvFilesSavePath.clear();
         helper->d->transferInfo.clear();
         helper->d->isTransTimeout = false;
+        helper->d->ipDirectRequestId.clear();
+        NetworkUtil::instance()->d->protocolRequestGrants.clear();
     }
 };
 
@@ -223,6 +226,69 @@ TEST_F(TransferHelperCoreTest, NotifyTransferRequestNoCrash)
 {
     TransferHelperStubScope s;
     EXPECT_NO_FATAL_FAILURE(helper->notifyTransferRequest("nick", "10.0.0.30"));
+}
+
+// 首次连接的文件传输请求直接显示原有传输请求通知, 并记录待确认的 IP 直连请求
+TEST_F(TransferHelperCoreTest, NotifyIpDirectRequestSetsHandshakeState)
+{
+    TransferHelperStubScope s;
+    helper->notifyIpDirectRequest("nick", "10.0.0.48", QByteArray("req48"));
+    EXPECT_EQ(helper->d->ipDirectRequestId, QByteArray("req48"));
+    EXPECT_EQ(helper->d->targetDeviceIp, QStringLiteral("10.0.0.48"));
+    EXPECT_EQ(helper->d->who, QStringLiteral("nick"));
+}
+
+// 过期的 IP 直连失败回调不能清理当前传输请求状态
+TEST_F(TransferHelperCoreTest, OnIpDirectRequestFailedIgnoresStaleRequest)
+{
+    TransferHelperStubScope s;
+    helper->d->ipDirectRequestId = QByteArray("current");
+    helper->d->targetDeviceIp = "10.0.0.49";
+    helper->onIpDirectRequestFailed(QByteArray("stale"));
+    EXPECT_EQ(helper->d->ipDirectRequestId, QByteArray("current"));
+    EXPECT_EQ(helper->d->targetDeviceIp, QStringLiteral("10.0.0.49"));
+
+    helper->onIpDirectRequestFailed(QByteArray("current"));
+    EXPECT_TRUE(helper->d->ipDirectRequestId.isEmpty());
+}
+
+// 首次握手已在 IP 直连协议框里确认过: 文件传输请求自动接受, 不再弹第二次请求框
+TEST_F(TransferHelperCoreTest, NotifyTransferRequestConsumesIpDirectGrant)
+{
+    TransferHelperStubScope s;
+    NetworkUtil::instance()->d->grantProtocolRequest(
+            "10.0.0.45", QByteArray("fp45"), IpDirect::RequestIntent::FileTransfer);
+    helper->d->role = TransferHelper::Server;
+
+    helper->notifyTransferRequest("nick", "10.0.0.45");
+    EXPECT_EQ(helper->d->role, TransferHelper::Client);
+    EXPECT_EQ(helper->d->targetDeviceIp, QStringLiteral("10.0.0.45"));
+}
+
+TEST_F(TransferHelperCoreTest, NotifyTransferRequestWithoutGrantKeepsPrompt)
+{
+    TransferHelperStubScope s;
+    helper->d->role = TransferHelper::Server;
+    helper->notifyTransferRequest("nick", "10.0.0.46");
+    EXPECT_EQ(helper->d->role, TransferHelper::Server);
+}
+
+// 直连握手失败/取消后, 发送状态必须回到 Idle
+TEST_F(TransferHelperCoreTest, CancelPendingRequestSetsIdle)
+{
+    TransferHelperStubScope s;
+    helper->d->status.storeRelease(TransferHelper::Connecting);
+    helper->cancelPendingRequest();
+    EXPECT_EQ(helper->transferStatus(), TransferHelper::Idle);
+}
+
+// 首次连接握手失败的结果通过原来的传输结果框展示
+TEST_F(TransferHelperCoreTest, ShowProtocolHandshakeFailureShowsResult)
+{
+    TransferHelperStubScope s;
+    helper->d->status.storeRelease(TransferHelper::Connecting);
+    EXPECT_NO_FATAL_FAILURE(helper->showProtocolHandshakeFailure(QStringLiteral("rejected")));
+    EXPECT_EQ(helper->transferStatus(), TransferHelper::Idle);
 }
 
 TEST_F(TransferHelperCoreTest, HandleCancelTransferApplyNotifies)

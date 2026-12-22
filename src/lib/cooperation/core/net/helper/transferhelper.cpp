@@ -367,6 +367,21 @@ void TransferHelper::onActionTriggered(const QString &action)
     DLOG << "Action triggered:" << action.toStdString();
     // clear transfer info
     d->transferInfo.clear();
+    if (!d->ipDirectRequestId.isEmpty()) {
+        const QByteArray requestId = d->ipDirectRequestId;
+        d->ipDirectRequestId.clear();
+        const bool accept = (action == NotifyAcceptAction);
+        DLOG << "Resolving first-connection IP direct transfer request, accept:" << accept;
+        if (NetworkUtil::instance()->respondProtocolRequest(requestId, accept)) {
+            if (!accept) {
+                d->who.clear();
+                d->targetDeviceIp.clear();
+            }
+        } else {
+            WLOG << "Failed to resolve first-connection IP direct transfer request";
+        }
+        return;
+    }
     if (action == NotifyCancelAction) {
         DLOG << "Action is NotifyCancelAction";
         cancelTransfer(true); // do UI first
@@ -451,6 +466,25 @@ void TransferHelper::openFileLocation(const QString &path)
 #endif
 }
 
+void TransferHelper::notifyIpDirectRequest(const QString &nick, const QString &ip,
+                                            const QByteArray &requestId)
+{
+    DLOG << "Received first-connection transfer request from:"
+         << ip.toStdString() << "device:" << nick.toStdString();
+    auto storageFolder = nick + "(" + ip + ")";
+    NetworkUtil::instance()->setStorageFolder(storageFolder);
+    d->who = nick;
+    d->targetDeviceIp = ip;
+    d->ipDirectRequestId = requestId;
+
+    static QString msg(tr("\"%1\" send some files to you"));
+    QStringList actions { NotifyRejectAction, tr("Reject"),
+                          NotifyAcceptAction, tr("Accept") };
+    QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
+    d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25)),
+                      actions, 10 * 1000, hitMap);
+}
+
 void TransferHelper::notifyTransferRequest(const QString &nick, const QString &ip)
 {
     DLOG << "request info: " << nick.toStdString() << ip.toStdString();
@@ -461,8 +495,15 @@ void TransferHelper::notifyTransferRequest(const QString &nick, const QString &i
     static QString msg(tr("\"%1\" send some files to you"));
     d->who = nick;
     d->targetDeviceIp = ip;
+    d->ipDirectRequestId.clear();
 
     DLOG << "Sending transfer request notification";
+    if (NetworkUtil::instance()->consumeProtocolRequestGrant(
+                ip, IpDirect::RequestIntent::FileTransfer)) {
+        DLOG << "IP direct handshake was accepted, auto-accepting transfer request";
+        onActionTriggered(NotifyAcceptAction);
+        return;
+    }
     // Keep exactly two actions (Reject/Accept) so the confirmation matches
     // the cooperation request notification and the primary action is clear.
     QStringList actions { NotifyRejectAction, tr("Reject"),
@@ -470,6 +511,36 @@ void TransferHelper::notifyTransferRequest(const QString &nick, const QString &i
     QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
 
     d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25)), actions, 10 * 1000, hitMap);
+}
+
+void TransferHelper::cancelPendingRequest()
+{
+    DLOG << "Canceling pending transfer request after handshake failure";
+    d->confirmTimer.stop();
+    d->status.storeRelease(Idle);
+    d->ipDirectRequestId.clear();
+    d->readyToSendFiles.clear();
+    if (d->dialog)
+        d->dialog->hide();
+}
+
+void TransferHelper::showProtocolHandshakeFailure(const QString &message)
+{
+    DLOG << "Showing transfer handshake failure:" << message.toStdString();
+    d->confirmTimer.stop();
+    d->ipDirectRequestId.clear();
+    d->status.storeRelease(Idle);
+    d->readyToSendFiles.clear();
+    transferResult(false, message);
+}
+
+void TransferHelper::onIpDirectRequestFailed(const QByteArray &requestId)
+{
+    if (d->ipDirectRequestId != requestId) {
+        DLOG << "Ignoring IP direct failure for a stale transfer request";
+        return;
+    }
+    cancelPendingRequest();
 }
 
 void TransferHelper::handleCancelTransferApply()

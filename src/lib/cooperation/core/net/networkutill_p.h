@@ -45,13 +45,27 @@ public Q_SLOTS:
     void handleAsyncRpcResult(int32_t type, const QString response);
 
 private:
-    void connectPeer(const QString &ip);
-    void startIpDirectRequest(const QString &ip);
+    struct ProtocolRequestGrant {
+        QString fingerprint;
+        IpDirect::RequestIntent intent { IpDirect::RequestIntent::Unknown };
+        qint64 expiresAtMs { 0 };
+    };
+
+    void connectPeer(const QString &ip, IpDirect::RequestIntent intent);
+    void startIpDirectRequest(const QString &ip, IpDirect::RequestIntent intent);
     void showIpDirectPrompt(const IpDirect::Coordinator::PromptInfo &info);
     void closeIpDirectPrompt(const QByteArray &requestId);
     void handleIpDirectChallenge(const QString &address, const QString &serverDeviceName,
                                  const QString &sas);
     void handleIpDirectResult(const IpDirect::Coordinator::RequestResult &result);
+    void resetPendingRequest(IpDirect::RequestIntent intent);
+    void showProtocolHandshakeFailure(IpDirect::RequestIntent intent, const QString &ip,
+                                       const QString &deviceName, IpDirect::RejectReason reason);
+    bool respondProtocolRequest(const QByteArray &requestId, bool accept);
+    void grantProtocolRequest(const QString &ip, const QByteArray &fingerprint,
+                               IpDirect::RequestIntent intent);
+    bool consumeProtocolRequestGrant(const QString &ip, IpDirect::RequestIntent intent,
+                                      const QString &fingerprint = QString());
 
 private:
     NetworkUtil *q { nullptr };
@@ -73,6 +87,9 @@ private:
     QHash<QByteArray, QPointer<IpDirectDialog>> ipDirectPromptDialogs;
     QPointer<IpDirectDialog> ipDirectRequestDialog;
     QString ipDirectRequestIp;
+    IpDirect::RequestIntent ipDirectIntent { IpDirect::RequestIntent::Unknown };
+    QHash<QByteArray, IpDirect::Coordinator::PromptInfo> deferredProtocolPrompts;
+    QHash<QString, ProtocolRequestGrant> protocolRequestGrants;
 };
 
 }

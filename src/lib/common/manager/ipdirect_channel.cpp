@@ -556,6 +556,7 @@ void IpDirectServer::handleRequest(const std::string &sessionId,
     pending->clientNonce = request.clientNonce;
     pending->serverNonce = serverNonce;
     pending->serverDeviceName = challenge.serverDeviceName;
+    pending->intent = request.intent;
     pending->sas = sas;
     pending->send = std::move(send);
 
@@ -600,6 +601,7 @@ void IpDirectServer::handleRequest(const std::string &sessionId,
         prompt.sas = sas;
         prompt.clientFingerprint = pending->clientFingerprint;
         prompt.serverFingerprint = pending->serverFingerprint;
+        prompt.intent = pending->intent;
         prompt.timeoutMs = _options.promptTimeoutMs;
         promptHandler(prompt);
     }
@@ -645,6 +647,7 @@ void IpDirectServer::handleSessionClosed(const std::string &sessionId)
             resolution.clientFingerprint = pending->clientFingerprint;
             resolution.serverFingerprint = pending->serverFingerprint;
             resolution.sas = pending->sas;
+            resolution.intent = pending->intent;
             resolutionHandler(resolution);
         }
     }
@@ -703,6 +706,7 @@ bool IpDirectServer::resolveRequest(const QByteArray &requestId, bool accepted,
         resolution.clientFingerprint = pending->clientFingerprint;
         resolution.serverFingerprint = pending->serverFingerprint;
         resolution.sas = pending->sas;
+        resolution.intent = pending->intent;
         resolutionHandler(resolution);
     }
     return true;
@@ -865,6 +869,7 @@ void IpDirectClient::onHandshaked()
     request.clientNonce = clientNonce;
     request.clientFingerprint = _localFingerprint;
     request.clientDeviceName = limitedDeviceName(_options.deviceName);
+    request.intent = _options.intent;
     QByteArray frame;
     QString error;
     if (!RequestCodec::encode(request, &frame, &error)) {
@@ -1098,6 +1103,7 @@ void IpDirectClient::finish(bool accepted, RejectReason reason)
         result.serverFingerprint = _serverFingerprint.isEmpty() ? _peerFingerprint
                                                                 : _serverFingerprint;
         result.serverAddress = _serverAddress;
+        result.intent = _options.intent;
     }
     if (timer)
         timer->Cancel();

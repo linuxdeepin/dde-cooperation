@@ -105,6 +105,18 @@ bool RequestCodec::isValidRejectReason(RejectReason reason)
     return false;
 }
 
+bool RequestCodec::isValidRequestIntent(RequestIntent intent)
+{
+    switch (intent) {
+    case RequestIntent::Unknown:
+    case RequestIntent::Search:
+    case RequestIntent::Cooperation:
+    case RequestIntent::FileTransfer:
+        return true;
+    }
+    return false;
+}
+
 bool RequestCodec::encode(const Message &message, QByteArray *frame, QString *error)
 {
     if (!frame)
@@ -113,8 +125,14 @@ bool RequestCodec::encode(const Message &message, QByteArray *frame, QString *er
 
     if (!isValidMessageType(message.type))
         return fail(error, QStringLiteral("invalid message type"));
+    if (!isValidRequestIntent(message.intent))
+        return fail(error, QStringLiteral("invalid request intent"));
     if (!isValidRejectReason(message.reason))
         return fail(error, QStringLiteral("invalid reject reason"));
+    if (message.type == MessageType::Reject && message.intent != RequestIntent::Unknown)
+        return fail(error, QStringLiteral("unexpected intent on reject frame"));
+    if (message.type != MessageType::Request && message.intent != RequestIntent::Unknown)
+        return fail(error, QStringLiteral("unexpected intent on non-request frame"));
     if (message.type == MessageType::Reject && message.reason == RejectReason::None)
         return fail(error, QStringLiteral("reject frame requires a reason"));
     if (message.type != MessageType::Reject && message.reason != RejectReason::None)
@@ -160,7 +178,10 @@ bool RequestCodec::encode(const Message &message, QByteArray *frame, QString *er
     appendFixed16(message.requestId);
     appendFixed16(message.clientNonce);
     appendFixed16(message.serverNonce);
-    payload.append(static_cast<char>(message.reason));
+    const quint8 decisionOrIntent = message.type == MessageType::Request
+            ? static_cast<quint8>(message.intent)
+            : static_cast<quint8>(message.reason);
+    payload.append(static_cast<char>(decisionOrIntent));
     payload.append(static_cast<char>(message.clientFingerprint.size()));
     payload.append(static_cast<char>(message.serverFingerprint.size()));
     payload.append(static_cast<char>(message.clientDeviceName.size()));
@@ -246,9 +267,17 @@ bool RequestCodec::decode(const QByteArray &frame, Message *message, QString *er
     result.requestId = trimAllZero(payload.mid(0, kRequestIdSize));
     result.clientNonce = trimAllZero(payload.mid(16, kNonceSize));
     result.serverNonce = trimAllZero(payload.mid(32, kNonceSize));
-    result.reason = static_cast<RejectReason>(static_cast<quint8>(payload.at(48)));
-    if (!isValidRejectReason(result.reason))
-        return fail(error, QStringLiteral("invalid reject reason"));
+    const quint8 byte48 = static_cast<quint8>(payload.at(48));
+    if (result.type == MessageType::Request) {
+        result.intent = static_cast<RequestIntent>(byte48);
+        if (!isValidRequestIntent(result.intent))
+            return fail(error, QStringLiteral("invalid request intent"));
+        result.reason = RejectReason::None;
+    } else {
+        result.reason = static_cast<RejectReason>(byte48);
+        if (!isValidRejectReason(result.reason))
+            return fail(error, QStringLiteral("invalid reject reason"));
+    }
 
     auto readLength = [&payload](int offset, int maxValue, int *value) {
         const int length = static_cast<quint8>(payload.at(offset));
@@ -299,6 +328,8 @@ bool RequestCodec::decode(const QByteArray &frame, Message *message, QString *er
         return fail(error, QStringLiteral("reject frame requires a reason"));
     if (result.type != MessageType::Reject && result.reason != RejectReason::None)
         return fail(error, QStringLiteral("unexpected reason on non-reject frame"));
+    if (result.type != MessageType::Request && result.intent != RequestIntent::Unknown)
+        return fail(error, QStringLiteral("unexpected intent on non-request frame"));
 
     *message = result;
     return true;

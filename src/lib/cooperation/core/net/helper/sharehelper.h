@@ -25,7 +25,11 @@ public Q_SLOTS:
     //server
     void connectToDevice(const DeviceInfoPointer info);
     void disconnectToDevice(const DeviceInfoPointer info);
+    void notifyIpDirectRequest(const QString &deviceName, const QString &ip,
+                                const QString &fingerprint, const QByteArray &requestId);
     void notifyConnectRequest(const QString &info);
+    void showProtocolHandshakeFailure(const QString &message);
+    void onIpDirectRequestFailed(const QByteArray &requestId);
     void onVerifyTimeout();
 
     //client
@@ -34,6 +38,7 @@ public Q_SLOTS:
     void handleDisConnectResult(const QString &devName);
     void handleCancelCooperApply();
     void handleNetworkDismiss(const QString &msg);
+    void cancelPendingRequest();
 
     // exception: network connection(ping out) or other io
     void onShareExcepted(int type, const QString &remote);

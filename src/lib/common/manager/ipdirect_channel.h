@@ -28,6 +28,7 @@ struct PromptRequest {
     QString sas;
     QByteArray clientFingerprint;
     QByteArray serverFingerprint;
+    RequestIntent intent { RequestIntent::Unknown };
     int timeoutMs { 0 };
 };
 
@@ -40,6 +41,7 @@ struct RequestResolution {
     QByteArray clientFingerprint;
     QByteArray serverFingerprint;
     QString sas;
+    RequestIntent intent { RequestIntent::Unknown };
 };
 
 // Target-side listener for the restricted IP direct request protocol. It is
@@ -110,6 +112,7 @@ private:
         QByteArray clientNonce;
         QByteArray serverNonce;
         QByteArray serverDeviceName;
+        RequestIntent intent { RequestIntent::Unknown };
         QString sas;
         std::function<bool(const QByteArray &frame, bool closeAfterSend)> send;
         std::shared_ptr<NetUtil::Asio::Timer> timer;
@@ -146,6 +149,7 @@ class IpDirectClient : public NetUtil::Asio::SSLClient
 public:
     struct Options {
         QString deviceName;
+        RequestIntent intent { RequestIntent::Unknown };
         int responseTimeoutMs { 5000 };
         int decisionTimeoutMs { 35000 };
     };
@@ -165,6 +169,7 @@ public:
         QString serverDeviceName;
         QByteArray serverFingerprint;
         QString serverAddress;
+        RequestIntent intent { RequestIntent::Unknown };
     };
 
     using ChallengeHandler = std::function<void(const Challenge &)>;

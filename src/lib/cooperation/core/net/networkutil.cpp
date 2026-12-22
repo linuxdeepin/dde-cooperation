@@ -28,8 +28,34 @@
 #include <QHostInfo>
 #include <QScreen>
 #include <QRandomGenerator>
+#include <QDateTime>
 
 using namespace cooperation_core;
+
+namespace {
+IpDirect::RequestIntent intentForCombiType(int type)
+{
+    switch (type) {
+    case APPLY_SHARE:
+        return IpDirect::RequestIntent::Cooperation;
+    case APPLY_TRANS:
+        return IpDirect::RequestIntent::FileTransfer;
+    case APPLY_INFO:
+        return IpDirect::RequestIntent::Search;
+    default:
+        return IpDirect::RequestIntent::Unknown;
+    }
+}
+
+bool requiresVerificationCode(IpDirect::RequestIntent intent)
+{
+    // IP search keeps the original IP direct prompt. Cooperation and file
+    // transfer use one unified handshake request without a verification code.
+    return intent == IpDirect::RequestIntent::Search
+            || intent == IpDirect::RequestIntent::Unknown;
+}
+}
+
 NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
     : q(qq)
 {
@@ -310,10 +336,20 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
                                   Qt::QueuedConnection);
     });
     ipDirect->setPromptResolvedHandler(
-            [this](const IpDirect::Coordinator::PromptInfo &info, bool, IpDirect::RejectReason) {
-                const QByteArray requestId = info.requestId;
-                QMetaObject::invokeMethod(this, [this, requestId]() {
-                    closeIpDirectPrompt(requestId);
+            [this](const IpDirect::Coordinator::PromptInfo &info, bool accepted,
+                   IpDirect::RejectReason) {
+                QMetaObject::invokeMethod(this, [this, info, accepted]() {
+                    closeIpDirectPrompt(info.requestId);
+                    if (info.intent == IpDirect::RequestIntent::Cooperation
+                        || info.intent == IpDirect::RequestIntent::FileTransfer) {
+                        deferredProtocolPrompts.remove(info.requestId);
+                        if (!accepted) {
+                            if (info.intent == IpDirect::RequestIntent::Cooperation)
+                                ShareHelper::instance()->onIpDirectRequestFailed(info.requestId);
+                            else
+                                TransferHelper::instance()->onIpDirectRequestFailed(info.requestId);
+                        }
+                    }
                 }, Qt::QueuedConnection);
             });
     QString deviceName = ConfigManager::instance()->appAttribute(
@@ -377,7 +413,7 @@ bool NetworkUtilPrivate::ensureTunnelPeer(const QString &ip)
     return tunnelManager->peer() == ip;
 }
 
-void NetworkUtilPrivate::connectPeer(const QString &ip)
+void NetworkUtilPrivate::connectPeer(const QString &ip, IpDirect::RequestIntent intent)
 {
     if (!sessionManager)
         return;
@@ -386,8 +422,9 @@ void NetworkUtilPrivate::connectPeer(const QString &ip)
     // fall back to the restricted IP direct request channel.
     int logind = sessionManager->sessionConnectTrusted(ip, servePort);
     if (logind < 0) {
-        DLOG << "Trusted session connect failed, trying IP direct request:" << ip.toStdString();
-        startIpDirectRequest(ip);
+        DLOG << "Trusted session connect failed, trying IP direct request:" << ip.toStdString()
+             << "intent:" << static_cast<int>(intent);
+        startIpDirectRequest(ip, intent);
     } else if (logind > 0) {
         DLOG << "Already logged in, doing next combi request";
         q->doNextCombiRequest(ip);
@@ -396,7 +433,7 @@ void NetworkUtilPrivate::connectPeer(const QString &ip)
     }
 }
 
-void NetworkUtilPrivate::startIpDirectRequest(const QString &ip)
+void NetworkUtilPrivate::startIpDirectRequest(const QString &ip, IpDirect::RequestIntent intent)
 {
     if (!ipDirect)
         return;
@@ -406,6 +443,7 @@ void NetworkUtilPrivate::startIpDirectRequest(const QString &ip)
         ipDirectRequestDialog.clear();
     }
     ipDirectRequestIp = ip;
+    ipDirectIntent = intent;
     QString deviceName = ConfigManager::instance()->appAttribute(
             AppSettings::GenericGroup, AppSettings::DeviceNameKey).toString();
     if (deviceName.isEmpty())
@@ -421,13 +459,32 @@ void NetworkUtilPrivate::startIpDirectRequest(const QString &ip)
                 QMetaObject::invokeMethod(this, [this, result]() {
                     handleIpDirectResult(result);
                 }, Qt::QueuedConnection);
-            });
+            },
+            intent);
 }
 
 void NetworkUtilPrivate::showIpDirectPrompt(const IpDirect::Coordinator::PromptInfo &info)
 {
+    // Cooperation and file transfer use the regular request notification as
+    // the single first-connection confirmation. Only IP search keeps the
+    // dedicated IP direct prompt.
+    if (info.intent == IpDirect::RequestIntent::Cooperation
+        || info.intent == IpDirect::RequestIntent::FileTransfer) {
+        deferredProtocolPrompts.insert(info.requestId, info);
+        if (info.intent == IpDirect::RequestIntent::Cooperation) {
+            ShareHelper::instance()->notifyIpDirectRequest(
+                    info.deviceName, info.sourceIp,
+                    QString::fromUtf8(info.clientFingerprint), info.requestId);
+        } else {
+            TransferHelper::instance()->notifyIpDirectRequest(
+                    info.deviceName, info.sourceIp, info.requestId);
+        }
+        return;
+    }
+
     auto *dialog = new IpDirectDialog(CooperationUtil::instance()->mainWindowWidget());
-    dialog->showPrompt(info.sourceIp, info.deviceName, info.sas, info.timeoutMs);
+    dialog->showPrompt(info.sourceIp, info.deviceName, info.sas, info.timeoutMs,
+                        requiresVerificationCode(info.intent));
     ipDirectPromptDialogs.insert(info.requestId, dialog);
     const QByteArray requestId = info.requestId;
     connect(dialog, &IpDirectDialog::accepted, this, [this, requestId]() {
@@ -462,6 +519,13 @@ void NetworkUtilPrivate::handleIpDirectChallenge(const QString &address,
 {
     if (address != ipDirectRequestIp)
         return;
+    // For cooperation and file transfer the existing waiting dialog of the
+    // business flow stays on screen; the IP direct dialog is only for IP search.
+    if (ipDirectIntent == IpDirect::RequestIntent::Cooperation
+        || ipDirectIntent == IpDirect::RequestIntent::FileTransfer) {
+        DLOG << "IP direct handshake in progress, keeping the business waiting dialog";
+        return;
+    }
     if (!ipDirectRequestDialog) {
         ipDirectRequestDialog = new IpDirectDialog(CooperationUtil::instance()->mainWindowWidget());
         connect(ipDirectRequestDialog, &IpDirectDialog::canceled, this, [this]() {
@@ -469,7 +533,31 @@ void NetworkUtilPrivate::handleIpDirectChallenge(const QString &address,
                 ipDirect->cancelRequest(ipDirectRequestIp);
         });
     }
-    ipDirectRequestDialog->showWaiting(serverDeviceName, address, sas, 35000);
+    ipDirectRequestDialog->showWaiting(serverDeviceName, address, sas, 35000,
+                                         requiresVerificationCode(ipDirectIntent));
+}
+
+void NetworkUtilPrivate::resetPendingRequest(IpDirect::RequestIntent intent)
+{
+    if (intent == IpDirect::RequestIntent::Cooperation) {
+        ShareHelper::instance()->cancelPendingRequest();
+    } else if (intent == IpDirect::RequestIntent::FileTransfer) {
+        TransferHelper::instance()->cancelPendingRequest();
+    }
+}
+
+void NetworkUtilPrivate::showProtocolHandshakeFailure(IpDirect::RequestIntent intent,
+                                                       const QString &ip,
+                                                       const QString &deviceName,
+                                                       IpDirect::RejectReason reason)
+{
+    const QString name = deviceName.isEmpty() ? ip : deviceName;
+    const QString message = IpDirectDialog::rejectReasonText(reason, name);
+    if (intent == IpDirect::RequestIntent::Cooperation) {
+        ShareHelper::instance()->showProtocolHandshakeFailure(message);
+    } else if (intent == IpDirect::RequestIntent::FileTransfer) {
+        TransferHelper::instance()->showProtocolHandshakeFailure(message);
+    }
 }
 
 void NetworkUtilPrivate::handleIpDirectResult(const IpDirect::Coordinator::RequestResult &result)
@@ -480,18 +568,34 @@ void NetworkUtilPrivate::handleIpDirectResult(const IpDirect::Coordinator::Reque
         ipDirectRequestDialog.clear();
     }
     const QString ip = result.targetAddress;
+    const bool isProtocolRequest =
+            result.intent == IpDirect::RequestIntent::Cooperation
+            || result.intent == IpDirect::RequestIntent::FileTransfer;
     if (result.accepted) {
         // Both peers now pin each other's certificate. Retry the normal
         // strict-TLS session with certificate login; the target accepts it
         // because it pinned our fingerprint before returning Accept.
         int logind = sessionManager ? sessionManager->sessionConnectTrusted(ip, servePort) : -1;
         if (logind < 0) {
-            auto *dialog = new IpDirectDialog(CooperationUtil::instance()->mainWindowWidget());
-            connect(dialog, &IpDirectDialog::acknowledged, dialog, &QObject::deleteLater);
-            dialog->showRejected(IpDirect::RejectReason::ConnectionFailed, result.serverDeviceName);
+            if (isProtocolRequest) {
+                showProtocolHandshakeFailure(result.intent, ip, result.serverDeviceName,
+                                              IpDirect::RejectReason::ConnectionFailed);
+            } else {
+                auto *dialog = new IpDirectDialog(CooperationUtil::instance()->mainWindowWidget());
+                connect(dialog, &IpDirectDialog::acknowledged, dialog, &QObject::deleteLater);
+                dialog->showRejected(IpDirect::RejectReason::ConnectionFailed, result.serverDeviceName);
+            }
         } else if (logind > 0) {
             q->doNextCombiRequest(ip);
         }
+        return;
+    }
+    if (isProtocolRequest) {
+        if (result.reason == IpDirect::RejectReason::Canceled)
+            resetPendingRequest(result.intent);
+        else
+            showProtocolHandshakeFailure(result.intent, ip, result.serverDeviceName,
+                                          result.reason);
         return;
     }
     if (result.reason == IpDirect::RejectReason::Canceled)
@@ -500,6 +604,64 @@ void NetworkUtilPrivate::handleIpDirectResult(const IpDirect::Coordinator::Reque
     connect(dialog, &IpDirectDialog::acknowledged, dialog, &QObject::deleteLater);
     dialog->showRejected(result.reason,
                          result.serverDeviceName.isEmpty() ? ip : result.serverDeviceName);
+}
+
+bool NetworkUtilPrivate::respondProtocolRequest(const QByteArray &requestId, bool accept)
+{
+    auto it = deferredProtocolPrompts.find(requestId);
+    if (it == deferredProtocolPrompts.end()) {
+        WLOG << "No deferred protocol request for id";
+        return false;
+    }
+    const IpDirect::Coordinator::PromptInfo info = it.value();
+    deferredProtocolPrompts.erase(it);
+    if (!ipDirect || !ipDirect->respond(requestId, accept))
+        return false;
+    if (accept) {
+        grantProtocolRequest(info.sourceIp, info.clientFingerprint, info.intent);
+        DLOG << "Accepted deferred protocol request from:" << info.sourceIp.toStdString()
+             << "intent:" << static_cast<int>(info.intent);
+    } else {
+        DLOG << "Rejected deferred protocol request from:" << info.sourceIp.toStdString()
+             << "intent:" << static_cast<int>(info.intent);
+    }
+    return true;
+}
+
+void NetworkUtilPrivate::grantProtocolRequest(const QString &ip, const QByteArray &fingerprint,
+                                               IpDirect::RequestIntent intent)
+{
+    if (ip.isEmpty())
+        return;
+    ProtocolRequestGrant grant;
+    grant.fingerprint = QString::fromUtf8(fingerprint);
+    grant.intent = intent;
+    grant.expiresAtMs = QDateTime::currentMSecsSinceEpoch() + 60 * 1000;
+    protocolRequestGrants.insert(ip, grant);
+    DLOG << "Granted one-time protocol request for:" << ip.toStdString()
+         << "intent:" << static_cast<int>(intent);
+}
+
+bool NetworkUtilPrivate::consumeProtocolRequestGrant(const QString &ip, IpDirect::RequestIntent intent,
+                                                      const QString &fingerprint)
+{
+    auto it = protocolRequestGrants.find(ip);
+    if (it == protocolRequestGrants.end())
+        return false;
+    if (it.value().expiresAtMs <= QDateTime::currentMSecsSinceEpoch()) {
+        protocolRequestGrants.erase(it);
+        return false;
+    }
+    if (it.value().intent != intent)
+        return false;
+    if (!fingerprint.isEmpty() && !it.value().fingerprint.isEmpty()
+        && it.value().fingerprint != fingerprint) {
+        return false;
+    }
+    protocolRequestGrants.erase(it);
+    DLOG << "Consumed one-time protocol request for:" << ip.toStdString()
+         << "intent:" << static_cast<int>(intent);
+    return true;
 }
 
 void NetworkUtilPrivate::handleConnectStatus(int result, QString reason)
@@ -717,7 +879,7 @@ void NetworkUtil::trySearchDevice(const QString &ip)
 
     _nextCombi.first = APPLY_INFO;
     _nextCombi.second = ip;
-    d->connectPeer(ip);
+    d->connectPeer(ip, intentForCombiType(_nextCombi.first));
 }
 
 void NetworkUtil::pingTarget(const QString &ip)
@@ -780,7 +942,7 @@ void NetworkUtil::tryTransApply(const QString &ip)
 {
     _nextCombi.first = APPLY_TRANS;
     _nextCombi.second = ip;
-    d->connectPeer(ip);
+    d->connectPeer(ip, intentForCombiType(_nextCombi.first));
 }
 
 void NetworkUtil::sendTransApply(const QString &ip)
@@ -809,7 +971,7 @@ void NetworkUtil::tryShareApply(const QString &ip, const QString &selfprint)
 
     _selfFingerPrint = selfprint;
 
-    d->connectPeer(ip);
+    d->connectPeer(ip, intentForCombiType(_nextCombi.first));
 }
 
 void NetworkUtil::sendShareApply(const QString &ip)
@@ -948,6 +1110,10 @@ void NetworkUtil::replyShareRequestBusy(const QString &targetIp)
 void NetworkUtil::cancelApply(const QString &type, const QString &targetIp)
 {
     DLOG << "Canceling apply, type:" << type.toStdString() << "target IP:" << targetIp.toStdString();
+    if (d->ipDirect && d->ipDirectRequestIp == targetIp && d->ipDirect->isRequesting()) {
+        DLOG << "Canceling pending IP direct request for:" << targetIp.toStdString();
+        d->ipDirect->cancelRequest(targetIp);
+    }
     if (d->confirmTargetAddress == targetIp) {
         DLOG << "Confirm target address matches, sending RPC request";
         ApplyMessage msg;
@@ -997,6 +1163,17 @@ bool NetworkUtil::isCurrentlyCooperating()
     DLOG << "NetworkUtil cooperation status check - serverRunning:" << serverRunning
          << " clientRunning:" << clientRunning;
     return isCooperating;
+}
+
+bool NetworkUtil::respondProtocolRequest(const QByteArray &requestId, bool accept)
+{
+    return d->respondProtocolRequest(requestId, accept);
+}
+
+bool NetworkUtil::consumeProtocolRequestGrant(const QString &ip, IpDirect::RequestIntent intent,
+                                               const QString &fingerprint)
+{
+    return d->consumeProtocolRequestGrant(ip, intent, fingerprint);
 }
 
 QString NetworkUtil::deviceInfoStr()

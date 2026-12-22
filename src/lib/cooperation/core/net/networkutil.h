@@ -5,6 +5,8 @@
 #ifndef NETWORKUTIL_H
 #define NETWORKUTIL_H
 
+#include "manager/ipdirect_protocol.h"
+
 #include <QString>
 #include <QObject>
 #include <QSharedPointer>
@@ -57,6 +59,12 @@ public:
     QString deviceInfoStr();
 
     bool isCurrentlyCooperating();
+    // Accepts/rejects a deferred first-connection handshake prompt (the
+    // cooperation/file-transfer notification) and authorizes the matching
+    // first business request on accept.
+    bool respondProtocolRequest(const QByteArray &requestId, bool accept);
+    bool consumeProtocolRequestGrant(const QString &ip, IpDirect::RequestIntent intent,
+                                      const QString &fingerprint = QString());
 
     void stop();
 

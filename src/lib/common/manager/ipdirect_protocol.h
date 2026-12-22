@@ -43,6 +43,16 @@ enum class MessageType : quint8 {
     Cancel = 5,      // requester -> target: requester canceled the prompt
 };
 
+// What the requester intends to do once the handshake is accepted. The target
+// uses it to decide whether the request needs a visible SAS and whether the
+// acceptance also authorizes the first cooperation/transfer RPC.
+enum class RequestIntent : quint8 {
+    Unknown = 0,
+    Search = 1,
+    Cooperation = 2,
+    FileTransfer = 3,
+};
+
 enum class RejectReason : quint8 {
     None = 0,
     PolicyDisabled = 1,     // target's IP direct policy is disabled
@@ -71,6 +81,7 @@ struct Message {
     QByteArray serverDeviceName;
     QByteArray sas;
     RejectReason reason { RejectReason::None };
+    RequestIntent intent { RequestIntent::Unknown };
 };
 
 // Small fixed-layout binary codec with strict bounds checking. Every frame is
@@ -94,6 +105,7 @@ public:
 
     static bool isValidMessageType(MessageType type);
     static bool isValidRejectReason(RejectReason reason);
+    static bool isValidRequestIntent(RequestIntent intent);
 };
 
 QByteArray randomRequestId();

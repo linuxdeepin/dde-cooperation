@@ -145,6 +145,7 @@ TEST(IpDirectProtocolTest, IpDirectRequestCodec)
         EXPECT_EQ(output.serverDeviceName, input.serverDeviceName);
         EXPECT_EQ(output.sas, input.sas);
         EXPECT_EQ(output.reason, input.reason);
+        EXPECT_EQ(output.intent, input.intent);
         return frame;
     };
 
@@ -154,6 +155,7 @@ TEST(IpDirectProtocolTest, IpDirectRequestCodec)
     request.clientNonce = clientNonce;
     request.clientFingerprint = clientFp;
     request.clientDeviceName = "requester-pc";
+    request.intent = RequestIntent::Cooperation;
     const QByteArray requestFrame = roundTrip(request);
 
     Message challenge;
@@ -197,6 +199,9 @@ TEST(IpDirectProtocolTest, IpDirectRequestCodec)
     EXPECT_FALSE(RequestCodec::encode(invalid, &frame, &error));
     invalid = request;
     invalid.requestId = QByteArray(3, 'x');
+    EXPECT_FALSE(RequestCodec::encode(invalid, &frame, &error));
+    invalid = request;
+    invalid.intent = static_cast<RequestIntent>(99);
     EXPECT_FALSE(RequestCodec::encode(invalid, &frame, &error));
     invalid = challenge;
     invalid.sas = "12345a";
@@ -310,6 +315,7 @@ TEST(IpDirectProtocolTest, IpDirectRequestAcceptFlow)
 
     IpDirectClient::Options clientOptions;
     clientOptions.deviceName = QStringLiteral("requester-pc");
+    clientOptions.intent = RequestIntent::Cooperation;
     clientOptions.responseTimeoutMs = 3000;
     clientOptions.decisionTimeoutMs = 3000;
     auto client = IpDirectClient::create(service, QStringLiteral("127.0.0.1"), port, clientOptions);
@@ -343,6 +349,7 @@ TEST(IpDirectProtocolTest, IpDirectRequestAcceptFlow)
     EXPECT_EQ(prompt.sourceIp, QStringLiteral("127.0.0.1"));
     EXPECT_EQ(prompt.deviceName, QStringLiteral("requester-pc"));
     EXPECT_EQ(prompt.sas.size(), kSasLength);
+    EXPECT_EQ(prompt.intent, RequestIntent::Cooperation);
     EXPECT_EQ(prompt.timeoutMs, serverOptions.promptTimeoutMs);
     EXPECT_EQ(prompt.clientFingerprint,
               QByteArray::fromStdString(SslCertConf::ins()->getFingerPrint()));
@@ -350,6 +357,7 @@ TEST(IpDirectProtocolTest, IpDirectRequestAcceptFlow)
     EXPECT_TRUE(resolutionCalled);
     EXPECT_TRUE(resolution.accepted);
     EXPECT_EQ(resolution.requestId, prompt.requestId);
+    EXPECT_EQ(resolution.intent, RequestIntent::Cooperation);
 
     EXPECT_TRUE(challengeCalled.load());
     EXPECT_EQ(challenge.sas, prompt.sas);
@@ -361,6 +369,7 @@ TEST(IpDirectProtocolTest, IpDirectRequestAcceptFlow)
     EXPECT_EQ(result.reason, RejectReason::None);
     EXPECT_EQ(result.requestId, prompt.requestId);
     EXPECT_EQ(result.sas, prompt.sas);
+    EXPECT_EQ(result.intent, RequestIntent::Cooperation);
     EXPECT_EQ(result.serverDeviceName, QStringLiteral("target-pc"));
     EXPECT_EQ(result.serverFingerprint,
               QByteArray::fromStdString(SslCertConf::ins()->getFingerPrint()));
