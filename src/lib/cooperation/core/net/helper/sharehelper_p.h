@@ -68,6 +68,7 @@ public:
     DeviceInfoPointer targetDeviceInfo { nullptr };
     QString targetDevName;
     QString recvServerPrint { "" };
+    QByteArray ipDirectRequestId;
     QString selfFingerPrint { "" };
 
     NoticeUtil *notice { nullptr };

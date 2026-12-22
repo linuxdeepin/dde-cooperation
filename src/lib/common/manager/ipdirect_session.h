@@ -52,6 +52,7 @@ public:
         QString deviceName;
         QString sas;
         QByteArray clientFingerprint;
+        RequestIntent intent { RequestIntent::Unknown };
         int timeoutMs { 0 };
     };
 
@@ -63,6 +64,7 @@ public:
         QString sas;
         QByteArray serverFingerprint;
         QByteArray requestId;
+        RequestIntent intent { RequestIntent::Unknown };
     };
 
     using PolicyHandler = std::function<bool()>;
@@ -91,7 +93,8 @@ public:
 
     void requestConnection(const QString &address, quint16 port, const QString &deviceName,
                            ChallengeHandler challengeHandler = {},
-                           ResultHandler resultHandler = {});
+                           ResultHandler resultHandler = {},
+                           RequestIntent intent = RequestIntent::Unknown);
     void cancelRequest(const QString &address = QString());
     bool isRequesting() const;
 

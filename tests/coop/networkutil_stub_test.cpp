@@ -34,7 +34,8 @@ static int stub_sessionConnectTrusted(SessionManager *, QString, int) { return g
 static void stub_ipDirectRequestConnection(IpDirect::Coordinator *, const QString &, quint16,
                                            const QString &,
                                            IpDirect::Coordinator::ChallengeHandler,
-                                           IpDirect::Coordinator::ResultHandler) {}
+                                           IpDirect::Coordinator::ResultHandler,
+                                           IpDirect::RequestIntent) {}
 static void stub_ipDirectCancelRequest(IpDirect::Coordinator *, const QString &) {}
 static void stub_sendRpcRequest(SessionManager *, const QString &, int, const QString &) {}
 static void stub_sessionDisconnect(SessionManager *, QString) {}
@@ -675,4 +676,65 @@ TEST(NetworkUtilSecurity, PairingPinIsSixDigitsAndNotHardcoded)
     for (QChar c : pin)
         EXPECT_TRUE(c.isDigit());
     EXPECT_NE(pin, QStringLiteral("000000"));
+}
+
+// ===== IP direct handshake one-time authorization =====
+
+TEST(NetworkUtilGrant, CoopGrantIsConsumedOnceAndMatchesIntent)
+{
+    auto *d = NetworkUtil::instance()->d.data();
+    d->protocolRequestGrants.clear();
+    d->grantProtocolRequest("10.0.0.50", QByteArray("fp50"),
+                             IpDirect::RequestIntent::Cooperation);
+
+    EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
+            "10.0.0.50", IpDirect::RequestIntent::FileTransfer));
+    EXPECT_TRUE(NetworkUtil::instance()->consumeProtocolRequestGrant(
+            "10.0.0.50", IpDirect::RequestIntent::Cooperation, "fp50"));
+    EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
+            "10.0.0.50", IpDirect::RequestIntent::Cooperation, "fp50"));
+}
+
+TEST(NetworkUtilGrant, GrantRejectsWrongFingerprint)
+{
+    auto *d = NetworkUtil::instance()->d.data();
+    d->protocolRequestGrants.clear();
+    d->grantProtocolRequest("10.0.0.51", QByteArray("fp51"),
+                             IpDirect::RequestIntent::Cooperation);
+
+    EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
+            "10.0.0.51", IpDirect::RequestIntent::Cooperation, "other"));
+    // The mismatching request must not consume the grant for the real peer.
+    EXPECT_TRUE(NetworkUtil::instance()->consumeProtocolRequestGrant(
+            "10.0.0.51", IpDirect::RequestIntent::Cooperation, "fp51"));
+}
+
+TEST(NetworkUtilGrant, RespondProtocolRequestUnknownIdReturnsFalse)
+{
+    NetworkUtil::instance()->d->deferredProtocolPrompts.clear();
+    EXPECT_FALSE(NetworkUtil::instance()->respondProtocolRequest(QByteArray("missing"), true));
+}
+
+TEST(NetworkUtilGrant, ExpiredGrantIsRejectedAndRemoved)
+{
+    auto *d = NetworkUtil::instance()->d.data();
+    d->protocolRequestGrants.clear();
+    d->grantProtocolRequest("10.0.0.52", QByteArray("fp52"),
+                             IpDirect::RequestIntent::FileTransfer);
+    d->protocolRequestGrants["10.0.0.52"].expiresAtMs = 0;
+
+    EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
+            "10.0.0.52", IpDirect::RequestIntent::FileTransfer));
+    EXPECT_FALSE(d->protocolRequestGrants.contains("10.0.0.52"));
+}
+
+TEST(NetworkUtilGrant, TransferGrantMatchesWithoutFingerprint)
+{
+    auto *d = NetworkUtil::instance()->d.data();
+    d->protocolRequestGrants.clear();
+    d->grantProtocolRequest("10.0.0.53", QByteArray("fp53"),
+                             IpDirect::RequestIntent::FileTransfer);
+
+    EXPECT_TRUE(NetworkUtil::instance()->consumeProtocolRequestGrant(
+            "10.0.0.53", IpDirect::RequestIntent::FileTransfer));
 }

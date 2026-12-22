@@ -24,6 +24,7 @@
 #include "lib/cooperation/core/net/helper/sharehelper_p.h"
 #include "lib/cooperation/core/net/cooconstrants.h"
 #include "lib/cooperation/core/net/networkutil.h"
+#include "lib/cooperation/core/net/networkutill_p.h"
 #include "lib/cooperation/core/discover/deviceinfo.h"
 #include "lib/cooperation/core/discover/discovercontroller.h"
 #include "lib/cooperation/core/utils/cooperationutil.h"
@@ -90,6 +91,9 @@ protected:
         helper->d->senderDeviceIp.clear();
         helper->d->targetDevName.clear();
         helper->d->recvServerPrint.clear();
+        helper->d->isRecvMode = false;
+        helper->d->ipDirectRequestId.clear();
+        NetworkUtil::instance()->d->protocolRequestGrants.clear();
     }
 };
 
@@ -439,6 +443,77 @@ TEST_F(ShareHelperTest, NotifyConnectRequestValidSetsState)
     EXPECT_EQ(helper->d->targetDevName, "dev74");
     EXPECT_EQ(helper->d->recvServerPrint, "fingerprint123");
     EXPECT_TRUE(helper->d->isRecvMode);
+}
+
+// 首次连接的协同请求直接显示原有的协同请求通知, 并记录待确认的 IP 直连请求
+TEST_F(ShareHelperTest, NotifyIpDirectRequestSetsHandshakeState)
+{
+    ShareHelperStubScope s;
+    helper->notifyIpDirectRequest("dev79", "10.0.0.79", "fp79", QByteArray("req79"));
+    EXPECT_TRUE(helper->d->isRecvMode);
+    EXPECT_EQ(helper->d->senderDeviceIp, QStringLiteral("10.0.0.79"));
+    EXPECT_EQ(helper->d->targetDevName, QStringLiteral("dev79"));
+    EXPECT_EQ(helper->d->recvServerPrint, QStringLiteral("fp79"));
+    EXPECT_EQ(helper->d->ipDirectRequestId, QByteArray("req79"));
+}
+
+// 过期的 IP 直连失败回调不能清理当前请求状态
+TEST_F(ShareHelperTest, OnIpDirectRequestFailedIgnoresStaleRequest)
+{
+    ShareHelperStubScope s;
+    helper->d->ipDirectRequestId = QByteArray("current");
+    helper->d->senderDeviceIp = "10.0.0.81";
+    helper->onIpDirectRequestFailed(QByteArray("stale"));
+    EXPECT_EQ(helper->d->ipDirectRequestId, QByteArray("current"));
+    EXPECT_EQ(helper->d->senderDeviceIp, QStringLiteral("10.0.0.81"));
+
+    helper->onIpDirectRequestFailed(QByteArray("current"));
+    EXPECT_TRUE(helper->d->ipDirectRequestId.isEmpty());
+    EXPECT_TRUE(helper->d->senderDeviceIp.isEmpty());
+}
+
+// 首次握手失败时通过原来的失败页提示并清理目标状态
+TEST_F(ShareHelperTest, ShowProtocolHandshakeFailureResetsState)
+{
+    ShareHelperStubScope s;
+    helper->d->targetDeviceInfo = makeConnectedDev("10.0.0.80", "dev80");
+    helper->d->isRecvMode = true;
+    helper->showProtocolHandshakeFailure(QStringLiteral("rejected"));
+    EXPECT_EQ(helper->d->targetDeviceInfo, nullptr);
+    EXPECT_FALSE(helper->d->isRecvMode);
+}
+
+// 首次握手已在 IP 直连协议框里确认过: 协同请求必须自动接受, 不再弹第二次请求框
+TEST_F(ShareHelperTest, NotifyConnectRequestConsumesIpDirectGrant)
+{
+    ShareHelperStubScope s;
+    NetworkUtil::instance()->d->grantProtocolRequest(
+            "10.0.0.78", QByteArray("fp78"), IpDirect::RequestIntent::Cooperation);
+
+    helper->notifyConnectRequest("10.0.0.78,dev78,fp78,0");
+    EXPECT_TRUE(helper->d->isReplied);
+    EXPECT_NE(helper->d->targetDeviceInfo, nullptr);
+
+    // The grant is one-time: a later request needs the normal confirmation.
+    helper->d->isRecvMode = false;
+    helper->d->isReplied = false;
+    helper->d->targetDeviceInfo.reset();
+    helper->notifyConnectRequest("10.0.0.78,dev78,fp78,0");
+    EXPECT_FALSE(helper->d->isReplied);
+}
+
+// 直连失败/取消后必须清理待处理的协同请求状态, 让下一次连接可以直接重试
+TEST_F(ShareHelperTest, CancelPendingRequestResetsState)
+{
+    ShareHelperStubScope s;
+    helper->d->targetDeviceInfo = makeConnectedDev("10.0.0.79", "dev79");
+    helper->d->isRecvMode = true;
+    helper->d->targetDevName = "dev79";
+
+    helper->cancelPendingRequest();
+    EXPECT_EQ(helper->d->targetDeviceInfo, nullptr);
+    EXPECT_FALSE(helper->d->isRecvMode);
+    EXPECT_TRUE(helper->d->targetDevName.isEmpty());
 }
 
 // notifyConnectRequest: 无指纹 → 拒绝明文协作, 不进入接收模式

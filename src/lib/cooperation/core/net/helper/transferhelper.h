@@ -67,8 +67,13 @@ public Q_SLOTS:
     //client
     void openFileLocation(const QString &path);
     void onActionTriggered(const QString &action);
+    void notifyIpDirectRequest(const QString &nick, const QString &ip,
+                                const QByteArray &requestId);
     void notifyTransferRequest(const QString &nick, const QString &ip);
+    void showProtocolHandshakeFailure(const QString &message);
+    void onIpDirectRequestFailed(const QByteArray &requestId);
     void handleCancelTransferApply();
+    void cancelPendingRequest();
 
     // exception: network connection(ping out) or other io
     void onTransferExcepted(int type, const QString &remote);

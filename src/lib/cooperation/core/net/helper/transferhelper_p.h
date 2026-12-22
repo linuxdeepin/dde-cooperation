@@ -69,6 +69,7 @@ private:
     QTimer confirmTimer;
     // 作为接收方时，发送方的ip; 作为发送方时，接收方的ip
     QString targetDeviceIp;
+    QByteArray ipDirectRequestId;
 
     NoticeUtil *notice { nullptr };
 };

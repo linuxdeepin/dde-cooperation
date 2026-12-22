@@ -98,6 +98,7 @@ bool Coordinator::startServer()
         info.deviceName = request.deviceName;
         info.sas = request.sas;
         info.clientFingerprint = request.clientFingerprint;
+        info.intent = request.intent;
         info.timeoutMs = request.timeoutMs;
         PromptHandler handler;
         {
@@ -274,7 +275,8 @@ int Coordinator::pendingPromptCount() const
 void Coordinator::requestConnection(const QString &address, quint16 port,
                                     const QString &deviceName,
                                     ChallengeHandler challengeHandler,
-                                    ResultHandler resultHandler)
+                                    ResultHandler resultHandler,
+                                    RequestIntent intent)
 {
     std::shared_ptr<IpDirectClient> oldClient;
     std::shared_ptr<IpDirectClient> client;
@@ -289,6 +291,7 @@ void Coordinator::requestConnection(const QString &address, quint16 port,
         if (!deviceName.isEmpty())
             _options.deviceName = deviceName;
         clientOptions.deviceName = _options.deviceName;
+        clientOptions.intent = intent;
         clientOptions.responseTimeoutMs = _options.responseTimeoutMs;
         clientOptions.decisionTimeoutMs = _options.decisionTimeoutMs;
     }
@@ -351,6 +354,7 @@ void Coordinator::requestConnection(const QString &address, quint16 port,
         result.sas = clientResult.sas;
         result.serverFingerprint = clientResult.serverFingerprint;
         result.requestId = clientResult.requestId;
+        result.intent = clientResult.intent;
         if (result.accepted) {
             if (!self->pinPeerFingerprint(result.serverFingerprint, true)) {
                 result.accepted = false;
