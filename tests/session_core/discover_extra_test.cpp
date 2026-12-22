@@ -7,6 +7,7 @@
 #include "discover/discovercontroller_p.h"
 #include "discover/deviceinfo.h"
 #include "global_defines.h"
+#include "common/commonutils.h"
 
 #include <QJsonObject>
 #include <QJsonDocument>
@@ -28,7 +29,6 @@ protected:
         ctrl->d->historyDeviceMap.clear();
         ctrl->d->searchDevice.reset();
         ctrl->_connectedDevice = "";
-        ctrl->d->ipfilter = "";
     }
     void TearDown() override
     {
@@ -74,23 +74,27 @@ TEST_F(DiscoverExtraTest, IsVaildDeviceEmptyIP)
 TEST_F(DiscoverExtraTest, IsVaildDeviceWithFilter)
 {
     auto *ctrl = DiscoverController::instance();
-    ctrl->d->ipfilter = "192.168.1";
     ctrl->_historyDevices.clear();
 
-    DeviceInfoPointer valid(new DeviceInfo("192.168.1.10", "Valid"));
-    EXPECT_TRUE(ctrl->isVaildDevice(valid));
+    // Any address in a subnet of a local interface is accepted (multi-homed
+    // hosts, e.g. wired + Wi-Fi, must accept peers from every subnet).
+    const std::string localIp = deepin_cross::CommonUitls::getFirstIp();
+    if (!localIp.empty()) {
+        DeviceInfoPointer valid(new DeviceInfo(QString::fromStdString(localIp), "Valid"));
+        EXPECT_TRUE(ctrl->isVaildDevice(valid));
+    }
 
-    DeviceInfoPointer wrongSubnet(new DeviceInfo("10.0.0.10", "WrongSubnet"));
+    // An address that is not part of any local subnet is filtered out.
+    DeviceInfoPointer wrongSubnet(new DeviceInfo("203.0.113.10", "WrongSubnet"));
     EXPECT_FALSE(ctrl->isVaildDevice(wrongSubnet));
 }
 
 TEST_F(DiscoverExtraTest, IsVaildDeviceHistoryBypass)
 {
     auto *ctrl = DiscoverController::instance();
-    ctrl->d->ipfilter = "192.168.1";
-    ctrl->_historyDevices.append("10.0.0.50");
+    ctrl->_historyDevices.append("203.0.113.50");
 
-    DeviceInfoPointer histDev(new DeviceInfo("10.0.0.50", "HistoryDev"));
+    DeviceInfoPointer histDev(new DeviceInfo("203.0.113.50", "HistoryDev"));
     EXPECT_TRUE(ctrl->isVaildDevice(histDev));
 }
 

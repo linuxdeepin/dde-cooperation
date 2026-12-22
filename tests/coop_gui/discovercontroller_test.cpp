@@ -9,6 +9,7 @@
 #include "discover/discovercontroller.h"
 #include "discover/discovercontroller_p.h"
 #include "discover/deviceinfo.h"
+#include "common/commonutils.h"
 
 using cooperation_core::DiscoverController;
 using cooperation_core::DiscoverControllerPrivate;
@@ -115,11 +116,17 @@ TEST_F(DiscoverControllerStateTest, IsVaildDeviceInHistoryReturnsTrue)
     EXPECT_TRUE(ctrl->isVaildDevice(info));
 }
 
-// isVaildDevice: 非历史, ipfilter 默认空 → 任意 IP 通过
+// isVaildDevice: 非历史, 本机同网段 IP → 通过; 非同网段 → 拒绝
 TEST_F(DiscoverControllerStateTest, IsVaildDeviceWithIpReturnsTrue)
 {
-    DeviceInfoPointer info(new DeviceInfo("10.0.0.50", "dev"));
-    EXPECT_TRUE(ctrl->isVaildDevice(info));
+    const std::string localIp = deepin_cross::CommonUitls::getFirstIp();
+    if (!localIp.empty()) {
+        DeviceInfoPointer info(new DeviceInfo(QString::fromStdString(localIp), "dev"));
+        EXPECT_TRUE(ctrl->isVaildDevice(info));
+    }
+
+    DeviceInfoPointer foreign(new DeviceInfo("203.0.113.50", "foreign"));
+    EXPECT_FALSE(ctrl->isVaildDevice(foreign));
 }
 
 // updateDeviceState: 追加到 onlineDeviceList

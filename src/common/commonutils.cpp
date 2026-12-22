@@ -68,6 +68,62 @@ std::string CommonUitls::getIpForTarget(const QString &target)
     return getFirstIp();
 }
 
+namespace {
+// Same interface selection rules as getFirstIp(): running, wired or Wi-Fi,
+// and not a virtual interface.
+bool isUsableLocalInterface(const QNetworkInterface &netInterface)
+{
+    if (!netInterface.flags().testFlag(QNetworkInterface::IsRunning)
+        || (netInterface.type() != QNetworkInterface::Ethernet
+            && netInterface.type() != QNetworkInterface::Wifi)) {
+        return false;
+    }
+    return !isVirtualInterface(netInterface);
+}
+}   // namespace
+
+bool CommonUitls::isLocalAddress(const QString &ip)
+{
+    const QHostAddress target(ip);
+    if (target.isNull() || target.protocol() != QAbstractSocket::IPv4Protocol)
+        return false;
+    foreach (const QNetworkInterface &netInterface, QNetworkInterface::allInterfaces()) {
+        if (!isUsableLocalInterface(netInterface))
+            continue;
+        foreach (const QNetworkAddressEntry &entry, netInterface.addressEntries()) {
+            if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol
+                && entry.ip() == target) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool CommonUitls::isLocalSubnetAddress(const QString &ip)
+{
+    const QHostAddress target(ip);
+    if (target.isNull() || target.protocol() != QAbstractSocket::IPv4Protocol)
+        return false;
+    foreach (const QNetworkInterface &netInterface, QNetworkInterface::allInterfaces()) {
+        if (!isUsableLocalInterface(netInterface))
+            continue;
+        foreach (const QNetworkAddressEntry &entry, netInterface.addressEntries()) {
+            if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol
+                || entry.ip() == QHostAddress::LocalHost)
+                continue;
+            const QHostAddress mask = entry.netmask();
+            if (mask.isNull() || mask.protocol() != QAbstractSocket::IPv4Protocol)
+                continue;
+            const quint32 localNet = entry.ip().toIPv4Address() & mask.toIPv4Address();
+            const quint32 targetNet = target.toIPv4Address() & mask.toIPv4Address();
+            if (localNet == targetNet)
+                return true;
+        }
+    }
+    return false;
+}
+
 std::string CommonUitls::getFirstIp()
 {
     DLOG << "Getting first available IP address";

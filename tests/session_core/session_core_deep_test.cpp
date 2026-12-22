@@ -18,6 +18,7 @@
 #include "gui/widgets/buttonboxwidget.h"
 #include "gui/widgets/filechooseredit.h"
 #include "global_defines.h"
+#include "common/commonutils.h"
 
 using namespace cooperation_core;
 
@@ -34,7 +35,6 @@ protected:
         ctrl->d->historyDeviceMap.clear();
         ctrl->d->searchDevice.reset();
         ctrl->_connectedDevice = "";
-        ctrl->d->ipfilter = "";
     }
     void TearDown() override
     {
@@ -211,19 +211,21 @@ TEST_F(DiscoverDeepTest, IsVaildDeviceEmptyIP)
 
 TEST_F(DiscoverDeepTest, IsVaildDeviceFilter)
 {
-    ctrl->d->ipfilter = "192.168.1";
-    DeviceInfoPointer valid(new DeviceInfo("192.168.1.10", "OK"));
-    EXPECT_TRUE(ctrl->isVaildDevice(valid));
+    // Any local interface subnet is accepted; a foreign subnet is rejected.
+    const std::string localIp = deepin_cross::CommonUitls::getFirstIp();
+    if (!localIp.empty()) {
+        DeviceInfoPointer valid(new DeviceInfo(QString::fromStdString(localIp), "OK"));
+        EXPECT_TRUE(ctrl->isVaildDevice(valid));
+    }
 
-    DeviceInfoPointer bad(new DeviceInfo("10.0.0.10", "Bad"));
+    DeviceInfoPointer bad(new DeviceInfo("203.0.113.10", "Bad"));
     EXPECT_FALSE(ctrl->isVaildDevice(bad));
 }
 
 TEST_F(DiscoverDeepTest, IsVaildDeviceHistoryBypass)
 {
-    ctrl->d->ipfilter = "192.168.1";
-    ctrl->_historyDevices.append("10.0.0.50");
-    DeviceInfoPointer histDev(new DeviceInfo("10.0.0.50", "Hist"));
+    ctrl->_historyDevices.append("203.0.113.50");
+    DeviceInfoPointer histDev(new DeviceInfo("203.0.113.50", "Hist"));
     EXPECT_TRUE(ctrl->isVaildDevice(histDev));
 }
 

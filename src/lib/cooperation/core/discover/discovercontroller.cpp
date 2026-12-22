@@ -4,6 +4,7 @@
 
 #include "discovercontroller.h"
 #include "discovercontroller_p.h"
+#include "common/commonutils.h"
 #include "utils/cooperationutil.h"
 #include "utils/historymanager.h"
 #include "common/log.h"
@@ -194,8 +195,10 @@ bool DiscoverController::isVaildDevice(const DeviceInfoPointer info)
         return true;
     }
     
-    // Apply IP filter only for non-history devices
-    if (!info->ipAddress().startsWith(d->ipfilter)) {
+    // Apply IP filter only for non-history devices. A multi-homed host
+    // (wired + Wi-Fi) has to accept peers from every local subnet, not just
+    // the one chosen by getFirstIp().
+    if (!deepin_cross::CommonUitls::isLocalSubnetAddress(info->ipAddress())) {
         DLOG << "Device does not match IP filter";
         return false;
     }
@@ -521,7 +524,6 @@ void DiscoverController::publish()
     }
 
     QString selfIP = deviceInfo.value(AppSettings::IPAddress).toString();
-    d->ipfilter = selfIP.lastIndexOf(".") != -1 ? selfIP.left(selfIP.lastIndexOf(".")) : "";
 
     LOG << "publish " << d->zeroconfname.toStdString() << " on: " << selfIP.toStdString();
 
@@ -659,7 +661,8 @@ void DiscoverController::collectAvahiDevices()
         MdnsServiceInfo zcs = allServices.value(key);
         auto devInfo = parseDeviceService(zcs);
 
-        if (!devInfo || devInfo->ipAddress() == CooperationUtil::localIPAddress()) {
+        if (!devInfo || devInfo->ipAddress() == CooperationUtil::localIPAddress()
+            || deepin_cross::CommonUitls::isLocalAddress(devInfo->ipAddress())) {
             DLOG << "Ignoring self or invalid device";
             continue;
         }
