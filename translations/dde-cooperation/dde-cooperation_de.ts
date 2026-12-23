@@ -197,7 +197,7 @@
         <location filename="../../src/lib/cooperation/core/discover/discovercontroller.cpp" line="283"/>
         <location filename="../../src/lib/cooperation/core/discover/discovercontroller.cpp" line="293"/>
         <source>Please click to confirm to enable the LAN discovery service!</source>
-        <translation type="unfinished"/>
+        <translation>Bitte klicken Sie, um zu bestätigen, den LAN-Entdeckungsdienst einzuschalten!</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/discover/discovercontroller.cpp" line="284"/>
@@ -215,7 +215,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/firsttipwidget.cpp" line="128"/>
         <source>First step</source>
-        <translation type="unfinished"/>
+        <translation>Erster Schritt</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/firsttipwidget.cpp" line="129"/>
