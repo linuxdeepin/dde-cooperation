@@ -431,12 +431,12 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="273"/>
         <source>3. After connecting this device, the mobile end needs to keep cross end collaborative applications open and on the same LAN as this device</source>
-        <translation type="unfinished"/>
+        <translation>3. Nachdem Verbinden dieses Geräts muss das mobile Gerät die Programme zur geräteübergreifenden Zusammenarbeit offen halten und im selben LAN wie dieses Gerät verbleiben.</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="275"/>
         <source>Instructions for use</source>
-        <translation type="unfinished"/>
+        <translation>Bedienungsanleitung</translation>
     </message>
 </context>
 <context>
@@ -444,7 +444,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="318"/>
         <source>No device found</source>
-        <translation type="unfinished"/>
+        <translation>Kein Gerät gefunden</translation>
     </message>
 </context>
 <context>
@@ -452,7 +452,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="64"/>
         <source>Disconnect</source>
-        <translation type="unfinished"/>
+        <translation>Trennen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="95"/>
@@ -463,7 +463,7 @@
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="97"/>
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="223"/>
         <source>cancel</source>
-        <translation type="unfinished"/>
+        <translation>Abbrechen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="98"/>
