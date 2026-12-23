@@ -232,6 +232,13 @@ DeviceInfoPointer DiscoverController::parseDeviceService(MdnsServiceInfo zcs)
         infomap.insert(key, QString::fromUtf8(QByteArray::fromBase64(zcs->txt().value(key))));
 
     auto devInfo = DeviceInfo::fromVariantMap(infomap);
+    // An AAAA/A update can be delivered before the service TXT record is
+    // resolved; fromVariantMap() returns null for an empty map, so guard
+    // before using zcs->ip() below.
+    if (!devInfo) {
+        DLOG << "TXT record is empty or incomplete, ignoring service";
+        return nullptr;
+    }
     // The TXT record carries the address chosen when publishing, which is the
     // first local interface and may be unreachable from this machine. The
     // mDNS resolver already selected an address on our subnet, prefer it.
