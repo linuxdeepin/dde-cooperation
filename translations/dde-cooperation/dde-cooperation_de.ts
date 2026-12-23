@@ -354,13 +354,13 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/linux/mainwindow_p_linux.cpp" line="77"/>
         <source>Selection of delivery device</source>
-        <translation type="unfinished"/>
+        <translation>Auswahl des Liefer-Gerätes</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/linux/mainwindow_p_linux.cpp" line="87"/>
         <location filename="../../src/lib/cooperation/core/gui/win/mainwindow_p_win.cpp" line="128"/>
         <source>Settings</source>
-        <translation type="unfinished"/>
+        <translation>instellungen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/linux/mainwindow_p_linux.cpp" line="91"/>
