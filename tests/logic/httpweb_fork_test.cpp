@@ -51,7 +51,7 @@ protected:
         std::ofstream(srvDir / "test.txt") << testData;
 
         SslCertConf::ins()->generateCertificate(srvDir.string());
-        std::string certPath = srvDir.string() + "/SSL/Barrier.pem";
+        std::string certPath = srvDir.string() + "/SSL/device.pem";
 
         service = std::make_shared<NetUtil::Asio::Service>();
         service->Start();
@@ -93,7 +93,7 @@ TEST_F(HttpWebIntegrationTest, FullDownloadRoundTrip)
 
     auto cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
     cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
-    try { cliCtx->load_verify_file((srvDir / "SSL" / "Barrier.pem").string()); } catch (...) {}
+    try { cliCtx->load_verify_file((srvDir / "SSL" / "device.pem").string()); } catch (...) {}
 
     class WaitCallback : public ProgressCallInterface {
     public:
@@ -143,7 +143,7 @@ TEST_F(HttpWebIntegrationTest, StreamRestoresInRootSymlink)
 
     auto cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
     cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
-    try { cliCtx->load_verify_file((srvDir / "SSL" / "Barrier.pem").string()); } catch (...) {}
+    try { cliCtx->load_verify_file((srvDir / "SSL" / "device.pem").string()); } catch (...) {}
 
     class WaitCallback : public ProgressCallInterface {
     public:
@@ -190,7 +190,7 @@ TEST_F(HttpWebIntegrationTest, LegacyTokenUsesLegacyProtocol)
 
     auto cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
     cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
-    try { cliCtx->load_verify_file((srvDir / "SSL" / "Barrier.pem").string()); } catch (...) {}
+    try { cliCtx->load_verify_file((srvDir / "SSL" / "device.pem").string()); } catch (...) {}
 
     class WaitCallback : public ProgressCallInterface {
     public:
@@ -242,7 +242,7 @@ TEST_F(HttpWebIntegrationTest, StreamDisabledByEnvUsesLegacyProtocol)
 
     auto cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
     cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
-    try { cliCtx->load_verify_file((srvDir / "SSL" / "Barrier.pem").string()); } catch (...) {}
+    try { cliCtx->load_verify_file((srvDir / "SSL" / "device.pem").string()); } catch (...) {}
 
     class WaitCallback : public ProgressCallInterface {
     public:
@@ -299,7 +299,7 @@ TEST_F(HttpWebIntegrationTest, ServerStreamDisabledFallsBackToLegacy)
 
     auto cliCtx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv12);
     cliCtx->set_verify_mode(asio::ssl::verify_mode::none);
-    try { cliCtx->load_verify_file((srvDir / "SSL" / "Barrier.pem").string()); } catch (...) {}
+    try { cliCtx->load_verify_file((srvDir / "SSL" / "device.pem").string()); } catch (...) {}
 
     class WaitCallback : public ProgressCallInterface {
     public:

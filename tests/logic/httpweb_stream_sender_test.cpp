@@ -55,7 +55,7 @@ protected:
         TokenCache::GetInstance().clearTokens();
 
         SslCertConf::ins()->generateCertificate(srvDir.string());
-        const std::string certPath = (srvDir / "SSL" / "Barrier.pem").string();
+        const std::string certPath = (srvDir / "SSL" / "device.pem").string();
 
         service = std::make_shared<NetUtil::Asio::Service>();
         service->Start();

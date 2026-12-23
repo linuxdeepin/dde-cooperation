@@ -75,7 +75,7 @@ TEST_F(SslCertConfTest, GetCertificatePath)
     SslCertConf::ins()->generateCertificate(profile.u8string());
     auto path = SslCertConf::ins()->getCertificatePath();
     EXPECT_FALSE(path.empty());
-    EXPECT_NE(path.find("Barrier.pem"), std::string::npos);
+    EXPECT_NE(path.find("device.pem"), std::string::npos);
 }
 
 TEST_F(SslCertConfTest, WriteTrustPrintClient)
@@ -128,4 +128,47 @@ TEST_F(SslCertConfTest, GenerateCertificateInvalidFingerprintPath)
     }
     // generateCertificate should now regenerate since is_certificate_valid returns false
     EXPECT_TRUE(SslCertConf::ins()->generateCertificate(profile.u8string()));
+}
+
+TEST_F(SslCertConfTest, MigratesLegacyBarrierCertificateKeepingFingerprint)
+{
+    auto profile = sslconf::fs::u8path(tmpDir) / "profile_migrate";
+    ASSERT_TRUE(SslCertConf::ins()->generateCertificate(profile.u8string()));
+    const std::string oldFp = SslCertConf::ins()->getFingerPrint();
+    ASSERT_FALSE(oldFp.empty());
+
+    auto certPath = sslconf::DataDirectories::ssl_certificate_path();
+    auto legacyPath = sslconf::DataDirectories::legacy_ssl_certificate_path();
+    ASSERT_TRUE(sslconf::fs::exists(certPath));
+
+    // Simulate an upgraded installation that still has SSL/Barrier.pem only.
+    std::error_code ec;
+    sslconf::fs::rename(certPath, legacyPath, ec);
+    ASSERT_FALSE(ec) << ec.message();
+    ASSERT_FALSE(sslconf::fs::exists(certPath));
+    ASSERT_TRUE(sslconf::fs::exists(legacyPath));
+
+    ASSERT_TRUE(SslCertConf::ins()->generateCertificate(profile.u8string()));
+    EXPECT_TRUE(sslconf::fs::exists(certPath));
+    EXPECT_FALSE(sslconf::fs::exists(legacyPath));
+    EXPECT_EQ(SslCertConf::ins()->getFingerPrint(), oldFp);
+}
+
+TEST_F(SslCertConfTest, RotateRemovesLegacyCertificateToo)
+{
+    auto profile = sslconf::fs::u8path(tmpDir) / "profile_rotate_legacy";
+    ASSERT_TRUE(SslCertConf::ins()->generateCertificate(profile.u8string()));
+    const std::string oldFp = SslCertConf::ins()->getFingerPrint();
+
+    auto certPath = sslconf::DataDirectories::ssl_certificate_path();
+    auto legacyPath = sslconf::DataDirectories::legacy_ssl_certificate_path();
+    std::error_code ec;
+    sslconf::fs::rename(certPath, legacyPath, ec);
+    ASSERT_FALSE(ec) << ec.message();
+    ASSERT_TRUE(sslconf::fs::exists(legacyPath));
+
+    ASSERT_TRUE(SslCertConf::ins()->rotateCertificate(profile.u8string()));
+    EXPECT_TRUE(sslconf::fs::exists(certPath));
+    EXPECT_FALSE(sslconf::fs::exists(legacyPath));
+    EXPECT_NE(SslCertConf::ins()->getFingerPrint(), oldFp);
 }

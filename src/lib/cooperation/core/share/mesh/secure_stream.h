@@ -33,7 +33,7 @@ using TlsStream = asio::ssl::stream<asio::ip::tcp::socket>;
 // failure (fail closed), never a plaintext fallback.
 bool requireEncryption(bool cryptoEnabled, std::string *error);
 
-// Generate/reuse <profile>/SSL/Barrier.pem and resolve the trust database
+// Generate/reuse <profile>/SSL/device.pem and resolve the trust database
 // paths. Not thread-safe because SslCertConf stores the active profile
 // globally; call once while starting a session.
 bool prepareTlsProfile(const std::string &profileDir, TlsProfile &profile,

@@ -6,7 +6,7 @@
 #   scripts/acceptance/collect-evidence.sh [--out DIR] [--app NAME] [--org NAME]
 #
 # Default output: ~/tmp/barrier-acceptance/<timestamp>
-# The certificate is listed but never copied: Barrier.pem contains the private
+# The certificate is listed but never copied: device.pem contains the private
 # key. Trust databases and the configuration file are copied.
 set -uo pipefail
 
@@ -114,7 +114,7 @@ if [[ -d "$PROFILE_DIR" ]]; then
         [[ -f "$path" ]] && cp "$path" "$OUT_DIR/profile/$name"
     done
     printf 'certificate listed but not copied (contains the private key): %s\n' \
-        "$PROFILE_DIR/SSL/Barrier.pem" > "$OUT_DIR/profile/README.txt"
+        "$PROFILE_DIR/SSL/device.pem" > "$OUT_DIR/profile/README.txt"
 else
     echo "profile directory missing: $PROFILE_DIR" > "$OUT_DIR/profile/README.txt"
 fi

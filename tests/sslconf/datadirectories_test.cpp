@@ -89,5 +89,12 @@ TEST_F(DataDirectoriesTest, TrustedClientsPath)
 TEST_F(DataDirectoriesTest, SslCertificatePath)
 {
     DataDirectories::profile(fs::u8path("/tmp/fp_base"));
-    EXPECT_EQ(DataDirectories::ssl_certificate_path().u8string(), "/tmp/fp_base/SSL/Barrier.pem");
+    EXPECT_EQ(DataDirectories::ssl_certificate_path().u8string(), "/tmp/fp_base/SSL/device.pem");
+}
+
+TEST_F(DataDirectoriesTest, LegacySslCertificatePath)
+{
+    DataDirectories::profile(fs::u8path("/tmp/fp_base"));
+    EXPECT_EQ(DataDirectories::legacy_ssl_certificate_path().u8string(),
+              "/tmp/fp_base/SSL/Barrier.pem");
 }
