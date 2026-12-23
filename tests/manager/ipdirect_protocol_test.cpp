@@ -252,6 +252,28 @@ TEST(IpDirectProtocolTest, IpDirectRequestCodec)
     EXPECT_FALSE(RequestCodec::decodeHeader(requestFrame.left(3), nullptr, &error));
 }
 
+TEST(IpDirectProtocolTest, LegacyV1FramesAreRejected)
+{
+    using namespace IpDirect;
+
+    Message request;
+    request.type = MessageType::Request;
+    request.requestId = randomRequestId();
+    request.clientNonce = randomNonce();
+    request.clientFingerprint = QByteArray("v2:sha256:client-fingerprint");
+    request.clientDeviceName = "legacy-pc";
+    request.intent = RequestIntent::Cooperation;
+
+    QByteArray frame = encodeMessage(request);
+    ASSERT_GE(frame.size(), kHeaderSize);
+    EXPECT_EQ(static_cast<quint8>(frame.at(2)), kProtocolVersion);
+    frame[2] = 1;   // legacy v1 frames are no longer supported
+    Message decoded;
+    QString error;
+    EXPECT_FALSE(RequestCodec::decode(frame, &decoded, &error));
+    EXPECT_TRUE(RequestCodec::decodeHeader(frame, nullptr, &error) == false);
+}
+
 TEST(IpDirectProtocolTest, DefaultPortDoesNotCollideWithDataTransfer)
 {
     // DATA_SESSION_PORT in src/lib/data-transfer/core/net/protoconstants.h.
@@ -602,6 +624,7 @@ TEST(IpDirectProtocolTest, IpDirectReplayRejected)
     request.clientNonce = randomNonce();
     request.clientFingerprint = QByteArray::fromStdString(SslCertConf::ins()->getFingerPrint());
     request.clientDeviceName = "raw-client";
+    request.intent = RequestIntent::Search;
     const QByteArray frame = encodeMessage(request);
     ASSERT_FALSE(frame.isEmpty());
 

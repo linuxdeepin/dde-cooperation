@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,15 +9,16 @@
 
 class SecureConfig {
 public:
-    // Data transfer authenticates first connections with the pairing PIN
-    // instead of a pre-existing certificate trust entry. Other processes keep
-    // the strict trust check.
-    static void setPinPairingEnabled(bool enabled);
-    static bool isPinPairingEnabled();
-
     static std::shared_ptr<NetUtil::Asio::SSLContext> serverContext();
 
     static std::shared_ptr<NetUtil::Asio::SSLContext> clientContext();
+
+    // Explicitly relaxed contexts used ONLY by the data-transfer pairing
+    // session before the peer certificate has been pinned. They still validate
+    // certificate validity/key usage but not the trust database. File transfer
+    // workers and cooperation always use the strict contexts above.
+    static std::shared_ptr<NetUtil::Asio::SSLContext> pairingServerContext();
+    static std::shared_ptr<NetUtil::Asio::SSLContext> pairingClientContext();
 
 private:
 };

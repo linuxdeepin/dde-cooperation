@@ -23,10 +23,17 @@ using cooperation_core::NetworkUtil;
 using ::DeviceInfoPointer;
 
 // stub: TransferHelperPrivate::notifyMessage (DBus) → no-op
-static void stub_thp_notifyMessage(TransferHelperPrivate *, const QString &, const QStringList &, int, const QVariantMap &) {}
+static QString g_transferNotifyBody;
+static QStringList g_transferNotifyActions;
+static void stub_thp_notifyMessage(TransferHelperPrivate *, const QString &body, const QStringList &actions, int, const QVariantMap &)
+{
+    g_transferNotifyBody = body;
+    g_transferNotifyActions = actions;
+}
 static void stub_thp_reportTransferResult(TransferHelperPrivate *, bool) {}
 // stub: NetworkUtil 网络/IPC 方法
-static void stub_setStorageFolder(NetworkUtil *, const QString &) {}
+static QString g_lastStorageFolder;
+static void stub_setStorageFolder(NetworkUtil *, const QString &folder) { g_lastStorageFolder = folder; }
 static void stub_cancelTrans(NetworkUtil *, const QString &) {}
 static void stub_replyTransRequest(NetworkUtil *, bool, const QString &) {}
 static void stub_doSendFiles(NetworkUtil *, const QStringList &, const QString &) {}
@@ -77,6 +84,9 @@ protected:
         helper->d->isTransTimeout = false;
         helper->d->ipDirectRequestId.clear();
         NetworkUtil::instance()->d->protocolRequestGrants.clear();
+        g_transferNotifyBody.clear();
+        g_transferNotifyActions.clear();
+        g_lastStorageFolder.clear();
     }
 };
 
@@ -225,17 +235,19 @@ TEST_F(TransferHelperCoreTest, OnActionTriggeredCloseBranchDoesNotCrash)
 TEST_F(TransferHelperCoreTest, NotifyTransferRequestNoCrash)
 {
     TransferHelperStubScope s;
-    EXPECT_NO_FATAL_FAILURE(helper->notifyTransferRequest("nick", "10.0.0.30"));
+    EXPECT_NO_FATAL_FAILURE(helper->notifyTransferRequest("nick", "10.0.0.30", QByteArray()));
 }
 
 // 首次连接的文件传输请求直接显示原有传输请求通知, 并记录待确认的 IP 直连请求
 TEST_F(TransferHelperCoreTest, NotifyIpDirectRequestSetsHandshakeState)
 {
     TransferHelperStubScope s;
-    helper->notifyIpDirectRequest("nick", "10.0.0.48", QByteArray("req48"));
+    helper->notifyIpDirectRequest("nick", "10.0.0.48", "123456", QByteArray("req48"));
     EXPECT_EQ(helper->d->ipDirectRequestId, QByteArray("req48"));
     EXPECT_EQ(helper->d->targetDeviceIp, QStringLiteral("10.0.0.48"));
     EXPECT_EQ(helper->d->who, QStringLiteral("nick"));
+    EXPECT_TRUE(g_transferNotifyBody.contains("123456"));
+    EXPECT_FALSE(g_transferNotifyBody.contains("10.0.0.48"));
 }
 
 // 过期的 IP 直连失败回调不能清理当前传输请求状态
@@ -260,17 +272,43 @@ TEST_F(TransferHelperCoreTest, NotifyTransferRequestConsumesIpDirectGrant)
             "10.0.0.45", QByteArray("fp45"), IpDirect::RequestIntent::FileTransfer);
     helper->d->role = TransferHelper::Server;
 
-    helper->notifyTransferRequest("nick", "10.0.0.45");
+    helper->notifyTransferRequest("nick", "10.0.0.45", QByteArray("fp45"));
     EXPECT_EQ(helper->d->role, TransferHelper::Client);
     EXPECT_EQ(helper->d->targetDeviceIp, QStringLiteral("10.0.0.45"));
+}
+
+TEST_F(TransferHelperCoreTest, MaliciousDeviceNameCannotEscapeStorageFolder)
+{
+    TransferHelperStubScope s;
+    helper->notifyTransferRequest("../../evil", "10.0.0.44", QByteArray());
+    EXPECT_FALSE(g_lastStorageFolder.contains(".."));
+    EXPECT_FALSE(g_lastStorageFolder.contains("/"));
+    EXPECT_FALSE(g_lastStorageFolder.contains("\\"));
+    EXPECT_TRUE(g_lastStorageFolder.endsWith("(10.0.0.44)"));
 }
 
 TEST_F(TransferHelperCoreTest, NotifyTransferRequestWithoutGrantKeepsPrompt)
 {
     TransferHelperStubScope s;
     helper->d->role = TransferHelper::Server;
-    helper->notifyTransferRequest("nick", "10.0.0.46");
+    helper->notifyTransferRequest("nick", "10.0.0.46", QByteArray("fp46"));
     EXPECT_EQ(helper->d->role, TransferHelper::Server);
+}
+
+// 文件传输 grant 必须凭会话证书指纹消费，空指纹 fail-closed
+TEST_F(TransferHelperCoreTest, NotifyTransferRequestRequiresSessionFingerprint)
+{
+    TransferHelperStubScope s;
+    NetworkUtil::instance()->d->grantProtocolRequest(
+            "10.0.0.47", QByteArray("fp47"), IpDirect::RequestIntent::FileTransfer);
+    helper->d->role = TransferHelper::Server;
+
+    helper->notifyTransferRequest("nick", "10.0.0.47", QByteArray());
+    EXPECT_EQ(helper->d->role, TransferHelper::Server);
+    EXPECT_TRUE(NetworkUtil::instance()->d->protocolRequestGrants.contains("fp47"));
+
+    helper->notifyTransferRequest("nick", "10.0.0.47", QByteArray("fp47"));
+    EXPECT_EQ(helper->d->role, TransferHelper::Client);
 }
 
 // 直连握手失败/取消后, 发送状态必须回到 Idle
@@ -278,8 +316,12 @@ TEST_F(TransferHelperCoreTest, CancelPendingRequestSetsIdle)
 {
     TransferHelperStubScope s;
     helper->d->status.storeRelease(TransferHelper::Connecting);
+    helper->d->who = "nick";
+    helper->d->targetDeviceIp = "10.0.0.49";
     helper->cancelPendingRequest();
     EXPECT_EQ(helper->transferStatus(), TransferHelper::Idle);
+    EXPECT_TRUE(helper->d->who.isEmpty());
+    EXPECT_TRUE(helper->d->targetDeviceIp.isEmpty());
 }
 
 // 首次连接握手失败的结果通过原来的传输结果框展示

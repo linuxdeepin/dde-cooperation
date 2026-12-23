@@ -41,7 +41,13 @@ using ::ShareCooperationServiceManager;
 using ::DeviceInfoPointer;
 
 // stub: ShareHelperPrivate::notifyMessage (DBus) → no-op
-static void stub_shp_notifyMessage(ShareHelperPrivate *, const QString &, const QStringList &, int) {}
+static QString g_shareNotifyBody;
+static QStringList g_shareNotifyActions;
+static void stub_shp_notifyMessage(ShareHelperPrivate *, const QString &body, const QStringList &actions, int)
+{
+    g_shareNotifyBody = body;
+    g_shareNotifyActions = actions;
+}
 static void stub_cancelApply(NetworkUtil *, const QString &, const QString &) {}
 static void stub_disconnectRemote(NetworkUtil *, const QString &) {}
 static void stub_scs_stop(ShareCooperationServiceManager *) {}
@@ -94,6 +100,8 @@ protected:
         helper->d->isRecvMode = false;
         helper->d->ipDirectRequestId.clear();
         NetworkUtil::instance()->d->protocolRequestGrants.clear();
+        g_shareNotifyBody.clear();
+        g_shareNotifyActions.clear();
     }
 };
 
@@ -438,7 +446,7 @@ TEST_F(ShareHelperTest, NotifyConnectRequestShortInfoEarlyReturn)
 TEST_F(ShareHelperTest, NotifyConnectRequestValidSetsState)
 {
     ShareHelperStubScope s;
-    helper->notifyConnectRequest("10.0.0.74,dev74,fingerprint123");
+    helper->notifyConnectRequest("10.0.0.74,dev74,fingerprint123", QByteArray("fingerprint123"));
     EXPECT_EQ(helper->d->senderDeviceIp, "10.0.0.74");
     EXPECT_EQ(helper->d->targetDevName, "dev74");
     EXPECT_EQ(helper->d->recvServerPrint, "fingerprint123");
@@ -449,12 +457,14 @@ TEST_F(ShareHelperTest, NotifyConnectRequestValidSetsState)
 TEST_F(ShareHelperTest, NotifyIpDirectRequestSetsHandshakeState)
 {
     ShareHelperStubScope s;
-    helper->notifyIpDirectRequest("dev79", "10.0.0.79", "fp79", QByteArray("req79"));
+    helper->notifyIpDirectRequest("dev79", "10.0.0.79", "fp79", "123456", QByteArray("req79"));
     EXPECT_TRUE(helper->d->isRecvMode);
     EXPECT_EQ(helper->d->senderDeviceIp, QStringLiteral("10.0.0.79"));
     EXPECT_EQ(helper->d->targetDevName, QStringLiteral("dev79"));
     EXPECT_EQ(helper->d->recvServerPrint, QStringLiteral("fp79"));
     EXPECT_EQ(helper->d->ipDirectRequestId, QByteArray("req79"));
+    EXPECT_TRUE(g_shareNotifyBody.contains("123456"));
+    EXPECT_FALSE(g_shareNotifyBody.contains("10.0.0.79"));
 }
 
 // 过期的 IP 直连失败回调不能清理当前请求状态
@@ -490,7 +500,7 @@ TEST_F(ShareHelperTest, NotifyConnectRequestConsumesIpDirectGrant)
     NetworkUtil::instance()->d->grantProtocolRequest(
             "10.0.0.78", QByteArray("fp78"), IpDirect::RequestIntent::Cooperation);
 
-    helper->notifyConnectRequest("10.0.0.78,dev78,fp78,0");
+    helper->notifyConnectRequest("10.0.0.78,dev78,fp78,0", QByteArray("fp78"));
     EXPECT_TRUE(helper->d->isReplied);
     EXPECT_NE(helper->d->targetDeviceInfo, nullptr);
 
@@ -498,7 +508,35 @@ TEST_F(ShareHelperTest, NotifyConnectRequestConsumesIpDirectGrant)
     helper->d->isRecvMode = false;
     helper->d->isReplied = false;
     helper->d->targetDeviceInfo.reset();
-    helper->notifyConnectRequest("10.0.0.78,dev78,fp78,0");
+    helper->notifyConnectRequest("10.0.0.78,dev78,fp78,0", QByteArray("fp78"));
+    EXPECT_FALSE(helper->d->isReplied);
+}
+
+// 会话证书指纹与报文声称指纹不一致必须拒绝
+TEST_F(ShareHelperTest, NotifyConnectRequestRejectsMismatchedSessionFingerprint)
+{
+    ShareHelperStubScope s;
+    NetworkUtil::instance()->d->grantProtocolRequest(
+            "10.0.0.82", QByteArray("fp-session"), IpDirect::RequestIntent::Cooperation);
+    helper->notifyConnectRequest("10.0.0.82,dev82,claimed-fp,0", QByteArray("fp-session"));
+    EXPECT_FALSE(helper->d->isRecvMode);
+    EXPECT_TRUE(helper->d->senderDeviceIp.isEmpty());
+    EXPECT_TRUE(helper->d->recvServerPrint.isEmpty());
+    EXPECT_FALSE(helper->d->isReplied);
+}
+
+// 无会话指纹时不能用旧报文指纹消费 grant（真实网络路径由 session 提供指纹）
+TEST_F(ShareHelperTest, NotifyConnectRequestGrantUsesSessionFingerprint)
+{
+    ShareHelperStubScope s;
+    NetworkUtil::instance()->d->grantProtocolRequest(
+            "10.0.0.83", QByteArray("fp-session-83"), IpDirect::RequestIntent::Cooperation);
+    helper->notifyConnectRequest("10.0.0.83,dev83,fp-session-83,0", QByteArray("fp-session-83"));
+    EXPECT_TRUE(helper->d->isReplied);
+    helper->d->targetDeviceInfo.reset();
+    helper->d->isRecvMode = false;
+    helper->d->isReplied = false;
+    helper->notifyConnectRequest("10.0.0.83,dev83,fp-session-83,0", QByteArray());
     EXPECT_FALSE(helper->d->isReplied);
 }
 

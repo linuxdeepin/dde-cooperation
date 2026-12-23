@@ -58,6 +58,16 @@ void WaitConfirmWidget::startMovie()
     spinner->start();
 }
 
+void WaitConfirmWidget::setVerificationCode(const QString &verificationCode)
+{
+    if (!sasLabel)
+        return;
+    sasLabel->setVisible(!verificationCode.isEmpty());
+    sasLabel->setText(verificationCode.isEmpty()
+                              ? QString()
+                              : tr("Verification code: %1").arg(verificationCode));
+}
+
 void WaitConfirmWidget::init()
 {
     QVBoxLayout *vLayout = new QVBoxLayout(this);
@@ -69,10 +79,15 @@ void WaitConfirmWidget::init()
 
     CooperationLabel *label = new CooperationLabel(tr("Wait for confirmation..."), this);
     label->setAlignment(Qt::AlignHCenter);
+    sasLabel = new CooperationLabel(this);
+    sasLabel->setObjectName("WaitConfirmVerificationCodeLabel");
+    sasLabel->setAlignment(Qt::AlignHCenter);
+    sasLabel->setVisible(false);
     vLayout->addSpacing(20);
     vLayout->addWidget(spinner, 0, Qt::AlignHCenter);
     vLayout->addSpacing(15);
     vLayout->addWidget(label, 0, Qt::AlignHCenter);
+    vLayout->addWidget(sasLabel, 0, Qt::AlignHCenter);
     vLayout->addStretch();
 }
 
@@ -198,9 +213,15 @@ void CooperationTransDialog::showConfirmDialog(const QString &name)
 void CooperationTransDialog::showWaitConfirmDialog()
 {
     DLOG << "Showing wait confirmation dialog";
+    waitconfirmWidget->setVerificationCode(QString());
     waitconfirmWidget->startMovie();
     mainLayout->setCurrentWidget(waitconfirmWidget);
     show();
+}
+
+void CooperationTransDialog::setWaitVerificationCode(const QString &verificationCode)
+{
+    waitconfirmWidget->setVerificationCode(verificationCode);
 }
 
 void CooperationTransDialog::showResultDialog(bool success, const QString &msg, bool view)

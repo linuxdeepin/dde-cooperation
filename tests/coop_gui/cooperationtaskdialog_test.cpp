@@ -4,6 +4,8 @@
 #include <gtest/gtest.h>
 #include "net/helper/dialogs/cooperationtaskdialog.h"
 
+#include <QLabel>
+
 using cooperation_core::CooperationTaskDialog;
 
 TEST(CooperationTaskDialogTest, ConstructDoesNotCrash)
@@ -52,4 +54,20 @@ TEST(CooperationTaskDialogTest, SequentialPageSwitchesDoNotCrash)
     dlg.switchInfomationPage("I", "msg");
     dlg.switchWaitPage("W2");
     SUCCEED();
+}
+
+TEST(CooperationTaskDialogTest, SwitchWaitPageShowsVerificationCode)
+{
+    CooperationTaskDialog dlg;
+    auto *label = dlg.findChild<QLabel *>("WaitVerificationCodeLabel");
+    ASSERT_NE(label, nullptr);
+    EXPECT_TRUE(label->isHidden());
+
+    dlg.switchWaitPage("Waiting", QStringLiteral("123456"));
+    EXPECT_FALSE(label->isHidden());
+    EXPECT_TRUE(label->text().contains(QStringLiteral("123456")));
+
+    dlg.switchWaitPage("Waiting");
+    EXPECT_TRUE(label->isHidden());
+    EXPECT_TRUE(label->text().isEmpty());
 }

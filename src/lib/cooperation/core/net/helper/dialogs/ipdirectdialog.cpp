@@ -141,7 +141,7 @@ void IpDirectDialog::initUi()
 }
 
 void IpDirectDialog::showPrompt(const QString &sourceIp, const QString &deviceName,
-                                const QString &sas, int timeoutMs, bool showVerificationCode)
+                                const QString &sas, int timeoutMs)
 {
     stopCountdown();
     _spinner->stop();
@@ -153,9 +153,8 @@ void IpDirectDialog::showPrompt(const QString &sourceIp, const QString &deviceNa
     _resultMessage.clear();
 
     _promptInfoLabel->setText(tr("Device: %1\nSource IP: %2").arg(deviceName, sourceIp));
-    _promptSasLabel->setVisible(showVerificationCode);
-    _promptSasLabel->setText(showVerificationCode ? tr("Verification code: %1").arg(sas)
-                                                   : QString());
+    _promptSasLabel->setVisible(true);
+    _promptSasLabel->setText(tr("Verification code: %1").arg(sas));
     _promptCountdownLabel->setText(QString());
     _stack->setCurrentWidget(_promptPage);
     show();
@@ -165,7 +164,7 @@ void IpDirectDialog::showPrompt(const QString &sourceIp, const QString &deviceNa
 }
 
 void IpDirectDialog::showWaiting(const QString &deviceName, const QString &peerAddress,
-                                 const QString &sas, int timeoutMs, bool showVerificationCode)
+                                 const QString &sas, int timeoutMs)
 {
     stopCountdown();
     _mode = Mode::Waiting;
@@ -179,9 +178,8 @@ void IpDirectDialog::showWaiting(const QString &deviceName, const QString &peerA
         _waitTitleLabel->setText(tr("Waiting for \"%1\" to confirm...").arg(deviceName));
     else
         _waitTitleLabel->setText(tr("Waiting for \"%1\" (%2) to confirm...").arg(deviceName, peerAddress));
-    _waitSasLabel->setVisible(showVerificationCode);
-    _waitSasLabel->setText(showVerificationCode ? tr("Verification code: %1").arg(sas)
-                                                 : QString());
+    _waitSasLabel->setVisible(true);
+    _waitSasLabel->setText(tr("Verification code: %1").arg(sas));
     _waitCountdownLabel->setText(QString());
     _spinner->start();
     _stack->setCurrentWidget(_waitingPage);

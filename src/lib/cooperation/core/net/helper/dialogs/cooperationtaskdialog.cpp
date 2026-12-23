@@ -17,11 +17,22 @@ CooperationTaskDialog::CooperationTaskDialog(QWidget *parent)
     init();
 }
 
-void CooperationTaskDialog::switchWaitPage(const QString &title)
+void CooperationTaskDialog::switchWaitPage(const QString &title, const QString &verificationCode)
 {
     DLOG << "Switching to wait page, title:" << title.toStdString();
     setTaskTitle(title);
+    setWaitVerificationCode(verificationCode);
     switchLayout->setCurrentIndex(0);
+}
+
+void CooperationTaskDialog::setWaitVerificationCode(const QString &verificationCode)
+{
+    if (!waitSasLabel)
+        return;
+    waitSasLabel->setVisible(!verificationCode.isEmpty());
+    waitSasLabel->setText(verificationCode.isEmpty()
+                                  ? QString()
+                                  : tr("Verification code: %1").arg(verificationCode));
 }
 
 void CooperationTaskDialog::switchFailPage(const QString &title, const QString &msg, bool retry)
@@ -91,10 +102,17 @@ QWidget *CooperationTaskDialog::createWaitPage()
     spinner->setFocusPolicy(Qt::NoFocus);
     spinner->start();
 
+    waitSasLabel = new CooperationLabel(this);
+    waitSasLabel->setObjectName("WaitVerificationCodeLabel");
+    waitSasLabel->setAlignment(Qt::AlignCenter);
+    waitSasLabel->setWordWrap(true);
+    waitSasLabel->setVisible(false);
+
     CooperationButton *celBtn = new CooperationButton(tr("Cancel", "button"), this);
     connect(celBtn, &QPushButton::clicked, this, &CooperationTaskDialog::waitCanceled);
 
     vlayout->addWidget(spinner, 0, Qt::AlignHCenter);
+    vlayout->addWidget(waitSasLabel, 0, Qt::AlignHCenter);
     vlayout->addWidget(celBtn, 0, Qt::AlignBottom);
 
     DLOG << "Wait page created with spinner and cancel button";

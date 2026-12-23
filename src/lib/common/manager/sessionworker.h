@@ -48,6 +48,17 @@ public:
 
     void setExtMessageHandler(ExtenMessageHandler cb);
 
+    // Data-transfer pairing mode: allow an untrusted (but valid) TLS peer
+    // certificate for the session handshake; the certificate is pinned once
+    // the pairing PIN login succeeds. Default is strict certificate trust.
+    void setPinPairingEnabled(bool enabled);
+    bool isPinPairingEnabled() const;
+
+    // Build a channel-bound PIN login request (method="pin-bound") when PIN
+    // pairing is active and the TLS peer certificate fingerprint is known.
+    // Returns false to keep the legacy PIN request.
+    bool preparePinBoundLogin(const QString &password, LoginMessage &req);
+
     void stop();
     bool startListen(int port);
 
@@ -105,6 +116,9 @@ private:
     bool pinMatchesLocked(const QString &candidate) const;
     bool verifyPinForLogin(const QString &remote, const std::string &sessionId,
                            const QString &candidate);
+    bool verifyPinBoundLogin(const QString &remote, const std::string &sessionId,
+                             const LoginMessage &req, QString *serverProof);
+    std::string verifyPinBoundLoginResponse(const std::string &response);
     bool sessionHasTrustedCertificate(const std::string &sessionId) const;
     qint64 nowMs() const;
     QString pinAttemptKey(const QString &remote, const std::string &sessionId) const;
@@ -122,6 +136,7 @@ private:
     std::shared_ptr<ProtoClient> _client { nullptr };
 
     ExtenMessageHandler _extMsghandler { nullptr };
+    std::atomic<bool> _pinPairingEnabled { false };
 
     QString _savedPin = "";
     QString _accessToken = "";
@@ -145,6 +160,16 @@ private:
     QMap<QString, QString> _sessionNames;
     // TLS peer certificate fingerprints observed for each server-side session.
     QMap<QString, QString> _sessionCertificates;
+
+    struct PinLoginContext {
+        QString pin;
+        QString clientFingerprint;
+        QString serverFingerprint;
+        QString nonce;
+        bool active { false };
+    };
+    std::mutex _pinLoginMutex;
+    PinLoginContext _pinLoginContext;
     QMap<QString, PinAttemptState> _pinAttempts;
     qint64 _pinExpiresAtMs { 0 };
     // Test-only clock override; negative means use the real monotonic clock.

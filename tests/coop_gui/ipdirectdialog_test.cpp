@@ -85,31 +85,6 @@ TEST(IpDirectDialogTest, IpDirectPromptSourceAndSas)
     EXPECT_EQ(canceledSpy.count(), 1);
 }
 
-TEST(IpDirectDialogTest, VerificationCodeCanBeHidden)
-{
-    IpDirectDialog dlg;
-    dlg.showPrompt(QStringLiteral("192.168.10.8"), QStringLiteral("Alice-PC"),
-                   QStringLiteral("123456"), 30000, false);
-    EXPECT_EQ(dlg.sasText(), QStringLiteral("123456"));
-    auto *promptSas = dlg.findChild<QLabel *>("IpDirectPromptSasLabel");
-    ASSERT_NE(promptSas, nullptr);
-    EXPECT_TRUE(promptSas->isHidden());
-    EXPECT_TRUE(promptSas->text().isEmpty());
-
-    dlg.showWaiting(QStringLiteral("Alice-PC"), QStringLiteral("192.168.10.8"),
-                    QStringLiteral("123456"), 30000, false);
-    auto *waitSas = dlg.findChild<QLabel *>("IpDirectWaitSasLabel");
-    ASSERT_NE(waitSas, nullptr);
-    EXPECT_TRUE(waitSas->isHidden());
-    EXPECT_TRUE(waitSas->text().isEmpty());
-
-    // IP search keeps the original prompt with the verification code.
-    dlg.showPrompt(QStringLiteral("192.168.10.8"), QStringLiteral("Alice-PC"),
-                   QStringLiteral("123456"), 30000, true);
-    EXPECT_FALSE(promptSas->isHidden());
-    EXPECT_TRUE(promptSas->text().contains(QStringLiteral("123456")));
-}
-
 TEST(IpDirectDialogTest, IpDirectPromptTimeout)
 {
     IpDirectDialog dlg;

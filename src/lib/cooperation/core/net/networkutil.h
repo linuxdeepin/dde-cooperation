@@ -63,8 +63,8 @@ public:
     // cooperation/file-transfer notification) and authorizes the matching
     // first business request on accept.
     bool respondProtocolRequest(const QByteArray &requestId, bool accept);
-    bool consumeProtocolRequestGrant(const QString &ip, IpDirect::RequestIntent intent,
-                                      const QString &fingerprint = QString());
+    bool consumeProtocolRequestGrant(const QString &fingerprint,
+                                      IpDirect::RequestIntent intent);
 
     void stop();
 
@@ -73,6 +73,7 @@ public slots:
     void updateStorageConfig(const QString &value);
 
 private:
+    friend class NetworkUtilPrivate;
     explicit NetworkUtil(QObject *parent = nullptr);
     ~NetworkUtil();
 

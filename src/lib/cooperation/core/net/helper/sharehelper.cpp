@@ -200,10 +200,10 @@ void ShareHelperPrivate::onActionTriggered(const QString &action)
 
     if (!ipDirectRequestId.isEmpty()) {
         const QByteArray requestId = ipDirectRequestId;
-        ipDirectRequestId.clear();
         const bool accept = (action == NotifyAcceptAction);
         DLOG << "Resolving first-connection IP direct request, accept:" << accept;
         if (NetworkUtil::instance()->respondProtocolRequest(requestId, accept)) {
+            ipDirectRequestId.clear();
             if (!accept) {
                 isRecvMode = false;
                 senderDeviceIp.clear();
@@ -215,6 +215,7 @@ void ShareHelperPrivate::onActionTriggered(const QString &action)
             }
         } else {
             WLOG << "Failed to resolve first-connection IP direct request";
+            q->onIpDirectRequestFailed(requestId);
         }
         return;
     }
@@ -469,7 +470,8 @@ bool ShareHelper::buttonVisible(const QString &id, const DeviceInfoPointer info)
 }
 
 void ShareHelper::notifyIpDirectRequest(const QString &deviceName, const QString &ip,
-                                         const QString &fingerprint, const QByteArray &requestId)
+                                         const QString &fingerprint, const QString &sas,
+                                         const QByteArray &requestId)
 {
     DLOG << "Received first-connection cooperation request from:"
          << ip.toStdString() << "device:" << deviceName.toStdString();
@@ -477,8 +479,8 @@ void ShareHelper::notifyIpDirectRequest(const QString &deviceName, const QString
     const bool isCooperating = NetworkUtil::instance()->isCurrentlyCooperating();
     const bool receivingSessionActive = d->isRecvMode && d->targetDeviceInfo
             && d->targetDeviceInfo->connectStatus() == DeviceInfo::Connected;
-    if (isCooperating || receivingSessionActive) {
-        WLOG << "Device is currently cooperating, rejecting new IP direct request immediately";
+    if (isCooperating || receivingSessionActive || !d->ipDirectRequestId.isEmpty()) {
+        WLOG << "Device is busy or already has a pending IP direct request, rejecting immediately";
         NetworkUtil::instance()->respondProtocolRequest(requestId, false);
         return;
     }
@@ -498,14 +500,20 @@ void ShareHelper::notifyIpDirectRequest(const QString &deviceName, const QString
     NetworkUtil::instance()->stopTunnels();
     NetworkUtil::instance()->setTunnelPeer(QString());
 
-    static QString body(tr("A cross-end collaboration request was received from \"%1\""));
+    static QString body(tr("A cross-end collaboration request was received from \"%1\"\nVerification code: %2"));
     QStringList actions { NotifyRejectAction, tr("Reject"),
                           NotifyAcceptAction, tr("Accept") };
-    d->notifyMessage(body.arg(CommonUitls::elidedText(deviceName, Qt::ElideMiddle, 15)),
+    d->notifyMessage(body.arg(CommonUitls::elidedText(deviceName, Qt::ElideMiddle, 15), sas),
                       actions, 10 * 1000);
 }
 
-void ShareHelper::notifyConnectRequest(const QString &info)
+void ShareHelper::setIpDirectVerificationCode(const QString &sas)
+{
+    DLOG << "Showing IP direct verification code in cooperation waiting dialog";
+    d->taskDialog()->setWaitVerificationCode(sas);
+}
+
+void ShareHelper::notifyConnectRequest(const QString &info, const QByteArray &peerFingerprint)
 {
     DLOG << "Received connection request:" << info.toStdString();
 
@@ -538,6 +546,8 @@ void ShareHelper::notifyConnectRequest(const QString &info)
     d->isRecvMode = true;
     d->ipDirectRequestId.clear();
     d->senderDeviceIp.clear();
+    d->targetDevName.clear();
+    d->recvServerPrint.clear();
     d->peerSupportsTunnel = false;
     d->tunnelPort = 0;
     d->useTunnel = false;
@@ -564,9 +574,30 @@ void ShareHelper::notifyConnectRequest(const QString &info)
     d->targetDevName = infoList[1];
     DLOG << "Connection request from IP:" << d->senderDeviceIp.toStdString() << "Device name:" << d->targetDevName.toStdString();
 
-    if (infoList.size() >= 3) {
-        d->recvServerPrint = infoList[2];
+    const QString sessionFingerprint =
+            QString::fromLatin1(peerFingerprint).trimmed().toLower();
+    const QString claimedFingerprint = infoList.size() >= 3
+            ? infoList[2].trimmed().toLower()
+            : QString();
+    if (sessionFingerprint.isEmpty()) {
+        ELOG << "refusing collaboration without a TLS session certificate fingerprint";
+        NetworkUtil::instance()->replyShareRequest(false, d->selfFingerPrint, d->senderDeviceIp);
+        d->senderDeviceIp.clear();
+        d->targetDevName.clear();
+        d->recvServerPrint.clear();
+        d->isRecvMode = false;
+        return;
     }
+    if (!claimedFingerprint.isEmpty() && claimedFingerprint != sessionFingerprint) {
+        ELOG << "refusing collaboration: claimed fingerprint does not match the TLS session";
+        NetworkUtil::instance()->replyShareRequest(false, d->selfFingerPrint, d->senderDeviceIp);
+        d->senderDeviceIp.clear();
+        d->targetDevName.clear();
+        d->recvServerPrint.clear();
+        d->isRecvMode = false;
+        return;
+    }
+    d->recvServerPrint = sessionFingerprint;
 
     if (d->recvServerPrint.isEmpty()) {
         ELOG << "rejecting collaboration request without a server fingerprint";
@@ -584,7 +615,7 @@ void ShareHelper::notifyConnectRequest(const QString &info)
     DLOG << "Peer supports tunnel:" << d->peerSupportsTunnel;
 
     if (NetworkUtil::instance()->consumeProtocolRequestGrant(
-                d->senderDeviceIp, IpDirect::RequestIntent::Cooperation, d->recvServerPrint)) {
+                d->recvServerPrint, IpDirect::RequestIntent::Cooperation)) {
         DLOG << "IP direct handshake was accepted, auto-accepting cooperation request";
         d->onActionTriggered(NotifyAcceptAction);
         return;
@@ -610,6 +641,8 @@ void ShareHelper::cancelPendingRequest()
     d->peerSupportsTunnel = false;
     d->tunnelPort = 0;
     d->useTunnel = false;
+    d->notice->closeNotification();
+    d->notice->resetNotifyId();
     NetworkUtil::instance()->setTunnelPeer(QString());
 }
 
@@ -627,6 +660,14 @@ void ShareHelper::showProtocolHandshakeFailure(const QString &message)
     d->taskDialog()->show();
     d->targetDeviceInfo.reset();
     d->isRecvMode = false;
+    d->isReplied = false;
+    d->isTimeout = false;
+    d->senderDeviceIp.clear();
+    d->targetDevName.clear();
+    d->recvServerPrint.clear();
+    d->peerSupportsTunnel = false;
+    d->tunnelPort = 0;
+    d->useTunnel = false;
 }
 
 void ShareHelper::onIpDirectRequestFailed(const QByteArray &requestId)

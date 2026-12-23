@@ -14,9 +14,9 @@
 namespace cooperation_core {
 
 // UI for the restricted IP direct connection request:
-// - target side confirmation prompt (source IP, device name, optional 6-digit
-//   SAS, countdown, Accept/Reject)
-// - requester waiting prompt (optional SAS, countdown, Cancel)
+// - target side confirmation prompt (source IP, device name, 6-digit SAS,
+//   countdown, Accept/Reject)
+// - requester waiting prompt (same SAS, countdown, Cancel)
 // - rejection/failure result dialog with reason-specific message
 class IpDirectDialog : public CooperationDialog
 {
@@ -33,10 +33,9 @@ public:
     ~IpDirectDialog() override;
 
     void showPrompt(const QString &sourceIp, const QString &deviceName,
-                    const QString &sas, int timeoutMs, bool showVerificationCode = true);
+                    const QString &sas, int timeoutMs);
     void showWaiting(const QString &deviceName, const QString &peerAddress,
-                     const QString &sas, int timeoutMs = 0,
-                     bool showVerificationCode = true);
+                     const QString &sas, int timeoutMs = 0);
     void showRejected(IpDirect::RejectReason reason,
                       const QString &deviceName = QString());
 

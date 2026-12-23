@@ -53,23 +53,49 @@ typedef enum apply_flag_t {
 } ApplyFlag;
 
 
-using ExtenMessageHandler = std::function<bool(int32_t mask, const picojson::value &json_value, std::string *res_msg)>;
+struct SessionPeerIdentity {
+    std::string sessionId;
+    std::string remote;
+    // TLS peer certificate fingerprint recorded at handshake time. Empty when
+    // the message did not arrive over an authenticated network session.
+    std::string certificateFingerprint;
+};
+
+using ExtenMessageHandler = std::function<bool(int32_t mask, const picojson::value &json_value,
+                                              const SessionPeerIdentity &peer, std::string *res_msg)>;
 
 struct LoginMessage {
     std::string name;
     std::string auth;
-    // Empty/"pin" keeps pairing-PIN authentication; "cert" authenticates a
-    // peer whose TLS certificate fingerprint is already trusted for the role.
+    // Empty/"pin" keeps pairing-PIN authentication; "pin-bound" sends a
+    // channel-binding HMAC over both TLS certificate fingerprints instead of
+    // the raw PIN; "cert" authenticates a peer whose TLS certificate
+    // fingerprint is already trusted for the role.
     std::string method;
+    // Nonce and HMAC proof for the pin-bound login exchange.
+    std::string nonce;
+    std::string proof;
 
     void from_json(const picojson::value& _x_) {
         name = _x_.get("name").to_str();
         auth = _x_.get("auth").to_str();
         method.clear();
+        nonce.clear();
+        proof.clear();
         if (_x_.contains("method")) {
             const auto &value = _x_.get("method");
             if (value.is<std::string>())
                 method = value.get<std::string>();
+        }
+        if (_x_.contains("nonce")) {
+            const auto &value = _x_.get("nonce");
+            if (value.is<std::string>())
+                nonce = value.get<std::string>();
+        }
+        if (_x_.contains("proof")) {
+            const auto &value = _x_.get("proof");
+            if (value.is<std::string>())
+                proof = value.get<std::string>();
         }
     }
 
@@ -79,6 +105,10 @@ struct LoginMessage {
         obj["auth"] = picojson::value(auth);
         if (!method.empty())
             obj["method"] = picojson::value(method);
+        if (!nonce.empty())
+            obj["nonce"] = picojson::value(nonce);
+        if (!proof.empty())
+            obj["proof"] = picojson::value(proof);
         return picojson::value(obj);
     }
 };

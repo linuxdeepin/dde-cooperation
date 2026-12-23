@@ -27,10 +27,7 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
     : q(qq)
 {
     DLOG << "Initializing NetworkUtil private implementation";
-    // Data transfer pairs with the 6-digit PIN shown on UOS, so TLS must not
-    // require a pre-existing certificate trust entry on the first connection.
-    SessionManager::setPinPairingEnabled(true);
-    ExtenMessageHandler msg_cb([this](int32_t mask, const picojson::value &json_value, std::string *res_msg) -> bool {
+    ExtenMessageHandler msg_cb([this](int32_t mask, const picojson::value &json_value, const ::SessionPeerIdentity &, std::string *res_msg) -> bool {
         DLOG << "NetworkUtil >> " << mask << " msg_cb, json_msg: " << json_value << std::endl;
         switch (mask) {
         case SESSION_MESSAGE: {
@@ -48,6 +45,10 @@ NetworkUtilPrivate::NetworkUtilPrivate(NetworkUtil *qq)
     });
 
     sessionManager = new SessionManager(this);
+    // Data transfer pairs with the 6-digit PIN shown on UOS, so the session
+    // listener/client may accept an unknown certificate until the PIN login
+    // success pins it. File transfer workers stay on strict certificate checks.
+    sessionManager->setPinPairingEnabled(true);
     sessionManager->setSessionExtCallback(msg_cb);
     // Listener is started in updatePassword() only after a non-empty pairing
     // code has been configured.
@@ -191,6 +192,10 @@ void NetworkUtilPrivate::handleAsyncRpcResult(int32_t type, const QString respon
             QString ip = login.name.c_str();
             bool logined = !login.auth.empty();
             sessionManager->updateLoginStatus(ip, logined);
+            if (!logined) {
+                WLOG << "Login rejected by peer";
+                break;
+            }
 
             // q->doNextCombiRequest(ip);
             // notify login success

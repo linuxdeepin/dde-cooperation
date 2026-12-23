@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 #include <QSignalSpy>
+#include <QLabel>
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include "net/helper/dialogs/cooperationdialog.h"
@@ -169,4 +170,30 @@ TEST(CooperationTransDialogCloseEventTest, ClosingUnshownDialogDoesNotCrash)
     CooperationTransDialog dlg;
     QCloseEvent e;
     EXPECT_NO_FATAL_FAILURE(QCoreApplication::sendEvent(&dlg, &e));
+}
+
+TEST(WaitConfirmWidgetTest, SetVerificationCodeShowsSas)
+{
+    WaitConfirmWidget w;
+    auto *label = w.findChild<QLabel *>("WaitConfirmVerificationCodeLabel");
+    ASSERT_NE(label, nullptr);
+    EXPECT_TRUE(label->isHidden());
+    w.setVerificationCode(QStringLiteral("654321"));
+    EXPECT_FALSE(label->isHidden());
+    EXPECT_TRUE(label->text().contains(QStringLiteral("654321")));
+    w.setVerificationCode(QString());
+    EXPECT_TRUE(label->isHidden());
+}
+
+TEST(CooperationTransDialogTest, SetWaitVerificationCodeDoesNotCrash)
+{
+    CooperationTransDialog dlg;
+    dlg.showWaitConfirmDialog();
+    dlg.setWaitVerificationCode(QStringLiteral("123456"));
+    auto *label = dlg.findChild<QLabel *>("WaitConfirmVerificationCodeLabel");
+    ASSERT_NE(label, nullptr);
+    EXPECT_FALSE(label->isHidden());
+    EXPECT_TRUE(label->text().contains(QStringLiteral("123456")));
+    dlg.showWaitConfirmDialog();
+    EXPECT_TRUE(label->isHidden());
 }
