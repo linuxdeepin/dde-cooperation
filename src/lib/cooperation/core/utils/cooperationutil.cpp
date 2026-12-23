@@ -218,7 +218,11 @@ void CooperationUtil::saveOption(bool exit)
 {
     ConfigManager::instance()->setAppAttribute(AppSettings::CacheGroup, AppSettings::CloseOptionKey,
                                                exit ? "Exit" : "Minimise");
-    DLOG << "Saved close option:" << (exit ? "Exit" : "Minimise");
+    // Persist synchronously. The async 1s auto-sync timer races with exit,
+    // and SingleApplication terminates with _exit() so the Settings teardown
+    // fallback never runs; waiting for the timer can silently lose the option.
+    const bool synced = ConfigManager::instance()->syncAppAttribute();
+    DLOG << "Saved close option:" << (exit ? "Exit" : "Minimise") << "synced:" << synced;
 }
 
 void CooperationUtil::initNetworkListener()
