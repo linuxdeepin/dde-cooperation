@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <gtest/gtest.h>
+#include <QHostAddress>
 #include <QVariantMap>
 #include <QMap>
 #include <QVariant>
@@ -84,6 +85,16 @@ TEST_F(DiscoverControllerStateTest, ParseDeviceJsonValidReturnsNonNull)
     ASSERT_NE(info, nullptr);
     EXPECT_EQ(info->ipAddress(), "10.0.0.5");
     EXPECT_EQ(info->connectStatus(), DeviceInfo::Connectable);
+}
+
+// AAAA/A updates can arrive before the TXT record; parseDeviceService must
+// reject the incomplete service instead of dereferencing a null DeviceInfo.
+TEST_F(DiscoverControllerStateTest, ParseDeviceServiceWithEmptyTxtReturnsNull)
+{
+    auto service = cooperation_core::MdnsServiceInfo(new cooperation_core::MdnsServiceInfoData);
+    service->setName(QStringLiteral("peer-service"));
+    service->setIp(QHostAddress(QStringLiteral("10.0.0.8")));
+    EXPECT_EQ(ctrl->parseDeviceService(service), nullptr);
 }
 
 // parseDeviceJson: 非法 JSON → null
