@@ -99,7 +99,7 @@ TEST(TlsProfileTest, GeneratesCertificateAndResolvesPaths)
     ASSERT_TRUE(prepareTlsProfile(dir.path().string(), profile, &error)) << error;
 
     EXPECT_TRUE(fs::exists(profile.certificate));
-    EXPECT_EQ(profile.certificate.filename(), "Barrier.pem");
+    EXPECT_EQ(profile.certificate.filename(), "device.pem");
     EXPECT_EQ(profile.trustedServers.filename(), "TrustedServers.txt");
     EXPECT_EQ(profile.trustedClients.filename(), "TrustedClients.txt");
     EXPECT_EQ(profile.localFingerprint.rfind("v2:sha256:", 0), 0u);
@@ -108,7 +108,7 @@ TEST(TlsProfileTest, GeneratesCertificateAndResolvesPaths)
 TEST(TlsContextTest, RejectsMissingCertificate)
 {
     TlsProfile profile;
-    profile.certificate = "/nonexistent/Barrier.pem";
+    profile.certificate = "/nonexistent/device.pem";
     std::string error;
     EXPECT_FALSE(createTlsContext(true, profile, &error));
     EXPECT_FALSE(error.empty());

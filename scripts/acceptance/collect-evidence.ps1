@@ -5,7 +5,7 @@ the Barrier replacement acceptance matrix (T10/T12/T13).
 
 .DESCRIPTION
 Default output: %USERPROFILE%\tmp\barrier-acceptance\<timestamp>
-The certificate is listed but never copied: Barrier.pem contains the private
+The certificate is listed but never copied: device.pem contains the private
 key. Trust databases and the configuration file are copied.
 
 .PARAMETER OutDir
@@ -123,7 +123,7 @@ if ($foundProfile) {
             Copy-Item -Path $configPath -Destination $profileOut -Force
         }
     }
-    "certificate listed but not copied (contains the private key): $(Join-Path $foundProfile 'SSL\Barrier.pem')" |
+    "certificate listed but not copied (contains the private key): $(Join-Path $foundProfile 'SSL\device.pem')" |
         Set-Content -Path (Join-Path $profileOut "README.txt")
 } else {
     "profile directory missing: $($profileCandidates -join '; ')" |

@@ -10,12 +10,54 @@
 #include "secureutils.h"
 
 #include <iostream>
+#include <stdexcept>
 #include <openssl/bio.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
+
+
+namespace {
+
+bool migrate_legacy_certificate(const sslconf::fs::path &legacy_path,
+                                const sslconf::fs::path &cert_path)
+{
+    std::error_code ec;
+    if (!sslconf::fs::exists(legacy_path))
+        return false;
+    try {
+        auto cert_dir = cert_path.parent_path();
+        if (!sslconf::fs::exists(cert_dir)) {
+            sslconf::fs::create_directories(cert_dir);
+        }
+        sslconf::enforce_private_directory_permissions(cert_dir);
+
+        // Remove an invalid modern file first so the rename/copy can replace it.
+        if (sslconf::fs::exists(cert_path))
+            sslconf::fs::remove(cert_path, ec);
+        ec.clear();
+        sslconf::fs::rename(legacy_path, cert_path, ec);
+        if (ec) {
+            ec.clear();
+            sslconf::fs::copy_file(legacy_path, cert_path,
+                                   sslconf::fs::copy_options::overwrite_existing, ec);
+            if (ec)
+                throw std::runtime_error("copy failed: " + ec.message());
+            std::error_code removeEc;
+            sslconf::fs::remove(legacy_path, removeEc);
+        }
+        sslconf::enforce_private_file_permissions(cert_path);
+        return true;
+    } catch (const std::exception &e) {
+        std::cout << "Could not migrate legacy certificate " << legacy_path.u8string()
+                  << " to " << cert_path.u8string() << ": " << e.what() << std::endl;
+        return false;
+    }
+}
+
+}   // namespace
 
 SslCertConf *SslCertConf::ins()
 {
@@ -31,21 +73,30 @@ bool SslCertConf::generateCertificate(const std::string &profile)
 
     // check and create a self sign cert
     auto cert_path = sslconf::DataDirectories::ssl_certificate_path();
+    const auto legacy_path = sslconf::DataDirectories::legacy_ssl_certificate_path();
     if (!sslconf::fs::exists(cert_path) || !is_certificate_valid(cert_path)) {
-        try {
-            auto cert_dir = cert_path.parent_path();
-            if (!sslconf::fs::exists(cert_dir)) {
-                sslconf::fs::create_directories(cert_dir);
+        // One-time migration from the legacy Barrier-named certificate file:
+        // keep the exact same key material so existing fingerprint trust stays
+        // valid after the rename.
+        if (sslconf::fs::exists(legacy_path) && is_certificate_valid(legacy_path)) {
+            if (!migrate_legacy_certificate(legacy_path, cert_path))
+                return false;
+        } else {
+            try {
+                auto cert_dir = cert_path.parent_path();
+                if (!sslconf::fs::exists(cert_dir)) {
+                    sslconf::fs::create_directories(cert_dir);
+                }
+                sslconf::enforce_private_directory_permissions(cert_dir);
+
+                sslconf::generate_pem_self_signed_cert(cert_path.u8string());
+            }  catch (const std::exception &e) {
+                std::cout << "SSL tool failed: " << e.what() << std::endl;
+                return false;
             }
-            sslconf::enforce_private_directory_permissions(cert_dir);
 
-            sslconf::generate_pem_self_signed_cert(cert_path.u8string());
-        }  catch (const std::exception &e) {
-            std::cout << "SSL tool failed: " << e.what() << std::endl;
-            return false;
+            //std::cout << "SSL certificate generated." << std::endl;
         }
-
-        //std::cout << "SSL certificate generated." << std::endl;
     }
     try {
         // Tighten existing installations as well as newly generated keys.
@@ -65,9 +116,13 @@ bool SslCertConf::rotateCertificate(const std::string &profile)
     auto profile_path = sslconf::fs::u8path(profile.c_str());
     sslconf::DataDirectories::profile(profile_path);
     auto cert_path = sslconf::DataDirectories::ssl_certificate_path();
+    const auto legacy_path = sslconf::DataDirectories::legacy_ssl_certificate_path();
     std::error_code ec;
     sslconf::fs::remove(cert_path, ec);
-    if (sslconf::fs::exists(cert_path)) {
+    // Also remove the legacy Barrier-named file; otherwise generateCertificate
+    // would migrate it back and rotation would reuse the old key.
+    sslconf::fs::remove(legacy_path, ec);
+    if (sslconf::fs::exists(cert_path) || sslconf::fs::exists(legacy_path)) {
         std::cout << "Could not remove old certificate for rotation: " << cert_path.u8string()
                   << std::endl;
         return false;
