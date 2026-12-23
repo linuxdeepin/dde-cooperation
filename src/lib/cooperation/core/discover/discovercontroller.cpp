@@ -742,6 +742,12 @@ void DiscoverController::addSearchDeivce(const QString &info)
     }
 }
 
+void DiscoverController::finishSearchWithoutResult()
+{
+    DLOG << "Finishing IP search without result";
+    Q_EMIT discoveryFinished(false);
+}
+
 void DiscoverController::startDiscover()
 {
     if (!d->zeroConf) {

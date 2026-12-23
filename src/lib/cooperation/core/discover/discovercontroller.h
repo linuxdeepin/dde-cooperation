@@ -48,6 +48,10 @@ Q_SIGNALS:
 public Q_SLOTS:
     void updateHistoryDevices(const QMap<QString, QString> &connectMap);
     void onConnectHistoryUpdated();
+    // Called when an explicit IP search ends without a result (for example the
+    // peer rejected or canceled the IP direct request) so the UI can leave the
+    // scanning page.
+    void finishSearchWithoutResult();
 
 private Q_SLOTS:
     void addService(MdnsServiceInfo zcs);
