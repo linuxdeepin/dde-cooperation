@@ -124,7 +124,7 @@ void TransferHelperPrivate::initConnect()
     connect(notice, &NoticeUtil::onConfirmTimeout, q, &TransferHelper::onVerifyTimeout);
     connect(notice, &NoticeUtil::ActionInvoked, q, &TransferHelper::onActionTriggered);
 
-    confirmTimer.setInterval(10 * 1000);
+    confirmTimer.setInterval(kConfirmRequestTimeoutMs);
     confirmTimer.setSingleShot(true);
     connect(&confirmTimer, &QTimer::timeout, q, &TransferHelper::onVerifyTimeout);
 
@@ -230,6 +230,7 @@ void TransferHelper::sendFiles(const QString &ip, const QString &devName, const 
         return;
     }
 
+    d->role = Server;
     // send the transfer file RPC request
     NetworkUtil::instance()->tryTransApply(ip);
 
@@ -518,7 +519,17 @@ void TransferHelper::notifyIpDirectRequest(const QString &nick, const QString &i
                           NotifyAcceptAction, tr("Accept") };
     QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
     d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25), sas),
-                      actions, 10 * 1000, hitMap);
+                      actions, kConfirmRequestTimeoutMs, hitMap);
+
+    const QByteArray pendingRequestId = requestId;
+    QTimer::singleShot(kConfirmRequestTimeoutMs, this, [this, pendingRequestId]() {
+        if (d->ipDirectRequestId != pendingRequestId)
+            return;
+        DLOG << "First-connection transfer request notification timed out";
+        NetworkUtil::instance()->rejectProtocolRequest(pendingRequestId,
+                                                       IpDirect::RejectReason::Timeout);
+        onIpDirectRequestFailed(pendingRequestId);
+    });
 }
 
 void TransferHelper::setIpDirectVerificationCode(const QString &sas)
@@ -557,7 +568,7 @@ void TransferHelper::notifyTransferRequest(const QString &nick, const QString &i
                           NotifyAcceptAction, tr("Accept") };
     QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
 
-    d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25)), actions, 10 * 1000, hitMap);
+    d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25)), actions, kConfirmRequestTimeoutMs, hitMap);
 }
 
 void TransferHelper::cancelPendingRequest()

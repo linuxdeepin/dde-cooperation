@@ -5,6 +5,7 @@
 #define IPDIRECT_SESSION_H
 
 #include "ipdirect_protocol.h"
+#include "common/constant.h"
 
 #include <QByteArray>
 #include <QHash>
@@ -35,11 +36,11 @@ public:
     struct Options {
         quint16 port { kDefaultPort };
         QString deviceName;
-        int promptTimeoutMs { 30000 };
+        int promptTimeoutMs { kConfirmRequestTimeoutMs };
         int handshakeTimeoutMs { 5000 };
         int requestReadTimeoutMs { 5000 };
         int responseTimeoutMs { 5000 };
-        int decisionTimeoutMs { 35000 };
+        int decisionTimeoutMs { kPromptDecisionTimeoutMs };
         int rateLimitWindowMs { 10000 };
         int rateLimitMaxRequests { 5 };
         int replayTtlMs { 300000 };

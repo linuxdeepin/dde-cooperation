@@ -63,6 +63,8 @@ public:
     // cooperation/file-transfer notification) and authorizes the matching
     // first business request on accept.
     bool respondProtocolRequest(const QByteArray &requestId, bool accept);
+    bool rejectProtocolRequest(const QByteArray &requestId,
+                               IpDirect::RejectReason reason);
     bool consumeProtocolRequestGrant(const QString &fingerprint,
                                       IpDirect::RequestIntent intent);
 

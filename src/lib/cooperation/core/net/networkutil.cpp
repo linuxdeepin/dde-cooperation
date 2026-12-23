@@ -548,7 +548,7 @@ void NetworkUtilPrivate::handleIpDirectChallenge(const QString &address,
                 ipDirect->cancelRequest(ipDirectRequestIp);
         });
     }
-    ipDirectRequestDialog->showWaiting(serverDeviceName, address, sas, 35000);
+    ipDirectRequestDialog->showWaiting(serverDeviceName, address, sas, kPromptDecisionTimeoutMs);
 }
 
 void NetworkUtilPrivate::resetPendingRequest(IpDirect::RequestIntent intent)
@@ -680,6 +680,26 @@ QString normalizedFingerprint(const QString &fingerprint)
     return fingerprint.trimmed().toLower();
 }
 }   // namespace
+
+bool NetworkUtilPrivate::rejectProtocolRequest(const QByteArray &requestId,
+                                                IpDirect::RejectReason reason)
+{
+    auto it = deferredProtocolPrompts.find(requestId);
+    const IpDirect::Coordinator::PromptInfo info =
+            it != deferredProtocolPrompts.end()
+            ? it.value()
+            : IpDirect::Coordinator::PromptInfo {};
+    if (it != deferredProtocolPrompts.end())
+        deferredProtocolPrompts.remove(requestId);
+    if (!ipDirect || !ipDirect->rejectRequest(requestId, reason)) {
+        WLOG << "Failed to reject IP direct handshake request";
+        return false;
+    }
+    DLOG << "Rejected deferred protocol request from:" << info.sourceIp.toStdString()
+         << "intent:" << static_cast<int>(info.intent)
+         << "reason:" << static_cast<int>(reason);
+    return true;
+}
 
 void NetworkUtilPrivate::grantProtocolRequest(const QString &ip, const QByteArray &fingerprint,
                                                IpDirect::RequestIntent intent)
@@ -1236,6 +1256,12 @@ bool NetworkUtil::isCurrentlyCooperating()
 bool NetworkUtil::respondProtocolRequest(const QByteArray &requestId, bool accept)
 {
     return d->respondProtocolRequest(requestId, accept);
+}
+
+bool NetworkUtil::rejectProtocolRequest(const QByteArray &requestId,
+                                        IpDirect::RejectReason reason)
+{
+    return d->rejectProtocolRequest(requestId, reason);
 }
 
 bool NetworkUtil::consumeProtocolRequestGrant(const QString &fingerprint,

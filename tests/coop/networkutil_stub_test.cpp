@@ -724,6 +724,13 @@ TEST(NetworkUtilGrant, EmptyFingerprintGrantsAreNotIssued)
             "", IpDirect::RequestIntent::Cooperation));
 }
 
+TEST(NetworkUtilGrant, RejectProtocolRequestUnknownIdReturnsFalse)
+{
+    NetworkUtil::instance()->d->deferredProtocolPrompts.clear();
+    EXPECT_FALSE(NetworkUtil::instance()->rejectProtocolRequest(
+            QByteArray("missing"), IpDirect::RejectReason::Timeout));
+}
+
 TEST(NetworkUtilGrant, RespondProtocolRequestUnknownIdReturnsFalse)
 {
     NetworkUtil::instance()->d->deferredProtocolPrompts.clear();

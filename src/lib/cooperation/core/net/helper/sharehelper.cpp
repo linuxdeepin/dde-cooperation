@@ -80,7 +80,7 @@ void ShareHelperPrivate::initConnect()
     notice = new NoticeUtil(q);
     connect(notice, &NoticeUtil::ActionInvoked, this, &ShareHelperPrivate::onActionTriggered);
 
-    confirmTimer.setInterval(10 * 1000);
+    confirmTimer.setInterval(kConfirmRequestTimeoutMs);
     confirmTimer.setSingleShot(true);
     connect(&confirmTimer, &QTimer::timeout, q, &ShareHelper::onVerifyTimeout);
 
@@ -504,7 +504,17 @@ void ShareHelper::notifyIpDirectRequest(const QString &deviceName, const QString
     QStringList actions { NotifyRejectAction, tr("Reject"),
                           NotifyAcceptAction, tr("Accept") };
     d->notifyMessage(body.arg(CommonUitls::elidedText(deviceName, Qt::ElideMiddle, 15), sas),
-                      actions, 10 * 1000);
+                      actions, kConfirmRequestTimeoutMs);
+
+    const QByteArray pendingRequestId = requestId;
+    QTimer::singleShot(kConfirmRequestTimeoutMs, this, [this, pendingRequestId]() {
+        if (d->ipDirectRequestId != pendingRequestId)
+            return;
+        DLOG << "First-connection cooperation request notification timed out";
+        NetworkUtil::instance()->rejectProtocolRequest(pendingRequestId,
+                                                       IpDirect::RejectReason::Timeout);
+        onIpDirectRequestFailed(pendingRequestId);
+    });
 }
 
 void ShareHelper::setIpDirectVerificationCode(const QString &sas)
@@ -621,7 +631,7 @@ void ShareHelper::notifyConnectRequest(const QString &info, const QByteArray &pe
         return;
     }
 
-    d->notifyMessage(body.arg(CommonUitls::elidedText(d->targetDevName, Qt::ElideMiddle, 15)), actions, 10 * 1000);
+    d->notifyMessage(body.arg(CommonUitls::elidedText(d->targetDevName, Qt::ElideMiddle, 15)), actions, kConfirmRequestTimeoutMs);
 }
 
 void ShareHelper::cancelPendingRequest()

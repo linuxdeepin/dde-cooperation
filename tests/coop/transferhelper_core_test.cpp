@@ -87,6 +87,10 @@ protected:
         g_transferNotifyBody.clear();
         g_transferNotifyActions.clear();
         g_lastStorageFolder.clear();
+        helper->d->readyToSendFiles.clear();
+        helper->d->confirmTimer.stop();
+        if (helper->d->dialog)
+            helper->d->dialog->hide();
     }
 };
 
@@ -768,4 +772,17 @@ TEST_F(TransferHelperCoreTest, ExplorerSelectArguments)
     ASSERT_EQ(1, args.size());
     EXPECT_TRUE(args.first().startsWith("/select,"));
     EXPECT_TRUE(args.first().endsWith("received.txt"));
+}
+
+TEST_F(TransferHelperCoreTest, SendFilesInitializesServerRole)
+{
+    TransferHelperStubScope s;
+    helper->d->role = TransferHelper::Client;
+    helper->sendFiles("10.0.0.61", "dev61", QStringList { QStringLiteral("file.txt") });
+    EXPECT_EQ(helper->d->role, TransferHelper::Server);
+    EXPECT_EQ(helper->transferStatus(), TransferHelper::Connecting);
+    helper->d->confirmTimer.stop();
+    helper->d->status.storeRelease(TransferHelper::Idle);
+    if (helper->d->dialog)
+        helper->d->dialog->hide();
 }
