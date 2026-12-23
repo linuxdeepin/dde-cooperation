@@ -298,35 +298,35 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/mainwindow.cpp" line="297"/>
         <source>Minimise to system tray</source>
-        <translation type="unfinished"/>
+        <translation>In den Infobereich verkleinern</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/mainwindow.cpp" line="299"/>
         <source>Exit</source>
-        <translation type="unfinished"/>
+        <translation>Beenden</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/mainwindow.cpp" line="308"/>
         <source>No more enquiries</source>
-        <translation type="unfinished"/>
+        <translation>Keine weiteren Anfragen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/mainwindow.cpp" line="316"/>
         <location filename="../../src/lib/cooperation/core/gui/mainwindow.cpp" line="327"/>
         <source>Cancel</source>
-        <translation type="unfinished"/>
+        <translation>Abbrechen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/mainwindow.cpp" line="317"/>
         <location filename="../../src/lib/cooperation/core/gui/mainwindow.cpp" line="326"/>
         <source>Confirm</source>
-        <translation type="unfinished"/>
+        <translation>Bestätigen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/mainwindow.cpp" line="318"/>
         <location filename="../../src/lib/cooperation/core/gui/mainwindow.cpp" line="325"/>
         <source>Please select your operation</source>
-        <translation type="unfinished"/>
+        <translation>Bitte wählen Sie eine Aktion aus</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/mainwindow.cpp" line="381"/>
