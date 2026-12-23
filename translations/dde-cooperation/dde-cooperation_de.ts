@@ -269,7 +269,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/filechooseredit.cpp" line="177"/>
         <source>This path is a read-only directory. Please choose a different location for saving the file.</source>
-        <translation type="unfinished"/>
+        <translation>Dieser Pfad führt zu einem Nur-Lesen-Verzeichnis. Bitte wählen Sie einen anderen zum Abspeichern der Datei.</translation>
     </message>
 </context>
 <context>
@@ -277,7 +277,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/phone/screenmirroringwindow.cpp" line="215"/>
         <source>The current device has been locked</source>
-        <translation type="unfinished"/>
+        <translation>Das aktuelle Gerät wurde gesperrt</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/phone/screenmirroringwindow.cpp" line="218"/>
