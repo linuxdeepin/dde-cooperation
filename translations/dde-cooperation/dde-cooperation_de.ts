@@ -282,7 +282,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/phone/screenmirroringwindow.cpp" line="218"/>
         <source>You can unlock it on mobile devices</source>
-        <translation type="unfinished"/>
+        <translation>Sie können es auf Mobil-Geräten entsperren</translation>
     </message>
 </context>
 <context>
@@ -290,7 +290,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="90"/>
         <source>Looking for devices</source>
-        <translation type="unfinished"/>
+        <translation>Nach Geräten suchen</translation>
     </message>
 </context>
 <context>
