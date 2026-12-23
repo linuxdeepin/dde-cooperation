@@ -191,7 +191,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/discover/discovercontroller.cpp" line="281"/>
         <source>Close</source>
-        <translation> </translation>
+        <translation>Schließen </translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/discover/discovercontroller.cpp" line="283"/>
