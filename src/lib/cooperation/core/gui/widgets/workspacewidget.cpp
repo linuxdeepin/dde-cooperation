@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+﻿// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -54,13 +54,18 @@ void WorkspaceWidgetPrivate::initUI()
     stackedLayout = new QStackedLayout;
 
     deviceLabel = new QLabel(tr("Nearby Device"));
+    deviceLabel->setObjectName("WorkspaceDeviceLabel");
     deviceLabel->setContentsMargins(20, 0, 10, 0);
     CooperationGuiHelper::setAutoFont(deviceLabel, 14, QFont::Normal);
     QHBoxLayout *hLayout = new QHBoxLayout;
     refreshBtn = new CooperationIconButton();
+    refreshBtn->setObjectName("WorkspaceRefreshButton");
     refreshBtn->setIconSize(QSize(16, 16));
 #ifdef __linux__
-    refreshBtn->setIcon(QIcon::fromTheme("refresh_tip"));
+    QIcon refreshIcon = QIcon::fromTheme("refresh_tip");
+    if (refreshIcon.isNull())
+        refreshIcon = QIcon(":/icons/deepin/builtin/texts/refresh_tip_14px.svg");
+    refreshBtn->setIcon(refreshIcon);
     refreshBtn->setFlat(true);
 #else
     refreshBtn->setIcon(QIcon(":/icons/deepin/builtin/texts/refresh_tip_14px.svg"));
@@ -219,15 +224,11 @@ void WorkspaceWidget::switchWidget(PageName page)
         return;
     }
 
-    if (page == kDeviceListWidget) {
-        DLOG << "Switching to DeviceListWidget";
-        d->deviceLabel->setVisible(true);
-        d->refreshBtn->setVisible(true);
-    } else {
-        DLOG << "Switching to non-DeviceListWidget, hiding device label and refresh button";
-        d->deviceLabel->setVisible(false);
-        d->refreshBtn->setVisible(false);
-    }
+    // Keep the header and refresh action on the no-result page so the user can
+    // see where they are and trigger another scan after a failed IP search.
+    const bool showHeader = page == kDeviceListWidget || page == kNoResultWidget;
+    d->deviceLabel->setVisible(showHeader);
+    d->refreshBtn->setVisible(showHeader);
 
     if (page == kLookignForDeviceWidget) {
         DLOG << "Switching to LookingForDeviceWidget, enabling animation and hiding tip widget";

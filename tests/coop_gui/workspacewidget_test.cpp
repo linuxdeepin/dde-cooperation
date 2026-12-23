@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <gtest/gtest.h>
+#include <QAbstractButton>
+#include <QLabel>
 #include <QTest>
 #include <QCoreApplication>
 #include <QVariantMap>
@@ -32,6 +34,30 @@ TEST(WorkspaceWidgetTest, SwitchWidgetAllPagesDoesNotCrash)
     w.switchWidget(WorkspaceWidget::kNoResultWidget);
     w.switchWidget(WorkspaceWidget::kDeviceListWidget);
     SUCCEED();
+}
+
+// A failed IP search ends on kNoResultWidget; the header and refresh button
+// must stay visible there so the user can scan again.
+TEST(WorkspaceWidgetTest, RefreshButtonVisibleOnNoResultPage)
+{
+    WorkspaceWidget w;
+    auto *deviceLabel = w.findChild<QLabel *>("WorkspaceDeviceLabel");
+    ASSERT_NE(deviceLabel, nullptr);
+    auto *refreshBtn = w.findChild<QAbstractButton *>("WorkspaceRefreshButton");
+    ASSERT_NE(refreshBtn, nullptr);
+
+    w.switchWidget(WorkspaceWidget::kLookignForDeviceWidget);
+    EXPECT_TRUE(deviceLabel->isHidden());
+    EXPECT_TRUE(refreshBtn->isHidden());
+    w.switchWidget(WorkspaceWidget::kNoResultWidget);
+    EXPECT_FALSE(deviceLabel->isHidden());
+    EXPECT_FALSE(refreshBtn->isHidden());
+    w.switchWidget(WorkspaceWidget::kDeviceListWidget);
+    EXPECT_FALSE(deviceLabel->isHidden());
+    EXPECT_FALSE(refreshBtn->isHidden());
+    w.switchWidget(WorkspaceWidget::kNoNetworkWidget);
+    EXPECT_TRUE(deviceLabel->isHidden());
+    EXPECT_TRUE(refreshBtn->isHidden());
 }
 
 // kUnknownPage → 早返回。
