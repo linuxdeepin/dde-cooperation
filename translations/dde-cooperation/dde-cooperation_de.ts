@@ -457,7 +457,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="95"/>
         <source>“%1”apply to initiate screen casting</source>
-        <translation type="unfinished"/>
+        <translation>&quot;%1&quot; anwenden um den Bildschirm zu übertragen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="97"/>
@@ -469,12 +469,12 @@
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="98"/>
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="165"/>
         <source>comfirm</source>
-        <translation type="unfinished"/>
+        <translation>bestätigen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="146"/>
         <source>“%1”connection disconnected!</source>
-        <translation type="unfinished"/>
+        <translation>&quot;%1&quot; Verbindung getrennt!</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="221"/>
@@ -484,7 +484,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/phonehelper.cpp" line="224"/>
         <source>disconnect</source>
-        <translation type="unfinished"/>
+        <translation>Trennen</translation>
     </message>
 </context>
 <context>
@@ -498,7 +498,7 @@
         <location filename="../../src/lib/cooperation/core/net/helper/dialogs/cooperationdialog.cpp" line="134"/>
         <source>Cancel</source>
         <comment>button</comment>
-        <translation type="unfinished"/>
+        <translation>Abbrechen</translation>
     </message>
 </context>
 <context>
