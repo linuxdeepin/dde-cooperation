@@ -140,12 +140,12 @@
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="231"/>
         <source>Once a connection is made between two devices, the clipboard will be shared and can be copied on one device and pasted on the other device</source>
-        <translation type="unfinished"/>
+        <translation>Sobald zwei Geräte miteinander verbunden sind, kann die Zwischenablage gemeinsam genutzt und vom einen Gerät kopiert und in das andere eingefügt werden.</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="233"/>
         <source>Delivery of documents</source>
-        <translation type="unfinished"/>
+        <translation>Ausliefern von Dokumenten</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="233"/>
