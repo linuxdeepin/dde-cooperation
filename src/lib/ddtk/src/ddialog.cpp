@@ -10,6 +10,7 @@
 #include <QAbstractButton>
 #include <QCloseEvent>
 #include <QCursor>
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -213,6 +214,7 @@ struct DDialog::Private {
     QVBoxLayout *mainLayout { nullptr };
     QWidget *titleBar { nullptr };
     DLabel *iconLabel { nullptr };
+    DLabel *windowTitleLabel { nullptr };
     DialogCloseButton *closeButton { nullptr };
     QWidget *contentWidget { nullptr };
     QVBoxLayout *contentLayout { nullptr };
@@ -249,8 +251,16 @@ DDialog::DDialog(QWidget *parent)
     d->iconLabel = new DLabel(d->titleBar);
     d->iconLabel->setFixedSize(32, 32);
     d->iconLabel->setScaledContents(true);
+    d->windowTitleLabel = new DLabel(d->titleBar);
+    d->windowTitleLabel->setObjectName("WindowTitleLabel");
+    d->windowTitleLabel->setAlignment(Qt::AlignCenter);
+    d->windowTitleLabel->setFont(DTheme::instance()->font(T6, QFont::Normal));
+    d->windowTitleLabel->setTextColorRole(ColorRole::TextPrimary);
+    d->windowTitleLabel->hide();
     d->closeButton = new DialogCloseButton(d->titleBar);
     titleLayout->addWidget(d->iconLabel, 0, Qt::AlignVCenter);
+    titleLayout->addStretch();
+    titleLayout->addWidget(d->windowTitleLabel, 0, Qt::AlignVCenter);
     titleLayout->addStretch();
     titleLayout->addWidget(d->closeButton, 0, Qt::AlignVCenter);
 
@@ -610,6 +620,16 @@ void DDialog::closeEvent(QCloseEvent *event)
     reject();
     Q_EMIT visibleChanged(isVisible());
     Q_EMIT closed();
+}
+
+void DDialog::changeEvent(QEvent *event)
+{
+    if (event && event->type() == QEvent::WindowTitleChange) {
+        const QString windowTitle = this->windowTitle();
+        d->windowTitleLabel->setText(windowTitle);
+        d->windowTitleLabel->setVisible(!windowTitle.isEmpty());
+    }
+    DAbstractDialog::changeEvent(event);
 }
 
 void DDialog::keyPressEvent(QKeyEvent *event)

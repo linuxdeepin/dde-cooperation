@@ -7,6 +7,7 @@ set(GALLERY_SOURCES
     ${CMAKE_SOURCE_DIR}/src/common/logger.cpp
     ${CD}/net/helper/dialogs/cooperationdialog.cpp
     ${CD}/net/helper/dialogs/cooperationtaskdialog.cpp
+    ${CD}/net/helper/dialogs/ipdirectdialog.cpp
     ${CD}/gui/utils/cooperationguihelper.cpp
 )
 
