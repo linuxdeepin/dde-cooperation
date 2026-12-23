@@ -130,12 +130,12 @@
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="229"/>
         <source>When a connection is made between two devices, the initiator&apos;s keyboard and mouse can be used to control the other device</source>
-        <translation type="unfinished"/>
+        <translation>Sobald zwei Geräte miteinander verbunden sind, können Tastatur und Maus des Initiators das andere Gerät steuern.</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="231"/>
         <source>Clipboard sharing</source>
-        <translation type="unfinished"/>
+        <translation>Zwischenablage-Mitbenutzung</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="231"/>
