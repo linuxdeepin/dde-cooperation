@@ -59,6 +59,7 @@ private:
                                  const QString &sas);
     void handleIpDirectResult(const IpDirect::Coordinator::RequestResult &result);
     void resetPendingRequest(IpDirect::RequestIntent intent);
+    void finishIpDirectSearch();
     void showProtocolHandshakeFailure(IpDirect::RequestIntent intent, const QString &ip,
                                        const QString &deviceName, IpDirect::RejectReason reason);
     bool respondProtocolRequest(const QByteArray &requestId, bool accept);

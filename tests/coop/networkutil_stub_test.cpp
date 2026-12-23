@@ -15,6 +15,8 @@
 #include "discover/discovercontroller.h"
 
 #include <gtest/gtest.h>
+#include <QApplication>
+#include <QSignalSpy>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
@@ -22,6 +24,7 @@
 
 using cooperation_core::NetworkUtil;
 using cooperation_core::NetworkUtilPrivate;
+using cooperation_core::DiscoverController;
 
 // ===== SessionManager 方法 stub (no-op / 可控返回值) =====
 namespace {
@@ -737,4 +740,66 @@ TEST(NetworkUtilGrant, TransferGrantMatchesWithoutFingerprint)
 
     EXPECT_TRUE(NetworkUtil::instance()->consumeProtocolRequestGrant(
             "10.0.0.53", IpDirect::RequestIntent::FileTransfer));
+}
+
+// ===== IP search failures must leave the looking-for-device page =====
+
+namespace {
+void hideIpDirectDialogs()
+{
+    for (QWidget *widget : QApplication::topLevelWidgets()) {
+        if (auto *dialog = qobject_cast<cooperation_core::IpDirectDialog *>(widget))
+            dialog->hide();
+    }
+}
+}   // namespace
+
+TEST(NetworkUtilIpDirectSearch, RejectedFinishesSearchWithoutResult)
+{
+    QSignalSpy spy(DiscoverController::instance(), &DiscoverController::discoveryFinished);
+    auto *d = NetworkUtil::instance()->d.data();
+    IpDirect::Coordinator::RequestResult result;
+    result.accepted = false;
+    result.reason = IpDirect::RejectReason::UserRejected;
+    result.intent = IpDirect::RequestIntent::Search;
+    result.targetAddress = QStringLiteral("10.0.0.60");
+    result.serverDeviceName = QStringLiteral("Peer-PC");
+
+    d->handleIpDirectResult(result);
+    ASSERT_GE(spy.count(), 1);
+    EXPECT_FALSE(spy.last().at(0).toBool());
+    hideIpDirectDialogs();
+}
+
+TEST(NetworkUtilIpDirectSearch, CanceledFinishesSearchWithoutResult)
+{
+    QSignalSpy spy(DiscoverController::instance(), &DiscoverController::discoveryFinished);
+    auto *d = NetworkUtil::instance()->d.data();
+    IpDirect::Coordinator::RequestResult result;
+    result.accepted = false;
+    result.reason = IpDirect::RejectReason::Canceled;
+    result.intent = IpDirect::RequestIntent::Search;
+    result.targetAddress = QStringLiteral("10.0.0.61");
+
+    d->handleIpDirectResult(result);
+    ASSERT_GE(spy.count(), 1);
+    EXPECT_FALSE(spy.last().at(0).toBool());
+}
+
+TEST(NetworkUtilIpDirectSearch, AcceptedButTrustedConnectFailedFinishesSearchWithoutResult)
+{
+    SessionStubScope s;
+    g_sessionConnectTrustedReturn = -1;
+    QSignalSpy spy(DiscoverController::instance(), &DiscoverController::discoveryFinished);
+    auto *d = NetworkUtil::instance()->d.data();
+    IpDirect::Coordinator::RequestResult result;
+    result.accepted = true;
+    result.intent = IpDirect::RequestIntent::Search;
+    result.targetAddress = QStringLiteral("10.0.0.62");
+    result.serverDeviceName = QStringLiteral("Peer-PC");
+
+    d->handleIpDirectResult(result);
+    ASSERT_GE(spy.count(), 1);
+    EXPECT_FALSE(spy.last().at(0).toBool());
+    hideIpDirectDialogs();
 }

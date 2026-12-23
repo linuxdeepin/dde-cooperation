@@ -532,6 +532,10 @@ void NetworkUtilPrivate::handleIpDirectChallenge(const QString &address,
             if (ipDirect)
                 ipDirect->cancelRequest(ipDirectRequestIp);
         });
+        connect(ipDirectRequestDialog, &IpDirectDialog::timedOut, this, [this]() {
+            if (ipDirect)
+                ipDirect->cancelRequest(ipDirectRequestIp);
+        });
     }
     ipDirectRequestDialog->showWaiting(serverDeviceName, address, sas, 35000,
                                          requiresVerificationCode(ipDirectIntent));
@@ -544,6 +548,15 @@ void NetworkUtilPrivate::resetPendingRequest(IpDirect::RequestIntent intent)
     } else if (intent == IpDirect::RequestIntent::FileTransfer) {
         TransferHelper::instance()->cancelPendingRequest();
     }
+}
+
+void NetworkUtilPrivate::finishIpDirectSearch()
+{
+    DLOG << "Finishing IP search without result";
+    // handleIpDirectResult always runs on the GUI thread (queued from the
+    // Coordinator callback), so notify the discovery UI directly.
+    if (auto *discover = DiscoverController::instance())
+        discover->finishSearchWithoutResult();
 }
 
 void NetworkUtilPrivate::showProtocolHandshakeFailure(IpDirect::RequestIntent intent,
@@ -584,6 +597,7 @@ void NetworkUtilPrivate::handleIpDirectResult(const IpDirect::Coordinator::Reque
                 auto *dialog = new IpDirectDialog(CooperationUtil::instance()->mainWindowWidget());
                 connect(dialog, &IpDirectDialog::acknowledged, dialog, &QObject::deleteLater);
                 dialog->showRejected(IpDirect::RejectReason::ConnectionFailed, result.serverDeviceName);
+                finishIpDirectSearch();
             }
         } else if (logind > 0) {
             q->doNextCombiRequest(ip);
@@ -598,12 +612,15 @@ void NetworkUtilPrivate::handleIpDirectResult(const IpDirect::Coordinator::Reque
                                           result.reason);
         return;
     }
-    if (result.reason == IpDirect::RejectReason::Canceled)
+    if (result.reason == IpDirect::RejectReason::Canceled) {
+        finishIpDirectSearch();
         return;
+    }
     auto *dialog = new IpDirectDialog(CooperationUtil::instance()->mainWindowWidget());
     connect(dialog, &IpDirectDialog::acknowledged, dialog, &QObject::deleteLater);
     dialog->showRejected(result.reason,
                          result.serverDeviceName.isEmpty() ? ip : result.serverDeviceName);
+    finishIpDirectSearch();
 }
 
 bool NetworkUtilPrivate::respondProtocolRequest(const QByteArray &requestId, bool accept)
