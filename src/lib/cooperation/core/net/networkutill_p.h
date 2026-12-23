@@ -64,6 +64,7 @@ private:
     void showProtocolHandshakeFailure(IpDirect::RequestIntent intent, const QString &ip,
                                        const QString &deviceName, IpDirect::RejectReason reason);
     bool respondProtocolRequest(const QByteArray &requestId, bool accept);
+    bool rejectProtocolRequest(const QByteArray &requestId, IpDirect::RejectReason reason);
     void grantProtocolRequest(const QString &ip, const QByteArray &fingerprint,
                                IpDirect::RequestIntent intent);
     bool consumeProtocolRequestGrant(const QString &fingerprint,

@@ -5,6 +5,7 @@
 #define IPDIRECT_CHANNEL_H
 
 #include "ipdirect_protocol.h"
+#include "common/constant.h"
 
 #include "asio/ssl_client.h"
 #include "asio/ssl_server.h"
@@ -56,7 +57,7 @@ public:
         QString deviceName;
         int handshakeTimeoutMs { 5000 };
         int requestReadTimeoutMs { 5000 };
-        int promptTimeoutMs { 30000 };
+        int promptTimeoutMs { kConfirmRequestTimeoutMs };
         int rateLimitWindowMs { 10000 };
         int rateLimitMaxRequests { 5 };
         int replayTtlMs { 300000 };
@@ -151,7 +152,7 @@ public:
         QString deviceName;
         RequestIntent intent { RequestIntent::Unknown };
         int responseTimeoutMs { 5000 };
-        int decisionTimeoutMs { 35000 };
+        int decisionTimeoutMs { kPromptDecisionTimeoutMs };
     };
 
     struct Challenge {

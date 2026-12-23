@@ -1,5 +1,6 @@
 ﻿#include "noticeutil.h"
 #include "common/log.h"
+#include "common/constant.h"
 
 #include <QDBusInterface>
 #include <QDBusReply>
@@ -26,7 +27,7 @@ NoticeUtil::~NoticeUtil()
 void NoticeUtil::initNotifyConnect()
 {
     DLOG << "Initializing notification connection";
-    confirmTimer.setInterval(10 * 1000);
+    confirmTimer.setInterval(kConfirmRequestTimeoutMs);
     confirmTimer.setSingleShot(true);
     DLOG << "Set confirm timer to 10 seconds";
 

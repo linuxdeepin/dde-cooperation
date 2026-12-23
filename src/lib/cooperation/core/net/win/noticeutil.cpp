@@ -5,6 +5,7 @@
 #include "noticeutil.h"
 
 #include "common/log.h"
+#include "common/constant.h"
 #include "gui/utils/cooperationguihelper.h"
 
 #include <ddtk/dnotification.h>
@@ -28,7 +29,7 @@ NoticeUtil::~NoticeUtil()
 
 void NoticeUtil::initNotifyConnect()
 {
-    confirmTimer.setInterval(10 * 1000);
+    confirmTimer.setInterval(kConfirmRequestTimeoutMs);
     confirmTimer.setSingleShot(true);
     connect(&confirmTimer, &QTimer::timeout, this, &NoticeUtil::onConfirmTimeout);
 }

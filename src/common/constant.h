@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,6 +9,13 @@
 #define UNI_RPC_PORT_UDP  51595
 
 #define UNI_SHARE_SERVER_PORT 24802
+
+// Time a peer gets to confirm a cooperation/file-transfer request (visible
+// notification timeout and requester wait timeout), in milliseconds.
+inline constexpr int kConfirmRequestTimeoutMs = 30 * 1000;
+// Requester decision wait is slightly longer than the target prompt timeout so
+// the target's timeout rejection normally arrives first.
+inline constexpr int kPromptDecisionTimeoutMs = kConfirmRequestTimeoutMs + 5000;
 
 typedef enum trans_result_t {
     TRANS_CANCELED = 48,
