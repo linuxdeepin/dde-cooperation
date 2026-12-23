@@ -150,17 +150,17 @@
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="233"/>
         <source>After connecting between two devices, you can initiate a file delivery to the other device</source>
-        <translation type="unfinished"/>
+        <translation>Sobald zwei Geräte miteinander verbunden sind, können Sie das Ausliefern einer Datei von einem zum anderen Gerät anstoßen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="235"/>
         <source>For detailed instructions, please click on the Help Manual below</source>
-        <translation type="unfinished"/>
+        <translation>Für weitergehende Informationen klicken Sie bitte unten auf die Hilfe-Anleitung</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="235"/>
         <source>Usage</source>
-        <translation type="unfinished"/>
+        <translation>Nutzung</translation>
     </message>
 </context>
 <context>
@@ -168,7 +168,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/deviceitem.cpp" line="205"/>
         <source>connected</source>
-        <translation type="unfinished"/>
+        <translation>verbunden</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/deviceitem.cpp" line="212"/>
