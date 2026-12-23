@@ -22,7 +22,11 @@
 
 #include <gtest/gtest.h>
 
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QString>
 #include <QVariantMap>
 
@@ -65,6 +69,31 @@ TEST(CooperationUtilTest, SaveOptionDoesNotCrash)
     // saveOption 写入 ConfigManager, 不直接返回值; 只验证不崩
     EXPECT_NO_FATAL_FAILURE(CooperationUtil::saveOption(true));
     EXPECT_NO_FATAL_FAILURE(CooperationUtil::saveOption(false));
+}
+
+// The close option must be on disk before saveOption() returns: the app exits
+// right afterwards and its async 1s sync timer can be lost.
+TEST(CooperationUtilTest, SaveOptionPersistsSynchronously)
+{
+    CooperationUtil::saveOption(true);
+
+    const QString name = QStringLiteral("%1/%2/%3")
+                                 .arg(QCoreApplication::instance()->organizationName(),
+                                      QCoreApplication::instance()->applicationName(),
+                                      QCoreApplication::instance()->applicationName());
+    QString path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    if (path.isEmpty()) {
+        path = QDir::home().absoluteFilePath(QStringLiteral(".config/%1/%2").arg(
+                QCoreApplication::instance()->organizationName(),
+                QCoreApplication::instance()->applicationName()));
+    }
+    path.append(QStringLiteral("/%1.json").arg(name));
+
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << path.toStdString();
+    const QByteArray data = file.readAll();
+    EXPECT_TRUE(data.contains("\"CloseOption\""));
+    EXPECT_TRUE(data.contains("\"Exit\""));
 }
 
 TEST(CooperationUtilTest, SetStorageConfigEmitsSignalSynchronously)
