@@ -115,7 +115,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="224"/>
         <source>View Help Manual</source>
-        <translation type="unfinished"/>
+        <translation>Zeige Hilfe-Anleitung</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="225"/>
