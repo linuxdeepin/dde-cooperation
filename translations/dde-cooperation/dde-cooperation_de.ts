@@ -220,22 +220,22 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/firsttipwidget.cpp" line="129"/>
         <source>The opposite end opens the application and connects to the same network</source>
-        <translation type="unfinished"/>
+        <translation>Die Gegenstelle öffnet das Programm und verbindet sich zum gleichen Netzwerk</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/firsttipwidget.cpp" line="130"/>
         <source>Second step</source>
-        <translation type="unfinished"/>
+        <translation>Zweiter Schritt</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/firsttipwidget.cpp" line="132"/>
         <source>Third step</source>
-        <translation type="unfinished"/>
+        <translation>Dritter Schritt</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/firsttipwidget.cpp" line="195"/>
         <source>to send the file</source>
-        <translation type="unfinished"/>
+        <translation>um die Datei zu senden</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/firsttipwidget.cpp" line="203"/>
