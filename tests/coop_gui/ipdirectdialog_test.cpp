@@ -30,6 +30,15 @@ bool waitFor(const std::function<bool()> &condition, int timeoutMs = 3000)
 
 }   // namespace
 
+TEST(IpDirectDialogTest, UsesStandardTitleAndCardSize)
+{
+    IpDirectDialog dlg;
+    EXPECT_EQ(dlg.windowTitle(), IpDirectDialog::rejectionTitle());
+    EXPECT_TRUE(dlg.title().isEmpty());
+    EXPECT_EQ(dlg.minimumSize(), QSize(380, 240));
+    EXPECT_EQ(dlg.maximumSize(), QSize(380, 240));
+}
+
 TEST(IpDirectDialogTest, IpDirectPromptSourceAndSas)
 {
     IpDirectDialog dlg;

@@ -10,6 +10,7 @@
 
 #include <QApplication>
 #include <QCursor>
+#include <QLabel>
 #include <QScreen>
 #include <QThread>
 #include <QWidget>
@@ -53,6 +54,22 @@ TEST(DDialogTest, CentersOnParentWindow)
 
     dialog.hide();
     parent.hide();
+}
+
+TEST(DDialogTest, WindowTitleIsShownInTitleBar)
+{
+    ddtk::DDialog dialog;
+    auto *titleLabel = dialog.findChild<QLabel *>("WindowTitleLabel");
+    ASSERT_NE(titleLabel, nullptr);
+    EXPECT_TRUE(titleLabel->isHidden());
+
+    dialog.setWindowTitle(QStringLiteral("IP Direct Connection"));
+    EXPECT_EQ(titleLabel->text(), QStringLiteral("IP Direct Connection"));
+    EXPECT_FALSE(titleLabel->isHidden());
+
+    dialog.setWindowTitle(QString());
+    EXPECT_TRUE(titleLabel->text().isEmpty());
+    EXPECT_TRUE(titleLabel->isHidden());
 }
 
 TEST(DDialogTest, CentersOnScreenWithoutParent)

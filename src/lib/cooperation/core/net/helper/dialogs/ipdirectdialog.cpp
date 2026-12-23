@@ -29,8 +29,10 @@ IpDirectDialog::~IpDirectDialog()
 void IpDirectDialog::initUi()
 {
     setIcon(CooperationGuiHelper::appIcon());
-    setTitle(rejectionTitle());
-    setFixedSize(400, 300);
+    // Same compact card size as the cooperation/transfer dialogs; the title is
+    // shown in the window title bar.
+    setWindowTitle(rejectionTitle());
+    setFixedSize(380, 240);
 
     // Target confirmation page.
     _promptPage = new QWidget(this);
@@ -42,7 +44,7 @@ void IpDirectDialog::initUi()
     _promptSasLabel = new CooperationLabel(_promptPage);
     _promptSasLabel->setObjectName("IpDirectPromptSasLabel");
     _promptSasLabel->setAlignment(Qt::AlignCenter);
-    CooperationGuiHelper::setAutoFont(_promptSasLabel, 22, QFont::Bold);
+    CooperationGuiHelper::setAutoFont(_promptSasLabel, 16, QFont::DemiBold);
 
     _promptCountdownLabel = new CooperationLabel(_promptPage);
     _promptCountdownLabel->setObjectName("IpDirectPromptCountdownLabel");
@@ -58,19 +60,23 @@ void IpDirectDialog::initUi()
     connect(_acceptBtn, &QPushButton::clicked, this, &IpDirectDialog::onAcceptClicked);
 
     QHBoxLayout *promptButtons = new QHBoxLayout;
+    promptButtons->setSpacing(5);
     promptButtons->addWidget(_rejectBtn);
     promptButtons->addWidget(_acceptBtn);
     QVBoxLayout *promptLayout = new QVBoxLayout(_promptPage);
     promptLayout->setContentsMargins(0, 0, 0, 0);
+    promptLayout->setSpacing(4);
+    promptLayout->addStretch(1);
     promptLayout->addWidget(_promptInfoLabel);
     promptLayout->addWidget(_promptSasLabel);
     promptLayout->addWidget(_promptCountdownLabel);
+    promptLayout->addStretch(1);
     promptLayout->addLayout(promptButtons);
 
     // Requester waiting page.
     _waitingPage = new QWidget(this);
     _spinner = new CooperationSpinner(_waitingPage);
-    _spinner->setFixedSize(48, 48);
+    _spinner->setFixedSize(36, 36);
     _spinner->setAttribute(Qt::WA_TransparentForMouseEvents);
     _spinner->setFocusPolicy(Qt::NoFocus);
 
@@ -82,7 +88,7 @@ void IpDirectDialog::initUi()
     _waitSasLabel = new CooperationLabel(_waitingPage);
     _waitSasLabel->setObjectName("IpDirectWaitSasLabel");
     _waitSasLabel->setAlignment(Qt::AlignCenter);
-    CooperationGuiHelper::setAutoFont(_waitSasLabel, 22, QFont::Bold);
+    CooperationGuiHelper::setAutoFont(_waitSasLabel, 16, QFont::DemiBold);
 
     _waitCountdownLabel = new CooperationLabel(_waitingPage);
     _waitCountdownLabel->setObjectName("IpDirectWaitCountdownLabel");
@@ -95,11 +101,14 @@ void IpDirectDialog::initUi()
 
     QVBoxLayout *waitLayout = new QVBoxLayout(_waitingPage);
     waitLayout->setContentsMargins(0, 0, 0, 0);
+    waitLayout->setSpacing(4);
+    waitLayout->addStretch(1);
     waitLayout->addWidget(_spinner, 0, Qt::AlignHCenter);
     waitLayout->addWidget(_waitTitleLabel);
     waitLayout->addWidget(_waitSasLabel);
     waitLayout->addWidget(_waitCountdownLabel);
-    waitLayout->addWidget(_cancelBtn, 0, Qt::AlignHCenter);
+    waitLayout->addStretch(1);
+    waitLayout->addWidget(_cancelBtn);
 
     // Rejection/result page.
     _resultPage = new QWidget(this);
@@ -113,8 +122,11 @@ void IpDirectDialog::initUi()
 
     QVBoxLayout *resultLayout = new QVBoxLayout(_resultPage);
     resultLayout->setContentsMargins(0, 0, 0, 0);
+    resultLayout->setSpacing(4);
+    resultLayout->addStretch(1);
     resultLayout->addWidget(_resultMsgLabel);
-    resultLayout->addWidget(_okBtn, 0, Qt::AlignHCenter);
+    resultLayout->addStretch(1);
+    resultLayout->addWidget(_okBtn);
 
     _stack = new QStackedLayout;
     _stack->addWidget(_promptPage);

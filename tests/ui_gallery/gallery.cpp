@@ -10,6 +10,7 @@
 #include "gui/utils/cooperationguihelper.h"
 #include "net/helper/dialogs/cooperationdialog.h"
 #include "net/helper/dialogs/cooperationtaskdialog.h"
+#include "net/helper/dialogs/ipdirectdialog.h"
 
 #include <QApplication>
 #include <QAbstractButton>
@@ -244,6 +245,23 @@ int main(int argc, char *argv[])
               static_cast<CooperationTransDialog *>(widget)->showResultDialog(
                       false, QObject::tr("File read/write exception"), false);
           } },
+        { "ipdirect_prompt",
+          [](QWidget *widget) {
+              static_cast<IpDirectDialog *>(widget)->showPrompt(
+                      QStringLiteral("192.168.10.8"), QStringLiteral("Alice-PC"),
+                      QStringLiteral("123456"), 600000);
+          } },
+        { "ipdirect_waiting",
+          [](QWidget *widget) {
+              static_cast<IpDirectDialog *>(widget)->showWaiting(
+                      QStringLiteral("Alice-PC"), QStringLiteral("192.168.10.8"),
+                      QStringLiteral("123456"), 600000);
+          } },
+        { "ipdirect_result",
+          [](QWidget *widget) {
+              static_cast<IpDirectDialog *>(widget)->showRejected(
+                      IpDirect::RejectReason::PolicyDisabled, QStringLiteral("Alice-PC"));
+          } },
     };
 
     for (const State &state : states) {
@@ -252,6 +270,8 @@ int main(int argc, char *argv[])
             widget = new CooperationDialog;
         else if (state.name.startsWith("task"))
             widget = new CooperationTaskDialog;
+        else if (state.name.startsWith("ipdirect"))
+            widget = new IpDirectDialog;
         else
             widget = new CooperationTransDialog;
         state.setup(widget);
