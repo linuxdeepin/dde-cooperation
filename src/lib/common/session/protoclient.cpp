@@ -4,6 +4,42 @@
 
 #include "protoclient.h"
 
+#include <openssl/ssl.h>
+#include <openssl/x509.h>
+
+namespace {
+
+std::string peerCertificateFingerprint(SSL *ssl)
+{
+    if (!ssl)
+        return {};
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+    X509 *cert = SSL_get1_peer_certificate(ssl);
+#else
+    X509 *cert = SSL_get_peer_certificate(ssl);
+#endif
+    if (!cert)
+        return {};
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int length = 0;
+    const bool ok = X509_digest(cert, EVP_sha256(), digest, &length) == 1;
+    X509_free(cert);
+    if (!ok || length == 0)
+        return {};
+
+    static const char hexDigits[] = "0123456789abcdef";
+    std::string line = "v2:sha256:";
+    line.reserve(10 + length * 2);
+    for (unsigned int i = 0; i < length; ++i) {
+        line.push_back(hexDigits[(digest[i] >> 4) & 0x0f]);
+        line.push_back(hexDigits[digest[i] & 0x0f]);
+    }
+    return line;
+}
+
+}   // namespace
+
+
 void ProtoClient::DisconnectAndStop()
 {
     _stop = true;
@@ -119,8 +155,6 @@ void ProtoClient::onConnected()
 void ProtoClient::onHandshaked()
 {
     // std::cout << "Proto SSL client handshaked a new session with Id " << id() << std::endl;
-    _connect_replay = true;
-
     // Reset FBE protocol buffers
     reset();
 
@@ -137,9 +171,13 @@ void ProtoClient::onHandshaked()
     }
 
     if (_callbacks) {
+        const std::string fingerprint = peerCertificateFingerprint(stream().native_handle());
+        if (!fingerprint.empty())
+            _callbacks->onPeerCertificate(sessionId(), host, fingerprint);
         std::string connected = host;
         _callbacks->onStateChanged(RPC_CONNECTED, connected);
     }
+    _connect_replay = true;
 }
 
 void ProtoClient::onDisconnected()

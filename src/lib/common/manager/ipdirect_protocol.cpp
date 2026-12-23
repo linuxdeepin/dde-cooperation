@@ -277,6 +277,7 @@ bool RequestCodec::decode(const QByteArray &frame, Message *message, QString *er
         result.reason = static_cast<RejectReason>(byte48);
         if (!isValidRejectReason(result.reason))
             return fail(error, QStringLiteral("invalid reject reason"));
+        result.intent = RequestIntent::Unknown;
     }
 
     auto readLength = [&payload](int offset, int maxValue, int *value) {

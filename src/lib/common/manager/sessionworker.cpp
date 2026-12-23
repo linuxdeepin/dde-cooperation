@@ -15,8 +15,41 @@
 #include <QCoreApplication>
 #include <QStorageInfo>
 #include <QUuid>
+#include <QMessageAuthenticationCode>
 
 #include <chrono>
+
+
+namespace {
+
+QString computePinProof(const QString &pin, const char *role,
+                        const QString &clientFingerprint,
+                        const QString &serverFingerprint,
+                        const QString &nonce)
+{
+    QByteArray data;
+    data.append(role);
+    data.append('|');
+    data.append(clientFingerprint.toUtf8());
+    data.append('|');
+    data.append(serverFingerprint.toUtf8());
+    data.append('|');
+    data.append(nonce.toUtf8());
+    return QString::fromLatin1(
+            QMessageAuthenticationCode::hash(data, pin.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+bool constantTimeStringEquals(const std::string &a, const std::string &b)
+{
+    if (a.size() != b.size())
+        return false;
+    unsigned char diff = 0;
+    for (size_t i = 0; i < a.size(); ++i)
+        diff |= static_cast<unsigned char>(a[i] ^ b[i]);
+    return diff == 0;
+}
+
+}   // namespace
 
 SessionWorker::SessionWorker(QObject *parent)
     : QObject(parent)
@@ -157,6 +190,92 @@ bool SessionWorker::verifyPinForLogin(const QString &remote, const std::string &
     return true;
 }
 
+bool SessionWorker::verifyPinBoundLogin(const QString &remote, const std::string &sessionId,
+                                      const LoginMessage &req, QString *serverProof)
+{
+    const QString key = pinAttemptKey(remote, sessionId);
+    const qint64 now = nowMs();
+    std::lock_guard<std::mutex> locker(_authMutex);
+
+    if (_savedPin.isEmpty())
+        return false;
+    if (_pinExpiresAtMs > 0 && now >= _pinExpiresAtMs)
+        return false;
+
+    PinAttemptState &state = _pinAttempts[key];
+    if (state.lockoutUntilMs > now)
+        return false;
+
+    const QString clientFingerprint =
+            _sessionCertificates.value(QString::fromStdString(sessionId));
+    const QString serverFingerprint =
+            QString::fromStdString(SslCertConf::ins()->getFingerPrint());
+    const QString nonce = QString::fromStdString(req.nonce);
+    const QString expected = computePinProof(_savedPin, "client", clientFingerprint,
+                                             serverFingerprint, nonce);
+    const bool ok = !clientFingerprint.isEmpty() && !serverFingerprint.isEmpty()
+            && !nonce.isEmpty()
+            && constantTimeStringEquals(expected.toStdString(), req.auth);
+    if (!ok) {
+        state.failures += 1;
+        if (state.failures >= kMaxPinAttempts) {
+            const int lockoutLevel = 1 + (state.failures - kMaxPinAttempts) / kMaxPinAttempts;
+            qint64 delay = kPinLockoutMs;
+            for (int i = 1; i < lockoutLevel; ++i)
+                delay = std::min(delay * 2, kPinMaxLockoutMs);
+            state.lockoutUntilMs = now + delay;
+            WLOG << "Too many failed pairing PIN attempts from:" << remote.toStdString()
+                 << "locked out for ms:" << delay;
+        }
+        return false;
+    }
+    _pinAttempts.remove(key);
+    if (serverProof) {
+        *serverProof = computePinProof(_savedPin, "server", clientFingerprint,
+                                       serverFingerprint, nonce);
+    }
+    return true;
+}
+
+std::string SessionWorker::verifyPinBoundLoginResponse(const std::string &response)
+{
+    PinLoginContext ctx;
+    {
+        std::lock_guard<std::mutex> locker(_pinLoginMutex);
+        if (!_pinLoginContext.active)
+            return response;
+        ctx = _pinLoginContext;
+        _pinLoginContext = PinLoginContext {};
+    }
+    auto failedResponse = []() {
+        LoginMessage denied;
+        return denied.as_json().serialize();
+    };
+    picojson::value value;
+    const std::string err = picojson::parse(value, response);
+    if (!err.empty()) {
+        WLOG << "Rejected malformed PIN login response";
+        return failedResponse();
+    }
+    LoginMessage reply;
+    try {
+        reply.from_json(value);
+    } catch (...) {
+        WLOG << "Rejected malformed PIN login response fields";
+        return failedResponse();
+    }
+    const QString expected = computePinProof(ctx.pin, "server", ctx.clientFingerprint,
+                                             ctx.serverFingerprint, ctx.nonce);
+    if (reply.proof.empty()
+        || !constantTimeStringEquals(expected.toStdString(), reply.proof)) {
+        WLOG << "Rejected PIN login response: server certificate-bound proof mismatch";
+        reply.auth.clear();
+        reply.proof.clear();
+        return reply.as_json().serialize();
+    }
+    return response;
+}
+
 void SessionWorker::closeServerSession(const std::string &sessionId)
 {
     if (_server)
@@ -239,17 +358,29 @@ void SessionWorker::setClientSessionAuthenticated(bool authenticated)
     if (sid.empty())
         return;
     const QString key = QString::fromStdString(sid);
-    std::lock_guard<std::mutex> locker(_authMutex);
-    if (authenticated) {
-        // Bind authentication to the concrete client session id so a fresh
-        // connection cannot inherit a previous connection's login state.
-        _sessionTokens.insert(key, QStringLiteral("client-validated"));
-        _sessionRemotes.insert(key, QString());
-        _sessionNames.insert(key, QStringLiteral("client"));
-    } else {
-        _sessionTokens.remove(key);
-        _sessionRemotes.remove(key);
-        _sessionNames.remove(key);
+    QString peerFingerprint;
+    {
+        std::lock_guard<std::mutex> locker(_authMutex);
+        if (authenticated) {
+            // Bind authentication to the concrete client session id so a fresh
+            // connection cannot inherit a previous connection's login state.
+            _sessionTokens.insert(key, QStringLiteral("client-validated"));
+            _sessionRemotes.insert(key, QString());
+            _sessionNames.insert(key, QStringLiteral("client"));
+            if (_pinPairingEnabled.load(std::memory_order_acquire))
+                peerFingerprint = _sessionCertificates.value(key);
+        } else {
+            _sessionTokens.remove(key);
+            _sessionRemotes.remove(key);
+            _sessionNames.remove(key);
+        }
+    }
+    if (!peerFingerprint.isEmpty()) {
+        // File-transfer workers use strict TLS in both roles, so pin the
+        // paired peer for both Server and Client roles.
+        SslCertConf::ins()->writeTrustPrint(true, peerFingerprint.toStdString());
+        SslCertConf::ins()->writeTrustPrint(false, peerFingerprint.toStdString());
+        DLOG << "Pinned peer certificate for both roles after PIN pairing";
     }
 }
 
@@ -314,9 +445,19 @@ void SessionWorker::handleIncomingMessage(const std::string &sessionId, const st
             accepted = req.auth.empty() && sessionHasTrustedCertificate(sessionId);
             if (!accepted)
                 WLOG << "Rejected certificate login for untrusted session:" << sessionId;
+        } else if (req.method == "pin-bound") {
+            QString serverProof;
+            accepted = verifyPinBoundLogin(QString::fromStdString(remote), sessionId,
+                                           req, &serverProof);
+            if (accepted)
+                res.proof = serverProof.toStdString();
         } else if (req.method.empty() || req.method == "pin") {
-            accepted = !pinByte.isEmpty() && !dePin.isEmpty()
-                    && verifyPinForLogin(QString::fromStdString(remote), sessionId, dePin);
+            if (_pinPairingEnabled.load(std::memory_order_acquire)) {
+                WLOG << "Rejected legacy PIN login in PIN pairing mode:" << sessionId;
+            } else {
+                accepted = !pinByte.isEmpty() && !dePin.isEmpty()
+                        && verifyPinForLogin(QString::fromStdString(remote), sessionId, dePin);
+            }
         } else {
             WLOG << "Rejected unknown login method:" << req.method;
         }
@@ -325,6 +466,21 @@ void SessionWorker::handleIncomingMessage(const std::string &sessionId, const st
             const QString token = QUuid::createUuid().toString(QUuid::WithoutBraces);
             setSessionAuthenticated(sessionId, QString::fromStdString(remote), token, nice);
             res.auth = token.toStdString();
+            if (_pinPairingEnabled.load(std::memory_order_acquire)
+                && (req.method.empty() || req.method == "pin" || req.method == "pin-bound")) {
+                QString peerFingerprint;
+                {
+                    std::lock_guard<std::mutex> locker(_authMutex);
+                    peerFingerprint = _sessionCertificates.value(QString::fromStdString(sessionId));
+                }
+                if (!peerFingerprint.isEmpty()) {
+                    // File-transfer workers use strict TLS in both roles, so
+                    // pin the paired peer for both Client and Server roles.
+                    SslCertConf::ins()->writeTrustPrint(false, peerFingerprint.toStdString());
+                    SslCertConf::ins()->writeTrustPrint(true, peerFingerprint.toStdString());
+                    DLOG << "Pinned peer certificate for both roles after PIN pairing";
+                }
+            }
             updateLogin(nice, true);
             emit onConnectChanged(LOGIN_SUCCESS, nice);
         } else {
@@ -342,8 +498,16 @@ void SessionWorker::handleIncomingMessage(const std::string &sessionId, const st
 
     if (_extMsghandler) {
         DLOG << "External message handler exists, trying to handle message";
+        SessionPeerIdentity peer;
+        peer.sessionId = sessionId;
+        peer.remote = remote;
+        {
+            std::lock_guard<std::mutex> locker(_authMutex);
+            peer.certificateFingerprint =
+                    _sessionCertificates.value(QString::fromStdString(sessionId)).toStdString();
+        }
         std::string res_json;
-        bool handled = _extMsghandler(request.mask, v, &res_json);
+        bool handled = _extMsghandler(request.mask, v, peer, &res_json);
         if (handled) {
             DLOG << "Message handled by external handler";
             response->json_msg = res_json;
@@ -502,9 +666,55 @@ void SessionWorker::setExtMessageHandler(ExtenMessageHandler cb)
     _extMsghandler = std::move(cb);
 }
 
+void SessionWorker::setPinPairingEnabled(bool enabled)
+{
+    DLOG << "Setting PIN pairing TLS mode:" << enabled;
+    _pinPairingEnabled.store(enabled, std::memory_order_release);
+}
+
+bool SessionWorker::isPinPairingEnabled() const
+{
+    return _pinPairingEnabled.load(std::memory_order_acquire);
+}
+
+bool SessionWorker::preparePinBoundLogin(const QString &password, LoginMessage &req)
+{
+    if (!_pinPairingEnabled.load(std::memory_order_acquire) || !_client || password.isEmpty())
+        return false;
+    const QString key = QString::fromStdString(_client->sessionId());
+    QString serverFingerprint;
+    {
+        std::lock_guard<std::mutex> locker(_authMutex);
+        serverFingerprint = _sessionCertificates.value(key);
+    }
+    const QString clientFingerprint = QString::fromStdString(SslCertConf::ins()->getFingerPrint());
+    if (serverFingerprint.isEmpty() || clientFingerprint.isEmpty())
+        return false;
+    const QString nonce = QString::fromLatin1(QUuid::createUuid().toRfc4122().toHex());
+    const QString proof = computePinProof(password, "client", clientFingerprint,
+                                          serverFingerprint, nonce);
+    req.method = "pin-bound";
+    req.auth = proof.toStdString();
+    req.nonce = nonce.toStdString();
+    req.proof.clear();
+    {
+        std::lock_guard<std::mutex> locker(_pinLoginMutex);
+        _pinLoginContext.pin = password;
+        _pinLoginContext.clientFingerprint = clientFingerprint;
+        _pinLoginContext.serverFingerprint = serverFingerprint;
+        _pinLoginContext.nonce = nonce;
+        _pinLoginContext.active = true;
+    }
+    return true;
+}
+
 void SessionWorker::stop()
 {
     DLOG << "Stopping session worker";
+    {
+        std::lock_guard<std::mutex> locker(_pinLoginMutex);
+        _pinLoginContext = PinLoginContext {};
+    }
     if (_server) {
         DLOG << "Stopping server";
         // Stop the server
@@ -736,7 +946,9 @@ bool SessionWorker::listen(int port)
     // Create a new proto protocol server
     if (!_server) {
         DLOG << "Creating new server instance";
-        auto context = SecureConfig::serverContext();
+        auto context = _pinPairingEnabled.load(std::memory_order_acquire)
+                ? SecureConfig::pairingServerContext()
+                : SecureConfig::serverContext();
 
         _server = std::make_shared<ProtoServer>(_asioService, context, port);
         _server->SetupReuseAddress(true);
@@ -754,7 +966,9 @@ bool SessionWorker::listen(int port)
 bool SessionWorker::connect(QString &address, int port)
 {
     DLOG << "Attempting to connect to address:" << address.toStdString() << "port:" << port;
-    auto context = SecureConfig::clientContext();
+    auto context = _pinPairingEnabled.load(std::memory_order_acquire)
+            ? SecureConfig::pairingClientContext()
+            : SecureConfig::clientContext();
 
     if (!_client) {
         DLOG << "Creating new client instance";
@@ -820,8 +1034,10 @@ bool SessionWorker::doAsyncRequest(T *endpoint, const std::string& target, const
     if (endpoint && endpoint->hasConnected(target)) {
         DLOG << "doAsyncRequest to " << target;
         return endpoint->asyncRequestWithHandler(target, request, [this](int32_t type, const std::string &response) {
-            DLOG << "doAsyncRequest callback: " << type << " " << response;
-            QString res = QString::fromStdString(response);
+            DLOG << "doAsyncRequest callback: " << type;
+            const std::string verifiedResponse =
+                    (type == REQ_LOGIN) ? verifyPinBoundLoginResponse(response) : response;
+            QString res = QString::fromStdString(verifiedResponse);
             emit onRpcResult(type, res);
         });
     }

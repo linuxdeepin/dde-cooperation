@@ -139,7 +139,8 @@ void SessionManager::updatePin(QString code)
 void SessionManager::setPinPairingEnabled(bool enabled)
 {
     DLOG << "Setting pin pairing enabled:" << enabled;
-    SecureConfig::setPinPairingEnabled(enabled);
+    if (_session_worker)
+        _session_worker->setPinPairingEnabled(enabled);
 }
 
 void SessionManager::setStorageRoot(const QString &root)
@@ -155,10 +156,22 @@ void SessionManager::updateSaveFolder(const QString &folder)
         _save_root = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         DLOG << "Save root is empty, setting to default download location:" << _save_root.toStdString();
     }
-    _save_dir = _save_root + QDir::separator();
+    const QString root = QDir(_save_root).absolutePath();
+    _save_dir = root + QDir::separator();
     if (!folder.isEmpty()) {
-        _save_dir += folder + QDir::separator();
-        DLOG << "Save folder updated:" << _save_dir.toStdString();
+        // The folder name is derived from peer-supplied data. Only a single
+        // relative path component inside the configured storage root is valid.
+        const QString cleaned = QDir::cleanPath(folder);
+        const QString target = QDir::cleanPath(root + QDir::separator() + cleaned);
+        const QString prefix = root.endsWith(QDir::separator()) ? root : root + QDir::separator();
+        if (cleaned.isEmpty() || QDir::isAbsolutePath(cleaned)
+            || cleaned == QStringLiteral("..") || cleaned.startsWith(QStringLiteral("../"))
+            || !target.startsWith(prefix)) {
+            WLOG << "Rejected unsafe save folder:" << folder.toStdString();
+        } else {
+            _save_dir = target + QDir::separator();
+            DLOG << "Save folder updated:" << _save_dir.toStdString();
+        }
     }
 }
 
@@ -210,6 +223,14 @@ int SessionManager::sessionConnect(QString ip, int port, QString password)
     // multi-homed host the first interface may be on another network.
     req.name = deepin_cross::CommonUitls::getIpForTarget(ip);
     req.auth = pinString;
+    if (_session_worker && _session_worker->isPinPairingEnabled()) {
+        if (!_session_worker->preparePinBoundLogin(password, req)) {
+            WLOG << "Refusing PIN login without a certificate-bound proof";
+            _session_worker->disconnectRemote();
+            return -1;
+        }
+        DLOG << "Using certificate-bound PIN login";
+    }
 
     QString jsonMsg = req.as_json().serialize().c_str();
     sendRpcRequest(ip, REQ_LOGIN, jsonMsg);

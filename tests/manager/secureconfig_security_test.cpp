@@ -112,13 +112,6 @@ TEST(SecureConfigSecurityTest, PinPairingAllowsUntrustedPeerCertificates)
     ASSERT_TRUE(SslCertConf::ins()->generateCertificate(profileB.path().toStdString()));
     const std::string certB = SslCertConf::ins()->getCertificatePath();
 
-    EXPECT_FALSE(SecureConfig::isPinPairingEnabled());
-    SecureConfig::setPinPairingEnabled(true);
-    EXPECT_TRUE(SecureConfig::isPinPairingEnabled());
-    struct RestorePinMode {
-        ~RestorePinMode() { SecureConfig::setPinPairingEnabled(false); }
-    } restorePinMode;
-
     auto makeContext = [](const std::string &cert, bool server) {
         auto ctx = std::make_shared<NetUtil::Asio::SSLContext>(asio::ssl::context::tlsv13);
         ctx->use_certificate_file(cert, asio::ssl::context::pem);

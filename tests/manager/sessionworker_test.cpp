@@ -168,7 +168,7 @@ TEST_F(SessionWorkerTest, SetGetRealIPEmpty)
 
 TEST_F(SessionWorkerTest, SetExtMessageHandler)
 {
-    worker->setExtMessageHandler([](int32_t, const picojson::value &, std::string *) {
+    worker->setExtMessageHandler([](int32_t, const picojson::value &, const ::SessionPeerIdentity &, std::string *) {
         return false;
     });
     SUCCEED();
@@ -341,7 +341,7 @@ TEST_F(SessionWorkerTest, OnReceivedMessageUnknownType)
 TEST_F(SessionWorkerTest, OnReceivedMessageExternalHandlerHandled)
 {
     bool handlerCalled = false;
-    worker->setExtMessageHandler([&handlerCalled](int32_t mask, const picojson::value &, std::string *res) {
+    worker->setExtMessageHandler([&handlerCalled](int32_t mask, const picojson::value &, const ::SessionPeerIdentity &, std::string *res) {
         handlerCalled = true;
         *res = R"({"handled":true})";
         return true;
@@ -359,7 +359,7 @@ TEST_F(SessionWorkerTest, OnReceivedMessageExternalHandlerHandled)
 TEST_F(SessionWorkerTest, OnReceivedMessageExternalHandlerNotHandled)
 {
     bool handlerCalled = false;
-    worker->setExtMessageHandler([&handlerCalled](int32_t mask, const picojson::value &, std::string *) {
+    worker->setExtMessageHandler([&handlerCalled](int32_t mask, const picojson::value &, const ::SessionPeerIdentity &, std::string *) {
         handlerCalled = true;
         return false;
     });

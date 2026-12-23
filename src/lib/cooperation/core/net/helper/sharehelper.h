@@ -26,8 +26,10 @@ public Q_SLOTS:
     void connectToDevice(const DeviceInfoPointer info);
     void disconnectToDevice(const DeviceInfoPointer info);
     void notifyIpDirectRequest(const QString &deviceName, const QString &ip,
-                                const QString &fingerprint, const QByteArray &requestId);
-    void notifyConnectRequest(const QString &info);
+                                const QString &fingerprint, const QString &sas,
+                                const QByteArray &requestId);
+    void setIpDirectVerificationCode(const QString &sas);
+    void notifyConnectRequest(const QString &info, const QByteArray &peerFingerprint = QByteArray());
     void showProtocolHandshakeFailure(const QString &message);
     void onIpDirectRequestFailed(const QByteArray &requestId);
     void onVerifyTimeout();

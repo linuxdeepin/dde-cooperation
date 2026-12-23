@@ -68,8 +68,10 @@ public Q_SLOTS:
     void openFileLocation(const QString &path);
     void onActionTriggered(const QString &action);
     void notifyIpDirectRequest(const QString &nick, const QString &ip,
-                                const QByteArray &requestId);
-    void notifyTransferRequest(const QString &nick, const QString &ip);
+                                const QString &sas, const QByteArray &requestId);
+    void setIpDirectVerificationCode(const QString &sas);
+    void notifyTransferRequest(const QString &nick, const QString &ip,
+                               const QByteArray &peerFingerprint = QByteArray());
     void showProtocolHandshakeFailure(const QString &message);
     void onIpDirectRequestFailed(const QByteArray &requestId);
     void handleCancelTransferApply();

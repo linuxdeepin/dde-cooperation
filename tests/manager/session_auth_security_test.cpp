@@ -22,6 +22,8 @@
 #include <QStandardPaths>
 #include <QTcpSocket>
 #include <QTest>
+#include <QMessageAuthenticationCode>
+#include <QCryptographicHash>
 
 #include <cstring>
 #include <functional>
@@ -181,7 +183,7 @@ TEST_F(SessionAuthSecurityTest, TunnelFrameRequiresAuthentication)
 TEST_F(SessionAuthSecurityTest, ExternalHandlerNotCalledBeforeAuth)
 {
     bool called = false;
-    worker->setExtMessageHandler([&called](int32_t, const picojson::value &, std::string *) {
+    worker->setExtMessageHandler([&called](int32_t, const picojson::value &, const ::SessionPeerIdentity &, std::string *) {
         called = true;
         return true;
     });
@@ -271,7 +273,7 @@ TEST_F(SessionAuthSecurityTest, AuthBeforeJsonParse)
 {
     worker->updatePincode("2468");
     int extCalls = 0;
-    worker->setExtMessageHandler([&extCalls](int32_t, const picojson::value &, std::string *) {
+    worker->setExtMessageHandler([&extCalls](int32_t, const picojson::value &, const ::SessionPeerIdentity &, std::string *) {
         ++extCalls;
         return false;
     });
@@ -542,5 +544,124 @@ TEST_F(SessionAuthSecurityTest, ServerHandshakeTimeoutAndConnectionLimit)
     ASSERT_TRUE(waitFor([&] { return sessionCount() == 0; }, 2000));
     server->Stop();
     worker->_server.reset();
+    service->Stop();
+}
+
+TEST_F(SessionAuthSecurityTest, PinPairingPinsClientCertificateAfterPinLogin)
+{
+    struct Cleanup {
+        std::string fp;
+        ~Cleanup() {
+            SslCertConf::ins()->revokeTrustPrint(false, fp);
+            SslCertConf::ins()->revokeTrustPrint(true, fp);
+        }
+    } cleanup { std::string("v2:sha256:") + std::string(64, 'b') };
+
+    ensureDefaultCertificate();
+    const QString serverFp = QString::fromStdString(SslCertConf::ins()->getFingerPrint());
+    ASSERT_FALSE(serverFp.isEmpty());
+    const QString nonce = QStringLiteral("pin-pair-nonce");
+    const QByteArray data = QByteArray("client|") + QByteArray::fromStdString(cleanup.fp)
+            + "|" + serverFp.toUtf8() + "|" + nonce.toUtf8();
+    const QString proof = QString::fromLatin1(QMessageAuthenticationCode::hash(
+            data, QByteArray("2468"), QCryptographicHash::Sha256).toHex());
+
+    worker->setPinPairingEnabled(true);
+    worker->updatePincode("2468");
+    worker->onPeerCertificate("pin-pair-session", "127.0.0.1", cleanup.fp);
+
+    // Legacy raw-PIN login is refused in pairing mode.
+    proto::OriginMessage legacyResp;
+    auto legacyReq = makeMsg(REQ_LOGIN, loginJson("2468"));
+    worker->onReceivedMessage("pin-pair-legacy", "127.0.0.1", legacyReq, &legacyResp);
+    EXPECT_TRUE(responseAuth(legacyResp).empty());
+    EXPECT_FALSE(SslCertConf::ins()->isTrustedFingerprintForRole(
+            cleanup.fp, SslCertConf::TrustRole::Client));
+
+    LoginMessage bound;
+    bound.name = "peer";
+    bound.method = "pin-bound";
+    bound.nonce = nonce.toStdString();
+    bound.auth = proof.toStdString();
+    proto::OriginMessage resp;
+    auto req = makeMsg(REQ_LOGIN, bound.as_json().serialize());
+    worker->onReceivedMessage("pin-pair-session", "127.0.0.1", req, &resp);
+    ASSERT_FALSE(responseAuth(resp).empty());
+    EXPECT_TRUE(SslCertConf::ins()->isTrustedFingerprintForRole(
+            cleanup.fp, SslCertConf::TrustRole::Client));
+    EXPECT_TRUE(SslCertConf::ins()->isTrustedFingerprintForRole(
+            cleanup.fp, SslCertConf::TrustRole::Server));
+}
+
+TEST_F(SessionAuthSecurityTest, PinBoundLoginRequiresCertificateBoundProof)
+{
+    ensureDefaultCertificate();
+    const std::string clientFp = std::string("v2:sha256:") + std::string(64, 'c');
+    const QString serverFp = QString::fromStdString(SslCertConf::ins()->getFingerPrint());
+    ASSERT_FALSE(serverFp.isEmpty());
+    const QString nonce = QStringLiteral("0123456789abcdef");
+    const QByteArray data = QByteArray("client|")
+            + QByteArray::fromStdString(clientFp) + "|" + serverFp.toUtf8()
+            + "|" + nonce.toUtf8();
+    const QString proof = QString::fromLatin1(QMessageAuthenticationCode::hash(
+            data, QByteArray("2468"), QCryptographicHash::Sha256).toHex());
+
+    worker->setPinPairingEnabled(true);
+    worker->updatePincode("2468");
+    worker->onPeerCertificate("bound-session", "127.0.0.1", clientFp);
+
+    LoginMessage good;
+    good.name = "peer";
+    good.method = "pin-bound";
+    good.nonce = nonce.toStdString();
+    good.auth = proof.toStdString();
+    proto::OriginMessage resp;
+    auto req = makeMsg(REQ_LOGIN, good.as_json().serialize());
+    worker->onReceivedMessage("bound-session", "127.0.0.1", req, &resp);
+    EXPECT_FALSE(responseAuth(resp).empty());
+
+    // A proof bound to another certificate/nonce is rejected and never exposes
+    // the raw PIN.
+    LoginMessage bad = good;
+    bad.nonce = "another-nonce";
+    proto::OriginMessage rejected;
+    auto badReq = makeMsg(REQ_LOGIN, bad.as_json().serialize());
+    worker->onReceivedMessage("bound-session-2", "127.0.0.1", badReq, &rejected);
+    EXPECT_TRUE(responseAuth(rejected).empty());
+
+    struct Cleanup {
+        std::string fp;
+        ~Cleanup() {
+            SslCertConf::ins()->revokeTrustPrint(false, fp);
+            SslCertConf::ins()->revokeTrustPrint(true, fp);
+        }
+    } cleanup { clientFp };
+}
+
+TEST_F(SessionAuthSecurityTest, ClientPinsServerCertificateForBothRolesAfterPinLogin)
+{
+    ensureDefaultCertificate();
+    struct Cleanup {
+        std::string fp;
+        ~Cleanup() {
+            SslCertConf::ins()->revokeTrustPrint(false, fp);
+            SslCertConf::ins()->revokeTrustPrint(true, fp);
+        }
+    } cleanup { std::string("v2:sha256:") + std::string(64, 'd') };
+
+    auto service = std::make_shared<AsioService>();
+    service->Start();
+    auto client = std::make_shared<ProtoClient>(service, SecureConfig::clientContext(),
+                                                "127.0.0.1", 1);
+    worker->_client = client;
+    worker->setPinPairingEnabled(true);
+    worker->onPeerCertificate(client->sessionId(), "127.0.0.1", cleanup.fp);
+    worker->setClientSessionAuthenticated(true);
+    EXPECT_TRUE(SslCertConf::ins()->isTrustedFingerprintForRole(
+            cleanup.fp, SslCertConf::TrustRole::Server));
+    EXPECT_TRUE(SslCertConf::ins()->isTrustedFingerprintForRole(
+            cleanup.fp, SslCertConf::TrustRole::Client));
+
+    worker->_client.reset();
     service->Stop();
 }

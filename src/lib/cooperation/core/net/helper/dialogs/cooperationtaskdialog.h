@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -17,7 +17,8 @@ class CooperationTaskDialog : public CooperationDialog
 public:
     explicit CooperationTaskDialog(QWidget *parent = nullptr);
 
-    void switchWaitPage(const QString &title);
+    void switchWaitPage(const QString &title, const QString &verificationCode = QString());
+    void setWaitVerificationCode(const QString &verificationCode);
     void switchFailPage(const QString &title, const QString &msg, bool retry);
     void switchConfirmPage(const QString &title, const QString &msg);
     void switchInfomationPage(const QString &title, const QString &msg);
@@ -41,6 +42,7 @@ private:
 
     CooperationLabel *failMsgLabel { nullptr };
     CooperationLabel *confirmMsgLabel { nullptr };
+    CooperationLabel *waitSasLabel { nullptr };
     CooperationLabel *infoLabel { nullptr };
     CooperationSuggestButton *retryBtn { nullptr };
 };

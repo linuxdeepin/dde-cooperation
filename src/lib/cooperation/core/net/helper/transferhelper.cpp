@@ -22,6 +22,7 @@
 #include <QTime>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QHostAddress>
 
 #ifdef __linux__
 #    include "base/reportlog/reportlogmanager.h"
@@ -58,6 +59,34 @@ inline constexpr char Ksend[] { ":/icons/deepin/builtin/texts/send_18px.svg" };
 
 using namespace deepin_cross;
 using namespace cooperation_core;
+
+namespace {
+QString safeStorageFolderName(const QString &nick, const QString &ip)
+{
+    QString name;
+    for (const QChar &ch : nick) {
+        if (ch.isLetterOrNumber() || ch == QLatin1Char('-') || ch == QLatin1Char('_')
+            || ch == QLatin1Char(' ') || ch == QLatin1Char('.')) {
+            name.append(ch);
+        }
+    }
+    while (name.contains(QStringLiteral("..")))
+        name.replace(QStringLiteral(".."), QStringLiteral("."));
+    while (name.startsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char('.')))
+        name.remove(name.startsWith(QLatin1Char('.')) ? 0 : name.size() - 1, 1);
+    name = name.trimmed();
+    if (name.isEmpty())
+        name = QStringLiteral("unknown");
+    if (name.size() > 40)
+        name = name.left(40);
+
+    const QHostAddress address(ip);
+    const QString safeIp = address.protocol() == QAbstractSocket::IPv4Protocol
+            ? address.toString()
+            : QStringLiteral("peer");
+    return name + QLatin1Char('(') + safeIp + QLatin1Char(')');
+}
+}   // namespace
 
 TransferHelperPrivate::TransferHelperPrivate(TransferHelper *qq)
     : QObject(qq),
@@ -369,16 +398,17 @@ void TransferHelper::onActionTriggered(const QString &action)
     d->transferInfo.clear();
     if (!d->ipDirectRequestId.isEmpty()) {
         const QByteArray requestId = d->ipDirectRequestId;
-        d->ipDirectRequestId.clear();
         const bool accept = (action == NotifyAcceptAction);
         DLOG << "Resolving first-connection IP direct transfer request, accept:" << accept;
         if (NetworkUtil::instance()->respondProtocolRequest(requestId, accept)) {
+            d->ipDirectRequestId.clear();
             if (!accept) {
                 d->who.clear();
                 d->targetDeviceIp.clear();
             }
         } else {
             WLOG << "Failed to resolve first-connection IP direct transfer request";
+            onIpDirectRequestFailed(requestId);
         }
         return;
     }
@@ -467,28 +497,41 @@ void TransferHelper::openFileLocation(const QString &path)
 }
 
 void TransferHelper::notifyIpDirectRequest(const QString &nick, const QString &ip,
-                                            const QByteArray &requestId)
+                                            const QString &sas, const QByteArray &requestId)
 {
     DLOG << "Received first-connection transfer request from:"
          << ip.toStdString() << "device:" << nick.toStdString();
-    auto storageFolder = nick + "(" + ip + ")";
+    if (!d->ipDirectRequestId.isEmpty()
+        || d->status.loadAcquire() != TransferHelper::Idle) {
+        WLOG << "Transfer is busy or already has a pending IP direct request, rejecting new request";
+        NetworkUtil::instance()->respondProtocolRequest(requestId, false);
+        return;
+    }
+    const auto storageFolder = safeStorageFolderName(nick, ip);
     NetworkUtil::instance()->setStorageFolder(storageFolder);
     d->who = nick;
     d->targetDeviceIp = ip;
     d->ipDirectRequestId = requestId;
 
-    static QString msg(tr("\"%1\" send some files to you"));
+    static QString msg(tr("\"%1\" send some files to you\nVerification code: %2"));
     QStringList actions { NotifyRejectAction, tr("Reject"),
                           NotifyAcceptAction, tr("Accept") };
     QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
-    d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25)),
+    d->notifyMessage(msg.arg(CommonUitls::elidedText(nick, Qt::ElideMiddle, 25), sas),
                       actions, 10 * 1000, hitMap);
 }
 
-void TransferHelper::notifyTransferRequest(const QString &nick, const QString &ip)
+void TransferHelper::setIpDirectVerificationCode(const QString &sas)
+{
+    DLOG << "Showing IP direct verification code in transfer waiting dialog";
+    d->transDialog()->setWaitVerificationCode(sas);
+}
+
+void TransferHelper::notifyTransferRequest(const QString &nick, const QString &ip,
+                                            const QByteArray &peerFingerprint)
 {
     DLOG << "request info: " << nick.toStdString() << ip.toStdString();
-    auto storageFolder = nick + "(" + ip + ")";
+    const auto storageFolder = safeStorageFolderName(nick, ip);
     NetworkUtil::instance()->setStorageFolder(storageFolder);
     DLOG << "Set storage folder to:" << storageFolder.toStdString();
 
@@ -498,8 +541,12 @@ void TransferHelper::notifyTransferRequest(const QString &nick, const QString &i
     d->ipDirectRequestId.clear();
 
     DLOG << "Sending transfer request notification";
-    if (NetworkUtil::instance()->consumeProtocolRequestGrant(
-                ip, IpDirect::RequestIntent::FileTransfer)) {
+    const QString sessionFingerprint =
+            QString::fromLatin1(peerFingerprint).trimmed().toLower();
+    if (!sessionFingerprint.isEmpty()
+        && d->status.loadAcquire() == TransferHelper::Idle
+        && NetworkUtil::instance()->consumeProtocolRequestGrant(
+                sessionFingerprint, IpDirect::RequestIntent::FileTransfer)) {
         DLOG << "IP direct handshake was accepted, auto-accepting transfer request";
         onActionTriggered(NotifyAcceptAction);
         return;
@@ -520,8 +567,14 @@ void TransferHelper::cancelPendingRequest()
     d->status.storeRelease(Idle);
     d->ipDirectRequestId.clear();
     d->readyToSendFiles.clear();
+    d->who.clear();
+    d->targetDeviceIp.clear();
     if (d->dialog)
         d->dialog->hide();
+    if (d->notice) {
+        d->notice->closeNotification();
+        d->notice->resetNotifyId();
+    }
 }
 
 void TransferHelper::showProtocolHandshakeFailure(const QString &message)
@@ -531,6 +584,10 @@ void TransferHelper::showProtocolHandshakeFailure(const QString &message)
     d->ipDirectRequestId.clear();
     d->status.storeRelease(Idle);
     d->readyToSendFiles.clear();
+    d->who.clear();
+    d->targetDeviceIp.clear();
+    if (d->dialog)
+        d->dialog->hide();
     transferResult(false, message);
 }
 

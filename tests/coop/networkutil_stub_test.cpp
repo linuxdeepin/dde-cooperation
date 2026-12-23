@@ -526,7 +526,7 @@ TEST(NetworkUtilMsgCb, ApplyInfoBranch)
     ASSERT_TRUE(static_cast<bool>(g_capturedMsgCb));
     std::string res;
     picojson::value v = applyMsgJson(ASK_NEEDCONFIRM, "nick_info", "10.0.0.1", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_INFO, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_INFO, v, ::SessionPeerIdentity{}, &res));
     EXPECT_FALSE(res.empty());
 }
 
@@ -535,7 +535,7 @@ TEST(NetworkUtilMsgCb, ApplyTransBranch)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(ASK_NEEDCONFIRM, "nick_t", "10.0.0.2", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_TRANS, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_TRANS, v, ::SessionPeerIdentity{}, &res));
     EXPECT_FALSE(res.empty());
 }
 
@@ -544,7 +544,7 @@ TEST(NetworkUtilMsgCb, ApplyTransResultAccept)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(REPLY_ACCEPT, "nick", "10.0.0.3", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_TRANS_RESULT, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_TRANS_RESULT, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyTransResultReject)
@@ -552,7 +552,7 @@ TEST(NetworkUtilMsgCb, ApplyTransResultReject)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(REPLY_REJECT, "nick", "10.0.0.3", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_TRANS_RESULT, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_TRANS_RESULT, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyShareBranch)
@@ -560,7 +560,7 @@ TEST(NetworkUtilMsgCb, ApplyShareBranch)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(ASK_NEEDCONFIRM, "nick_s", "10.0.0.4", 1234, "fp1");
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_SHARE, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_SHARE, v, ::SessionPeerIdentity{}, &res));
     EXPECT_FALSE(res.empty());
 }
 
@@ -569,7 +569,7 @@ TEST(NetworkUtilMsgCb, ApplyShareResultAccept)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(REPLY_ACCEPT, "nick", "10.0.0.5", 1234, "fp1");
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_SHARE_RESULT, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_SHARE_RESULT, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyShareResultBusy)
@@ -577,7 +577,7 @@ TEST(NetworkUtilMsgCb, ApplyShareResultBusy)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(REPLY_REJECT, "BUSY_COOPERATING", "10.0.0.5", 1234, "fp1");
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_SHARE_RESULT, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_SHARE_RESULT, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyShareResultRefuse)
@@ -585,7 +585,7 @@ TEST(NetworkUtilMsgCb, ApplyShareResultRefuse)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(REPLY_REJECT, "nick_refuse", "10.0.0.5", 1234, "fp1");
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_SHARE_RESULT, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_SHARE_RESULT, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyShareStopBranch)
@@ -593,7 +593,7 @@ TEST(NetworkUtilMsgCb, ApplyShareStopBranch)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(DO_DONE, "nick", "10.0.0.6", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_SHARE_STOP, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_SHARE_STOP, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyCanceledShare)
@@ -601,7 +601,7 @@ TEST(NetworkUtilMsgCb, ApplyCanceledShare)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(ASK_CANCELED, "share", "10.0.0.7", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_CANCELED, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_CANCELED, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyCanceledTransfer)
@@ -609,7 +609,7 @@ TEST(NetworkUtilMsgCb, ApplyCanceledTransfer)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(ASK_CANCELED, "transfer", "10.0.0.7", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_CANCELED, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_CANCELED, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyCanceledUnknownType)
@@ -617,7 +617,7 @@ TEST(NetworkUtilMsgCb, ApplyCanceledUnknownType)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(ASK_CANCELED, "unknown_type", "10.0.0.7", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_CANCELED, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_CANCELED, v, ::SessionPeerIdentity{}, &res));
 }
 
 #ifdef ENABLE_PHONE
@@ -627,7 +627,7 @@ TEST(NetworkUtilMsgCb, ApplyScanConnectWithResolution)
     std::string res;
     // nick 含 "name=2400x1080" 走分辨率解析分支
     picojson::value v = applyMsgJson(ASK_NEEDCONFIRM, "pixel 7=2400x1080", "10.0.0.8", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_SCAN_CONNECT, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_SCAN_CONNECT, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyScanConnectNoResolution)
@@ -635,7 +635,7 @@ TEST(NetworkUtilMsgCb, ApplyScanConnectNoResolution)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(ASK_NEEDCONFIRM, "plain_device", "10.0.0.9", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_SCAN_CONNECT, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_SCAN_CONNECT, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyScanConnectBadResolution)
@@ -644,7 +644,7 @@ TEST(NetworkUtilMsgCb, ApplyScanConnectBadResolution)
     std::string res;
     // 含 "=" 但分辨率非 "WxH" 形式 → resolutionParts.size()!=2 分支
     picojson::value v = applyMsgJson(ASK_NEEDCONFIRM, "dev=badformat", "10.0.0.10", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_SCAN_CONNECT, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_SCAN_CONNECT, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyProjectionBranch)
@@ -652,7 +652,7 @@ TEST(NetworkUtilMsgCb, ApplyProjectionBranch)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(ASK_NEEDCONFIRM, "nick_p", "10.0.0.11", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_PROJECTION, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_PROJECTION, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilMsgCb, ApplyProjectionStopBranch)
@@ -660,7 +660,7 @@ TEST(NetworkUtilMsgCb, ApplyProjectionStopBranch)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(DO_DONE, "nick_p", "10.0.0.12", 1234);
-    EXPECT_TRUE(g_capturedMsgCb(APPLY_PROJECTION_STOP, v, &res));
+    EXPECT_TRUE(g_capturedMsgCb(APPLY_PROJECTION_STOP, v, ::SessionPeerIdentity{}, &res));
 }
 #endif
 
@@ -669,7 +669,7 @@ TEST(NetworkUtilMsgCb, UnknownMaskReturnsFalse)
     ensureMsgCbCaptured();
     std::string res;
     picojson::value v = applyMsgJson(0, "x", "10.0.0.99", 1234);
-    EXPECT_FALSE(g_capturedMsgCb(99999, v, &res));
+    EXPECT_FALSE(g_capturedMsgCb(99999, v, ::SessionPeerIdentity{}, &res));
 }
 
 TEST(NetworkUtilSecurity, PairingPinIsSixDigitsAndNotHardcoded)
@@ -691,14 +691,14 @@ TEST(NetworkUtilGrant, CoopGrantIsConsumedOnceAndMatchesIntent)
                              IpDirect::RequestIntent::Cooperation);
 
     EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
-            "10.0.0.50", IpDirect::RequestIntent::FileTransfer));
+            "fp50", IpDirect::RequestIntent::FileTransfer));
     EXPECT_TRUE(NetworkUtil::instance()->consumeProtocolRequestGrant(
-            "10.0.0.50", IpDirect::RequestIntent::Cooperation, "fp50"));
+            "FP50", IpDirect::RequestIntent::Cooperation));
     EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
-            "10.0.0.50", IpDirect::RequestIntent::Cooperation, "fp50"));
+            "fp50", IpDirect::RequestIntent::Cooperation));
 }
 
-TEST(NetworkUtilGrant, GrantRejectsWrongFingerprint)
+TEST(NetworkUtilGrant, GrantRequiresMatchingNonEmptyFingerprint)
 {
     auto *d = NetworkUtil::instance()->d.data();
     d->protocolRequestGrants.clear();
@@ -706,10 +706,22 @@ TEST(NetworkUtilGrant, GrantRejectsWrongFingerprint)
                              IpDirect::RequestIntent::Cooperation);
 
     EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
-            "10.0.0.51", IpDirect::RequestIntent::Cooperation, "other"));
-    // The mismatching request must not consume the grant for the real peer.
+            "", IpDirect::RequestIntent::Cooperation));
+    EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
+            "other", IpDirect::RequestIntent::Cooperation));
     EXPECT_TRUE(NetworkUtil::instance()->consumeProtocolRequestGrant(
-            "10.0.0.51", IpDirect::RequestIntent::Cooperation, "fp51"));
+            "fp51", IpDirect::RequestIntent::Cooperation));
+}
+
+TEST(NetworkUtilGrant, EmptyFingerprintGrantsAreNotIssued)
+{
+    auto *d = NetworkUtil::instance()->d.data();
+    d->protocolRequestGrants.clear();
+    d->grantProtocolRequest("10.0.0.54", QByteArray(),
+                             IpDirect::RequestIntent::Cooperation);
+    EXPECT_TRUE(d->protocolRequestGrants.isEmpty());
+    EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
+            "", IpDirect::RequestIntent::Cooperation));
 }
 
 TEST(NetworkUtilGrant, RespondProtocolRequestUnknownIdReturnsFalse)
@@ -724,22 +736,24 @@ TEST(NetworkUtilGrant, ExpiredGrantIsRejectedAndRemoved)
     d->protocolRequestGrants.clear();
     d->grantProtocolRequest("10.0.0.52", QByteArray("fp52"),
                              IpDirect::RequestIntent::FileTransfer);
-    d->protocolRequestGrants["10.0.0.52"].expiresAtMs = 0;
+    d->protocolRequestGrants["fp52"].expiresAtMs = 0;
 
     EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
-            "10.0.0.52", IpDirect::RequestIntent::FileTransfer));
-    EXPECT_FALSE(d->protocolRequestGrants.contains("10.0.0.52"));
+            "fp52", IpDirect::RequestIntent::FileTransfer));
+    EXPECT_FALSE(d->protocolRequestGrants.contains("fp52"));
 }
 
-TEST(NetworkUtilGrant, TransferGrantMatchesWithoutFingerprint)
+TEST(NetworkUtilGrant, TransferGrantRequiresFingerprint)
 {
     auto *d = NetworkUtil::instance()->d.data();
     d->protocolRequestGrants.clear();
     d->grantProtocolRequest("10.0.0.53", QByteArray("fp53"),
                              IpDirect::RequestIntent::FileTransfer);
 
+    EXPECT_FALSE(NetworkUtil::instance()->consumeProtocolRequestGrant(
+            "", IpDirect::RequestIntent::FileTransfer));
     EXPECT_TRUE(NetworkUtil::instance()->consumeProtocolRequestGrant(
-            "10.0.0.53", IpDirect::RequestIntent::FileTransfer));
+            "fp53", IpDirect::RequestIntent::FileTransfer));
 }
 
 // ===== IP search failures must leave the looking-for-device page =====
@@ -802,4 +816,26 @@ TEST(NetworkUtilIpDirectSearch, AcceptedButTrustedConnectFailedFinishesSearchWit
     ASSERT_GE(spy.count(), 1);
     EXPECT_FALSE(spy.last().at(0).toBool());
     hideIpDirectDialogs();
+}
+
+TEST(NetworkUtilIpDirectSearch, LoginFailureFinishesPendingSearch)
+{
+    QSignalSpy spy(DiscoverController::instance(), &DiscoverController::discoveryFinished);
+    auto *d = NetworkUtil::instance()->d.data();
+    d->pendingIpSearch = true;
+    d->handleAsyncRpcResult(APPLY_LOGIN, QString());
+    ASSERT_GE(spy.count(), 1);
+    EXPECT_FALSE(spy.last().at(0).toBool());
+    EXPECT_FALSE(d->pendingIpSearch);
+}
+
+TEST(NetworkUtilIpDirectSearch, ApplyInfoFailureFinishesPendingSearch)
+{
+    QSignalSpy spy(DiscoverController::instance(), &DiscoverController::discoveryFinished);
+    auto *d = NetworkUtil::instance()->d.data();
+    d->pendingIpSearch = true;
+    d->handleAsyncRpcResult(APPLY_INFO, QStringLiteral("not-json"));
+    ASSERT_GE(spy.count(), 1);
+    EXPECT_FALSE(spy.last().at(0).toBool());
+    EXPECT_FALSE(d->pendingIpSearch);
 }

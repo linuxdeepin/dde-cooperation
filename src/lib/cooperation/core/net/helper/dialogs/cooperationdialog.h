@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -86,6 +86,7 @@ public:
     explicit WaitConfirmWidget(QWidget *parent = nullptr);
 
     void startMovie();
+    void setVerificationCode(const QString &verificationCode);
 
 Q_SIGNALS:
     void canceled();
@@ -94,6 +95,7 @@ private:
     void init();
 
     CooperationSpinner *spinner { nullptr };
+    CooperationLabel *sasLabel { nullptr };
 };
 
 class CooperationTransDialog : public CooperationDialog
@@ -104,6 +106,7 @@ public:
 
     void showConfirmDialog(const QString &name);
     void showWaitConfirmDialog();
+    void setWaitVerificationCode(const QString &verificationCode);
     void showResultDialog(bool success, const QString &msg, bool view = true);
     void showProgressDialog(const QString &title);
 

@@ -167,7 +167,7 @@ TEST_F(SessionManagerTest, CancelSyncFileEmptyReason)
 
 TEST_F(SessionManagerTest, SetSessionExtCallback)
 {
-    auto cb = [](int32_t mask, const picojson::value &, std::string *) -> bool {
+    auto cb = [](int32_t mask, const picojson::value &, const ::SessionPeerIdentity &, std::string *) -> bool {
         return false;
     };
     mgr->setSessionExtCallback(cb);

@@ -60,13 +60,14 @@ private:
     void handleIpDirectResult(const IpDirect::Coordinator::RequestResult &result);
     void resetPendingRequest(IpDirect::RequestIntent intent);
     void finishIpDirectSearch();
+    void finishPendingSearchIfNeeded();
     void showProtocolHandshakeFailure(IpDirect::RequestIntent intent, const QString &ip,
                                        const QString &deviceName, IpDirect::RejectReason reason);
     bool respondProtocolRequest(const QByteArray &requestId, bool accept);
     void grantProtocolRequest(const QString &ip, const QByteArray &fingerprint,
                                IpDirect::RequestIntent intent);
-    bool consumeProtocolRequestGrant(const QString &ip, IpDirect::RequestIntent intent,
-                                      const QString &fingerprint = QString());
+    bool consumeProtocolRequestGrant(const QString &fingerprint,
+                                      IpDirect::RequestIntent intent);
 
 private:
     NetworkUtil *q { nullptr };
@@ -89,6 +90,7 @@ private:
     QPointer<IpDirectDialog> ipDirectRequestDialog;
     QString ipDirectRequestIp;
     IpDirect::RequestIntent ipDirectIntent { IpDirect::RequestIntent::Unknown };
+    bool pendingIpSearch { false };
     QHash<QByteArray, IpDirect::Coordinator::PromptInfo> deferredProtocolPrompts;
     QHash<QString, ProtocolRequestGrant> protocolRequestGrants;
 };

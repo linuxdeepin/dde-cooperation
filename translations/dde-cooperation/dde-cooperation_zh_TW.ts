@@ -100,6 +100,10 @@
         <comment>button</comment>
         <translation>關閉</translation>
     </message>
+    <message>
+        <source>Verification code: %1</source>
+        <translation>驗證碼：%1</translation>
+    </message>
 </context>
 <context>
     <name>cooperation_core::CooperationTransDialog</name>
@@ -918,6 +922,12 @@ IP 位址：%2</translation>
         <source>Unable to establish a connection to the remote device</source>
         <translation>無法與遠端裝置建立連線</translation>
     </message>
+    <message>
+        <source>A cross-end collaboration request was received from &quot;%1&quot;
+Verification code: %2</source>
+        <translation>收到來自「%1」的協同連線請求
+驗證碼：%2</translation>
+    </message>
 </context>
 <context>
     <name>cooperation_core::ShareHelperPrivate</name>
@@ -1048,6 +1058,12 @@ IP 位址：%2</translation>
         <source>The other party rejects your request</source>
         <translation>對方已拒絕您的請求</translation>
     </message>
+    <message>
+        <source>&quot;%1&quot; send some files to you
+Verification code: %2</source>
+        <translation>「%1」向您傳送了檔案
+驗證碼：%2</translation>
+    </message>
 </context>
 <context>
     <name>cooperation_core::TransferHelperPrivate</name>
@@ -1077,6 +1093,10 @@ IP 位址：%2</translation>
         <location filename="../../src/lib/cooperation/core/net/helper/dialogs/cooperationdialog.cpp" line="91"/>
         <source>Wait for confirmation...</source>
         <translation>等待對方確認...</translation>
+    </message>
+    <message>
+        <source>Verification code: %1</source>
+        <translation>驗證碼：%1</translation>
     </message>
 </context>
 <context>

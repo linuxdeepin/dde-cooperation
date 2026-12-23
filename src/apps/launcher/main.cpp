@@ -24,7 +24,7 @@ int main(int argc, char** argv)
 {
     CommonUitls::initLog();
 
-    ExtenMessageHandler msg_cb([](int32_t mask, const picojson::value &json_value, std::string *res_msg) -> bool {
+    ExtenMessageHandler msg_cb([](int32_t mask, const picojson::value &json_value, const ::SessionPeerIdentity &, std::string *res_msg) -> bool {
         LOG << "Main >> " << mask <<" msg_cb, json_msg: " << json_value;
         return false;
     });
