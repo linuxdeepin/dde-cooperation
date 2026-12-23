@@ -416,12 +416,12 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="267"/>
         <source>1. The mobile phone needs to download cross end collaborative applications.</source>
-        <translation type="unfinished"/>
+        <translation>1. Auf das Smartphone muss ein Programm zur Geräte-übergreifenden Zusammenarbeit gespielt werden.</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="268"/>
         <source>Go to download&gt;</source>
-        <translation type="unfinished"/>
+        <translation>Gehe zu Herunterladen&gt;</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="272"/>
