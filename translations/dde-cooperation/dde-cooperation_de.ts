@@ -240,17 +240,17 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/firsttipwidget.cpp" line="203"/>
         <source>to connect to the peer device</source>
-        <translation type="unfinished"/>
+        <translation>um zum Zielgerät zu verbinden</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/firsttipwidget.cpp" line="131"/>
         <source>Enter the peer IP in the search box</source>
-        <translation type="unfinished"/>
+        <translation>Geben Sie die IP in das Suchfeld ein</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/firsttipwidget.cpp" line="133"/>
         <source>Click</source>
-        <translation type="unfinished"/>
+        <translation>Klicken</translation>
     </message>
 </context>
 <context>
@@ -258,13 +258,13 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/filechooseredit.cpp" line="156"/>
         <source>OK</source>
-        <translation type="unfinished"/>
+        <translation>OK</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/filechooseredit.cpp" line="162"/>
         <location filename="../../src/lib/cooperation/core/gui/widgets/filechooseredit.cpp" line="171"/>
         <source>the file save location is invalid</source>
-        <translation type="unfinished"/>
+        <translation>Der Dateispeicherort ist ungültig</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/filechooseredit.cpp" line="177"/>
