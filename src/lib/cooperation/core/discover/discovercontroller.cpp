@@ -241,9 +241,14 @@ DeviceInfoPointer DiscoverController::parseDeviceService(MdnsServiceInfo zcs)
     }
     // The TXT record carries the address chosen when publishing, which is the
     // first local interface and may be unreachable from this machine. The
-    // mDNS resolver already selected an address on our subnet, prefer it.
-    if (!zcs->ip().isNull())
-        devInfo->setIpAddress(zcs->ip().toString());
+    // mDNS resolver already selected an IPv4 address on our subnet, prefer it.
+    // Ignore IPv6 addresses: once a link-local AAAA is cached it must not hide
+    // the usable IPv4 address carried by the TXT record.
+    const QHostAddress resolvedIp = zcs->ip();
+    if (!resolvedIp.isNull()
+        && resolvedIp.protocol() == QAbstractSocket::IPv4Protocol) {
+        devInfo->setIpAddress(resolvedIp.toString());
+    }
     if (!isVaildDevice(devInfo)) {
         DLOG << "Parsed device is not valid";
         return nullptr;
@@ -742,6 +747,11 @@ void DiscoverController::addSearchDeivce(const QString &info)
         finishDiscoveryWithError("Failed to parse search device info");
         return;
     }
+    // Searching the IP of an already cooperating peer must not downgrade its
+    // status; parseDeviceJson() defaults to Connectable.
+    auto oldinfo = findDeviceByIP(devInfo->ipAddress());
+    if (oldinfo && oldinfo->connectStatus() == DeviceInfo::Connected)
+        devInfo->setConnectStatus(DeviceInfo::Connected);
     d->searchDevice = devInfo;
     if (devInfo->isValid()) {
         DLOG << "Search device is valid, emitting deviceOnline signal";

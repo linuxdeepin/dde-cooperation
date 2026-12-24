@@ -1187,8 +1187,10 @@ void MdnsService::handleARecord(const DnsResourceRecord &rr)
             continue;
         // A host with several network cards advertises one A record per
         // address. Keep the one that is reachable from our own subnets instead
-        // of whichever record arrived last.
-        if (!current.isNull()
+        // of whichever record arrived last. IPv4 always wins over a stored
+        // IPv6 address (a link-local AAAA may arrive first and also match a
+        // local fe80::/64 subnet).
+        if (current.protocol() == QAbstractSocket::IPv4Protocol
             && (isOnLocalSubnet(current) || !isOnLocalSubnet(rr.aAddress)))
             continue;
 
@@ -1200,7 +1202,7 @@ void MdnsService::handleARecord(const DnsResourceRecord &rr)
         if (!info || info->host() != hostKey)
             continue;
         const QHostAddress current = info->ip();
-        if (!current.isNull()
+        if (current.protocol() == QAbstractSocket::IPv4Protocol
             && (isOnLocalSubnet(current) || !isOnLocalSubnet(rr.aAddress)))
             continue;
         info->setIp(rr.aAddress);
