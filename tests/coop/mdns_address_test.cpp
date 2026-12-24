@@ -21,6 +21,7 @@ using cooperation_core::MdnsServiceInfoData;
 namespace {
 
 constexpr quint16 kTypeA = 1;
+constexpr quint16 kTypeAAAA = 28;
 const QByteArray kHost = "uzero-PC.local.";
 
 DnsResourceRecord makeARecord(const QHostAddress &address)
@@ -29,6 +30,17 @@ DnsResourceRecord makeARecord(const QHostAddress &address)
     rr.name = kHost;
     rr.type = kTypeA;
     rr.rClass = 0x8001;   // cache flush + IN
+    rr.ttl = 120;
+    rr.aAddress = address;
+    return rr;
+}
+
+DnsResourceRecord makeAAAARecord(const QHostAddress &address)
+{
+    DnsResourceRecord rr;
+    rr.name = kHost;
+    rr.type = kTypeAAAA;
+    rr.rClass = 0x8001;
     rr.ttl = 120;
     rr.aAddress = address;
     return rr;
@@ -56,6 +68,29 @@ TEST(MdnsServiceAddressTest, PrefersAddressOnLocalSubnet)
     // A repeated announcement of the unreachable address must not undo it.
     service.handleARecord(makeARecord(QHostAddress("10.8.15.62")));
     EXPECT_EQ(QHostAddress("10.42.0.234"), info->ip());
+}
+
+TEST(MdnsServiceAddressTest, PrefersIPv4OverIPv6LinkLocal)
+{
+    MdnsService service;
+    service.m_localSubnets = { { QHostAddress("10.8.12.63"), 24 },
+                               { QHostAddress("fe80::1"), 64 } };
+
+    MdnsServiceInfo info(new MdnsServiceInfoData);
+    info->setHost(QString::fromUtf8(kHost));
+    service.m_services.insert(QStringLiteral("instance"), info);
+
+    service.handleAAAARecord(makeAAAARecord(QHostAddress("fe80::e797:4996:d2a8:a864")));
+    EXPECT_EQ(QHostAddress("fe80::e797:4996:d2a8:a864"), info->ip());
+
+    // The IPv4 A record must replace the link-local IPv6 address even though
+    // the link-local address also matches a local fe80::/64 subnet.
+    service.handleARecord(makeARecord(QHostAddress("10.8.12.104")));
+    EXPECT_EQ(QHostAddress("10.8.12.104"), info->ip());
+
+    // A repeated AAAA must not undo the IPv4 address.
+    service.handleAAAARecord(makeAAAARecord(QHostAddress("fe80::e797:4996:d2a8:a864")));
+    EXPECT_EQ(QHostAddress("10.8.12.104"), info->ip());
 }
 
 TEST(MdnsServiceAddressTest, IsOnLocalSubnet)

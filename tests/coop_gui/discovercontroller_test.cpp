@@ -282,6 +282,23 @@ TEST_F(DiscoverControllerStateTest, AddSearchDeivceValidEmitsDeviceOnline)
     EXPECT_NE(ctrl->d->searchDevice, nullptr);
 }
 
+// addSearchDeivce: searching an already connected device keeps Connected status
+TEST_F(DiscoverControllerStateTest, AddSearchDeivceKeepsConnectedStatus)
+{
+    DeviceInfoPointer connected(new DeviceInfo("10.0.0.61", "connecteddev"));
+    connected->setConnectStatus(DeviceInfo::Connected);
+    ctrl->updateDeviceState(connected);
+
+    QSignalSpy spy(ctrl, &DiscoverController::deviceOnline);
+    QString json = QStringLiteral("{\"IPAddress\":\"10.0.0.61\",\"DeviceName\":\"connecteddev\"}");
+    ctrl->addSearchDeivce(json);
+    ASSERT_GE(spy.count(), 1);
+    auto list = spy.takeFirst().at(0).value<QList<DeviceInfoPointer>>();
+    ASSERT_FALSE(list.isEmpty());
+    EXPECT_EQ(list.first()->ipAddress(), "10.0.0.61");
+    EXPECT_EQ(list.first()->connectStatus(), DeviceInfo::Connected);
+}
+
 // addSearchDeivce: 非法 JSON → 发出 discoveryFinished(false)
 TEST_F(DiscoverControllerStateTest, AddSearchDeivceInvalidEmitsDiscoveryFinished)
 {
@@ -353,6 +370,22 @@ TEST_F(DiscoverControllerStateTest, ParseDeviceServiceKeepsConnectedStatus)
     auto parsed = ctrl->parseDeviceService(makePeerService(peerIp, QStringLiteral("peer-pc")));
     ASSERT_NE(parsed, nullptr);
     EXPECT_EQ(parsed->connectStatus(), DeviceInfo::Connected);
+}
+
+// A resolved link-local IPv6 address must not override the IPv4 address in
+// the TXT record, otherwise the service is dropped by IPv4 filtering on refresh.
+TEST_F(DiscoverControllerStateTest, ParseDeviceServiceIgnoresResolvedIPv6)
+{
+    const QString peerIp = peerAddressOnLocalSubnet();
+    if (peerIp.isEmpty())
+        return;
+
+    auto service = makePeerService(peerIp, QStringLiteral("peer-pc"));
+    service->setIp(QHostAddress(QStringLiteral("fe80::e797:4996:d2a8:a864")));
+
+    auto parsed = ctrl->parseDeviceService(service);
+    ASSERT_NE(parsed, nullptr);
+    EXPECT_EQ(parsed->ipAddress(), peerIp);
 }
 
 // Adding a newly seen service must replace the offline history entry rather
