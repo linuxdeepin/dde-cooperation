@@ -1347,10 +1347,11 @@ std::string FileClient::createNextAvailableName(const std::string &name, bool is
     std::string target = resolvedTarget.string();
     std::string base = resolvedBase.string();
     // GCC's lexically_normal() does not strip trailing separators —
-    // _savedir comes from sessionmanager.cpp with a trailing QDir::separator(),
+    // _savedir comes from sessionmanager.cpp with a trailing separator,
     // so base would be "/home/user/Downloads/" causing target[base.size()]
     // to land on the filename's first char instead of '/', falsely blocking
-    // legitimate paths.
+    // legitimate paths. Both '/' and '\\' are handled because Windows accepts
+    // both and Qt's normalized paths use '/'.
     while (!base.empty() && (base.back() == '/' || base.back() == '\\'))
         base.pop_back();
 

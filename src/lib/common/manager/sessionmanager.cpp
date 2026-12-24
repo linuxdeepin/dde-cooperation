@@ -149,6 +149,39 @@ void SessionManager::setStorageRoot(const QString &root)
     _save_root = QString(root);
 }
 
+QString SessionManager::resolveSaveDir(const QString &rootPath, const QString &folder, QChar nativeSeparator)
+{
+    auto toNormalizedPath = [nativeSeparator](const QString &path) {
+        QString normalized = path;
+        if (nativeSeparator != QLatin1Char('/'))
+            normalized.replace(nativeSeparator, QLatin1Char('/'));
+        return QDir::cleanPath(normalized);
+    };
+
+    // QDir::cleanPath() always returns '/' separated paths, even on Windows
+    // where QDir::separator() is '\\'. Use the same separator for the prefix
+    // check or every Windows subfolder is rejected as unsafe.
+    const QString sep = QStringLiteral("/");
+    const QString root = toNormalizedPath(rootPath);
+    const QString prefix = root.endsWith(sep) ? root : root + sep;
+    if (folder.isEmpty())
+        return prefix;
+
+    // The folder name is derived from peer-supplied data. Only a single
+    // relative path component inside the configured storage root is valid.
+    const QString cleaned = toNormalizedPath(folder);
+    const QString target = QDir::cleanPath(prefix + cleaned);
+    if (cleaned.isEmpty() || QDir::isAbsolutePath(cleaned)
+        || cleaned == QStringLiteral("..") || cleaned.startsWith(QStringLiteral("../"))
+        || !target.startsWith(prefix)) {
+        WLOG << "Rejected unsafe save folder:" << folder.toStdString();
+        return prefix;
+    }
+
+    DLOG << "Save folder updated:" << (target + sep).toStdString();
+    return target + sep;
+}
+
 void SessionManager::updateSaveFolder(const QString &folder)
 {
     DLOG << "updateSaveFolder: " << folder.toStdString();
@@ -156,23 +189,7 @@ void SessionManager::updateSaveFolder(const QString &folder)
         _save_root = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         DLOG << "Save root is empty, setting to default download location:" << _save_root.toStdString();
     }
-    const QString root = QDir(_save_root).absolutePath();
-    _save_dir = root + QDir::separator();
-    if (!folder.isEmpty()) {
-        // The folder name is derived from peer-supplied data. Only a single
-        // relative path component inside the configured storage root is valid.
-        const QString cleaned = QDir::cleanPath(folder);
-        const QString target = QDir::cleanPath(root + QDir::separator() + cleaned);
-        const QString prefix = root.endsWith(QDir::separator()) ? root : root + QDir::separator();
-        if (cleaned.isEmpty() || QDir::isAbsolutePath(cleaned)
-            || cleaned == QStringLiteral("..") || cleaned.startsWith(QStringLiteral("../"))
-            || !target.startsWith(prefix)) {
-            WLOG << "Rejected unsafe save folder:" << folder.toStdString();
-        } else {
-            _save_dir = target + QDir::separator();
-            DLOG << "Save folder updated:" << _save_dir.toStdString();
-        }
-    }
+    _save_dir = resolveSaveDir(QDir(_save_root).absolutePath(), folder, QDir::separator());
 }
 
 void SessionManager::updateLoginStatus(QString &ip, bool logined)
