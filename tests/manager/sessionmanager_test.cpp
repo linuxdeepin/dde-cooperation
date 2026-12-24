@@ -56,6 +56,48 @@ TEST_F(SessionManagerTest, UpdateSaveFolderEmptyBoth)
     SUCCEED();
 }
 
+TEST_F(SessionManagerTest, UpdateSaveFolderCreatesPeerSubfolder)
+{
+    mgr->setStorageRoot("/tmp/test_save");
+    mgr->updateSaveFolder("UOS-PC(10.42.0.234)");
+    EXPECT_EQ(mgr->_save_dir, QStringLiteral("/tmp/test_save/UOS-PC(10.42.0.234)/"));
+}
+
+TEST_F(SessionManagerTest, UpdateSaveFolderRejectsTraversal)
+{
+    mgr->setStorageRoot("/tmp/test_save");
+    mgr->updateSaveFolder("../outside");
+    EXPECT_EQ(mgr->_save_dir, QStringLiteral("/tmp/test_save/"));
+}
+
+TEST_F(SessionManagerTest, UpdateSaveFolderEmptyFolderKeepsRoot)
+{
+    mgr->setStorageRoot("/tmp/test_save");
+    mgr->updateSaveFolder("");
+    EXPECT_EQ(mgr->_save_dir, QStringLiteral("/tmp/test_save/"));
+}
+
+TEST_F(SessionManagerTest, ResolveSaveDirWithWindowsSeparators)
+{
+    // On Windows QDir::separator() is '\\', while QDir::absolutePath() and
+    // QDir::cleanPath() return '/'-separated paths. The peer subfolder must
+    // still be accepted.
+    const QString saveDir = SessionManager::resolveSaveDir(
+            QStringLiteral("C:\\Users\\deep\\Downloads"),
+            QStringLiteral("UOS-PC(10.42.0.234)"),
+            QLatin1Char('\\'));
+    EXPECT_EQ(saveDir, QStringLiteral("C:/Users/deep/Downloads/UOS-PC(10.42.0.234)/"));
+}
+
+TEST_F(SessionManagerTest, ResolveSaveDirRejectsWindowsTraversal)
+{
+    const QString saveDir = SessionManager::resolveSaveDir(
+            QStringLiteral("C:\\Users\\deep\\Downloads"),
+            QStringLiteral("..\\outside"),
+            QLatin1Char('\\'));
+    EXPECT_EQ(saveDir, QStringLiteral("C:/Users/deep/Downloads/"));
+}
+
 TEST_F(SessionManagerTest, UpdatePin)
 {
     mgr->updatePin("1234");

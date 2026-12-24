@@ -90,6 +90,12 @@ public slots:
     void handleTransFinish(const QString jobid);
 
 private:
+    // Resolves the receive directory from the configured storage root and the
+    // peer subfolder, always using Qt's normalized '/' separators.
+    // `nativeSeparator` is QDir::separator() and lets tests cover Windows-style
+    // '\\' paths on every platform.
+    static QString resolveSaveDir(const QString &rootPath, const QString &folder, QChar nativeSeparator);
+
     std::shared_ptr<TransferWorker> createTransWorker(const QString &jobid);
     void releaseTransWorker(const QString &jobid);
     void releaseTunnelJob(const QString &jobid);
