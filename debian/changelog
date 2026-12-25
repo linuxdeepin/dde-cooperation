@@ -1,3 +1,31 @@
+dde-cooperation (1.3.0) unstable; urgency=medium
+
+  * feat(compat): replace third-party libraries with self-developed uasio, mDNS, pb_lite, co, fmt and json/uuid/jwt implementations
+  * feat(deskmesh): add deskmesh input library with platform backends
+  * feat(net): carry cooperation session over tunnel and run protocol in-process
+  * feat(httpweb): add DTP2 streaming transfer with resume, symlink support and JWT capability negotiation
+  * feat(ipdirect): add restricted direct request protocol and trusted direct sessions for one-way pairing
+  * feat(windows): align Windows UI with UOS and build/package releases with Qt6
+  * refactor(compat): remove V20 compatibility stack and drop bundled barrier tree
+  * fix(security): harden v2 session, TLS, certificate trust and httpweb parser boundaries
+  * fix(discover): improve mDNS peer discovery across subnets and handle incomplete service updates
+  * fix(ipdirect): unify first-connection requests, pin peers after SAS pairing and fix search UI
+  * fix(windows): port infrastructure to MSVC, initialize Winsock and deploy Qt5Compat
+  * fix(deskmesh): repair Windows clipboard backend and preserve X11 grab motion on recenter
+  * fix(net): advertise routable local address and eliminate Nagle stalls on tunneled transfers
+  * fix(httpweb): restore cross-process token parsing and keep parse failures from aborting
+  * fix(transfer): keep DTP2 stream tail across tunnel shutdown and make status thread-safe
+  * fix(mesh): mirror clipboard changes while connected and stop echoing keepalives
+  * fix(share): reset cooperation target on disconnect and clear stale compat status on startup
+  * fix(storage): keep peer subfolder in Windows save path
+  * fix(notice): translate notification app name and timestamp
+  * fix(license): manage license metadata with REUSE.toml
+  * fix(android): build with NDK toolchain and use per-device certs
+  * test(e2e): add cross-host E2E tests for IP direct, cooperation and file transfer
+  * test(bench): add httpweb transfer benchmark with remote client/server modes
+
+ -- re2zero <yangwu@uniontech.com>  Fri, 25 Dec 2026 09:11:18 +0800
+
 dde-cooperation (1.2.10) unstable; urgency=medium
 
   * chore: Update version to 1.2.10
