@@ -1,3 +1,10 @@
+dde-cooperation (1.2.13) unstable; urgency=medium
+
+  * feat(cooperation): extend link direction to support top and bottom modes
+  * fix(notify): remove Close action from transfer notification to fix Accept dropdown
+
+ -- majiuping <majiuping@uniontech.com>  Fri, 25 Dec 2026 10:00:00 +0800
+
 dde-cooperation (1.2.12) unstable; urgency=medium
 
   * i18n(cooperation): add pt_BR desktop entry translation
