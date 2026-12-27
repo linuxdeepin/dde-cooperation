@@ -669,12 +669,12 @@
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="598"/>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="828"/>
         <source>Unable to collaborate to &quot;%1&quot;</source>
-        <translation type="unfinished"/>
+        <translation>Zusammenarbeit mit %1 nicht möglich</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="336"/>
         <source>You are connecting to another device</source>
-        <translation type="unfinished"/>
+        <translation>Sie verbinden sich mit einem anderen Gerät</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="355"/>
