@@ -622,12 +622,12 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="276"/>
         <source>Allows the following users to send files to me</source>
-        <translation type="unfinished"/>
+        <translation>Erlaubt folgenden Beutzern mir Dateien zuzusenden</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="283"/>
         <source>File save location</source>
-        <translation type="unfinished"/>
+        <translation>Datei-Speicherort</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="300"/>
