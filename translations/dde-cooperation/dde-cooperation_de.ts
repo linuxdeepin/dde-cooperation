@@ -507,7 +507,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/phone/phonewidget.cpp" line="105"/>
         <source>Scan code connection</source>
-        <translation type="unfinished"/>
+        <translation>Code-Verbindung Scannen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/phone/phonewidget.cpp" line="111"/>
