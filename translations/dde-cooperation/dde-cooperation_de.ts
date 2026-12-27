@@ -23,7 +23,7 @@
         <location filename="../../src/lib/cooperation/dfmplugin/cooperationplugin.cpp" line="78"/>
         <source>Settings</source>
         <comment>button</comment>
-        <translation>instellungen</translation>
+        <translation>Einstellungen</translation>
     </message>
 </context>
 <context>
