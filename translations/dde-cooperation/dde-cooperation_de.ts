@@ -632,7 +632,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="300"/>
         <source>Share clipboard</source>
-        <translation type="unfinished"/>
+        <translation>Zwischenablage mitbenutzen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="302"/>
