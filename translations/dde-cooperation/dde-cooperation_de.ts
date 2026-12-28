@@ -597,12 +597,12 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="196"/>
         <source>Device name</source>
-        <translation type="unfinished"/>
+        <translation>Gerätename</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="215"/>
         <source>Peripheral share</source>
-        <translation type="unfinished"/>
+        <translation>Peripherie-Mitbenutzung</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="217"/>
