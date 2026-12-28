@@ -760,7 +760,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="861"/>
         <source>Network not connected, file delivery failed this time.                               Please connect to the network and try again!</source>
-        <translation type="unfinished"/>
+        <translation>Netzwerk nicht verbunden, Dateiübertragung deswegen fehlgeschlagen. Bitte wieder mit dem Netzwerk verbinden und erneut versuchen.</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="871"/>
@@ -770,7 +770,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="873"/>
         <source>Network not connected, file delivery failed this time.                                           Please connect to the network and try again!</source>
-        <translation type="unfinished"/>
+        <translation>Netzwerk nicht verbunden, Dateiübertragung deswegen fehlgeschlagen. Bitte wieder mit dem Netzwerk verbinden und erneut versuchen.</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="893"/>
@@ -910,7 +910,7 @@
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="673"/>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="743"/>
         <source>Network not connected, file delivery failed this time. Please connect to the network and try again!</source>
-        <translation type="unfinished"/>
+        <translation>Netzwerk nicht verbunden, Dateiübertragung deswegen fehlgeschlagen. Bitte wieder mit dem Netzwerk verbinden und erneut versuchen.</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="620"/>
