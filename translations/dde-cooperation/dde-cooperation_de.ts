@@ -577,7 +577,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="54"/>
         <source>Only those who are collaborating are allowed</source>
-        <translation>Nur Zusammenarbeitenden erlaubt</translation>
+        <translation>Erlaubnis nur für die Zusammenarbeitenden</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="133"/>
@@ -1011,7 +1011,7 @@
     <message>
         <location filename="../../src/lib/cooperation/dfmplugin/dialogs/filetransfersettingsdialog.cpp" line="233"/>
         <source>Only those who are collaborating are allowed</source>
-        <translation>Nur Zusammenarbeitenden erlaubt</translation>
+        <translation>Erlaubnis nur für die Zusammenarbeitenden</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/dfmplugin/dialogs/filetransfersettingsdialog.cpp" line="234"/>
@@ -1044,7 +1044,7 @@
     <message>
         <location filename="../../src/lib/cooperation/dfmplugin/dialogs/filetransfersettingsdialog.cpp" line="130"/>
         <source>This path is a read-only directory. Please choose a different location for saving the file.</source>
-        <translation type="unfinished"/>
+        <translation>Dieser Pfad führt zu einem Nur-Lesen-Verzeichnis. Bitte wählen Sie einen anderen zum Abspeichern der Datei.</translation>
     </message>
 </context>
 </TS>
