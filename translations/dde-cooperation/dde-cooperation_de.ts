@@ -607,7 +607,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="217"/>
         <source>Allows peripherals that have been established to collaborate across devices to control this device, including keyboard, mouse, trackpad, etc</source>
-        <translation type="unfinished"/>
+        <translation>Ermöglicht Peripherie-Geräten (wie Tastatur, Maus, Trackpad, etc.), die zur Zusammenarbeit angeschlossen sind, dieses Gerät zu steuern </translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="226"/>
