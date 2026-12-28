@@ -750,7 +750,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="844"/>
         <source>The other party has cancelled the connection request !</source>
-        <translation type="unfinished"/>
+        <translation>Die Gegenstelle hat die Verbindungsanfrage abgebrochen!</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="849"/>
@@ -820,7 +820,7 @@
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="645"/>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="696"/>
         <source>The other party has canceled the file transfer</source>
-        <translation type="unfinished"/>
+        <translation>Die Gegenstelle hat die Dateiübertragung abgebrochen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="540"/>
