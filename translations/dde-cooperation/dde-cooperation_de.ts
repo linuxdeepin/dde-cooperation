@@ -903,7 +903,7 @@
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="671"/>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="746"/>
         <source>Insufficient storage space, file delivery failed this time. Please clean up disk space and try again!</source>
-        <translation type="unfinished"/>
+        <translation>Unzureichender Speicherplatz, Dateiübertragung deswegen fehlgeschlagen. Bitte bereinigen Sie Ihre Festplatte und versuchen Sie es erneut.</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="515"/>
