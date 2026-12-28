@@ -846,7 +846,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="330"/>
         <source>The other party did not receive, the files failed to send</source>
-        <translation type="unfinished"/>
+        <translation>Die Gegenstelle hat nicht empfangen, die Dateien konnten nicht gesendet werden</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="371"/>
@@ -896,7 +896,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="463"/>
         <source>The other party has cancelled the transfer request !</source>
-        <translation type="unfinished"/>
+        <translation>Die Gegenstelle hat die Verbindungsanfrage abgebrochen!</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="512"/>
@@ -920,7 +920,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="629"/>
         <source>The other party rejects your request</source>
-        <translation type="unfinished"/>
+        <translation>Die Gegenstelle hat die Verbindungsanfrage zurückgewiesen!!</translation>
     </message>
 </context>
 <context>
