@@ -950,7 +950,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/dialogs/cooperationdialog.cpp" line="92"/>
         <source>Wait for confirmation...</source>
-        <translation type="unfinished"/>
+        <translation>Auf Bestätigung warten…</translation>
     </message>
 </context>
 <context>
