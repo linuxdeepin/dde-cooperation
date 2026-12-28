@@ -617,7 +617,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="256"/>
         <source>Connection direction</source>
-        <translation>Verbindngsrichtung</translation>
+        <translation>Verbindungsrichtung</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="276"/>
