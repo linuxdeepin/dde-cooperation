@@ -207,7 +207,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/discover/discovercontroller.cpp" line="294"/>
         <source>Unable to discover and be discovered by other devices when LAN discovery service is not turned onRight click on Windows Start menu -&gt;Computer Management -&gt;Services and Applications -&gt;Services to enable Bonjour service</source>
-        <translation type="unfinished"/>
+        <translation>Das Auffinden und Gefundenwerden funktioniert nur, wenn der LAN-Auffinde-Dienst eingeschaltet ist – Rechtsklick auf Windows-Startmenü -&gt; Computer verwalten -&gt; Dienste und Applikationen -&gt; Dienste um Bonjour-Dienst einzuschalten</translation>
     </message>
 </context>
 <context>
