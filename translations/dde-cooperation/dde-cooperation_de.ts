@@ -775,12 +775,12 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="893"/>
         <source>Network exception</source>
-        <translation type="unfinished"/>
+        <translation>Netzwerk-Problem</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="894"/>
         <source>Please check the network &quot;%1&quot;</source>
-        <translation type="unfinished"/>
+        <translation>Bitte prüfen Sie das Netzwerk &quot;%1&quot;</translation>
     </message>
 </context>
 <context>
@@ -789,12 +789,12 @@
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="129"/>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="136"/>
         <source>Cooperation</source>
-        <translation type="unfinished"/>
+        <translation>Zusammenarbeit</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="259"/>
         <source>Connection successful, coordinating with &quot;%1&quot;</source>
-        <translation type="unfinished"/>
+        <translation>Verbindung erfolgreich, abgleichen mit &quot;%1&quot;</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="767"/>
