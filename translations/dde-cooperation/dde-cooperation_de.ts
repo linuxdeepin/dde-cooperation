@@ -799,7 +799,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="767"/>
         <source>Unable to establish a connection to the remote device</source>
-        <translation type="unfinished"/>
+        <translation>Fehler beim Aufbauen der Verbindung zum Fernzugriffs-Gerät</translation>
     </message>
 </context>
 <context>
@@ -814,7 +814,7 @@
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="675"/>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="749"/>
         <source>File read/write exception</source>
-        <translation type="unfinished"/>
+        <translation>Datei-schreib/-lese-Problem</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="645"/>
