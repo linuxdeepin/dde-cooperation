@@ -612,7 +612,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="226"/>
         <source>When this device is the connected party, the mouse penetrates from the screen of this device to the position of the connected party</source>
-        <translation type="unfinished"/>
+        <translation>Wenn dieses Gerät das verbundene ist, wandert die Maus dieses Gerätes von diesem Bildschirm zur Position der anderen angebundenen Seite</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/dialogs/settingdialog.cpp" line="256"/>
@@ -755,7 +755,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="849"/>
         <source>connect failed</source>
-        <translation type="unfinished"/>
+        <translation>Verbinden fehlgeschlagen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="861"/>
@@ -765,7 +765,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="871"/>
         <source>File transfer failed</source>
-        <translation type="unfinished"/>
+        <translation>Dateiübertragung fehlgeschlagen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/sharehelper.cpp" line="873"/>
