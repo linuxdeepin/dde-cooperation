@@ -807,7 +807,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="492"/>
         <source>Connect to &quot;%1&quot; failed</source>
-        <translation type="unfinished"/>
+        <translation>Verbinden mit &quot;%1&quot; fehlgeschlagen</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="518"/>
@@ -826,7 +826,7 @@
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="540"/>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="692"/>
         <source>File sent successfully</source>
-        <translation type="unfinished"/>
+        <translation>Datei erfolgreich versandt</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/net/helper/transferhelper.cpp" line="179"/>
