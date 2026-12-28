@@ -386,7 +386,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="203"/>
         <source>1. Enable cross-end collaborative applications. Applications on the UOS can be downloaded from the App Store, and applications on the Windows side can be downloaded from: </source>
-        <translation>1. Endgeräte-übergreifende Programme einschalten. Programme auf UOS können im AppStore heruntergeladen werden, und für Windows von: </translation>
+        <translation>1. Geräte-zusammenarbeitende Programme einschalten. Programme auf UOS können im AppStore heruntergeladen werden, und für Windows von: </translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="217"/>
@@ -431,7 +431,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="273"/>
         <source>3. After connecting this device, the mobile end needs to keep cross end collaborative applications open and on the same LAN as this device</source>
-        <translation>3. Nachdem Verbinden dieses Geräts muss das mobile Gerät die Programme zur geräteübergreifenden Zusammenarbeit offen halten und im selben LAN wie dieses Gerät verbleiben.</translation>
+        <translation>3. Nach dem Verbinden dieses Geräts muss das mobile Gerät die Programme zur geräteübergreifenden Zusammenarbeit offen halten und im selben LAN wie dieses Gerät verbleiben.</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/gui/widgets/cooperationstatewidget.cpp" line="275"/>
