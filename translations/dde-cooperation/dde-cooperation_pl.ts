@@ -150,7 +150,7 @@
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="233"/>
         <source>After connecting between two devices, you can initiate a file delivery to the other device</source>
-        <translation>Po nawiązaniu połączenia, możesz zainicjować transfer pliku na drugie urządzenie</translation>
+        <translation>Po nawiązaniu połączenia możesz zainicjować transfer pliku na drugie urządzenie</translation>
     </message>
     <message>
         <location filename="../../src/lib/cooperation/core/utils/cooperationutil.cpp" line="235"/>
